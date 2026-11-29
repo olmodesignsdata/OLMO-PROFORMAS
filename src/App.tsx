@@ -8,6 +8,7 @@ import {
   Save,
   Trash2,
   Upload,
+  X,
   XCircle,
 } from 'lucide-react';
 import {
@@ -19,6 +20,7 @@ import {
   useState,
 } from 'react';
 import { useProformaUndoRedo } from './hooks/useProformaUndoRedo';
+import { AuthView } from './components/AuthView';
 import {
   ClientDraftPayload,
   ClientsImportSummary,
@@ -29,6 +31,10 @@ import { EditorPanel } from './components/EditorPanel';
 import { HistoryView, mergeProformaHistoryRecords } from './components/HistoryView';
 import { ImportFromSheetModal } from './components/ImportFromSheetModal';
 import { IntegrationView } from './components/IntegrationView';
+import {
+  getProformaFollowUpData,
+  shouldTriggerFollowUpBell,
+} from './components/SeguimientoTable';
 import { PdfIcon } from './components/PdfIcon';
 import {
   clampPreviewZoom,
@@ -57,6 +63,7 @@ import {
   ClientsImportStrategy,
   CloudSyncConfig,
   CompanyInfo,
+  DocumentTranslationOptions,
   EditorTab,
   GoogleSheetsConfig,
   LogoAsset,
@@ -64,6 +71,7 @@ import {
   ProductLineItem,
   ProductTemplate,
   ProformaData,
+  ProformaFollowUpData,
   ProformaType,
   SavedClient,
   SavedProformaRecord,
@@ -88,6 +96,7 @@ import {
 import { generateProformaPDF } from './utils/exporters';
 import {
   computeProformaTotals,
+  formatDateSpanish,
   formatMoney,
   formatProformaNumberLabel,
   isProformaDraft,
@@ -104,14 +113,17 @@ import {
   rasterizeLogoForPdf,
 } from './utils/logoUtils';
 import {
+  clearAuthSession,
   clearDraftProforma,
   computeNextConsecutivoFromRecords,
   deleteProformaFromHistory,
   loadActiveProformaConfirmed,
   loadAranTemplatesCache,
+  loadAuthState,
   loadAutoRefreshMinutes,
   loadClientsImportConfig,
   loadCloudConfig,
+  loadDocumentLanguagePrefs,
   loadDraftProforma,
   loadDraftSavedAt,
   loadFooterLogos,
@@ -131,11 +143,13 @@ import {
   loadThemeMode,
   saveActiveProformaConfirmed,
   saveAranTemplatesCache,
+  saveAuthLogin,
   saveAutoRefreshMinutes,
   saveBankDefaults,
   saveClientsImportConfig,
   saveCloudConfig,
   saveCompanyDefaults,
+  saveDocumentLanguagePrefs,
   saveDraftProforma,
   saveFooterLogos,
   saveGoogleSheetsConfig,
@@ -259,6 +273,46 @@ function serializeForDiff(data: ProformaData): string {
 }
 
 const SHEET_AUTO_BACKUP_INTERVAL_MS = 5 * 60 * 1000;
+const LAST_SHEET_BASELINE_KEY = 'olmo_proforma_last_sheet_baseline_v1';
+
+interface SheetSavedBaseline {
+  id: string;
+  consecutivo: number;
+  serialized: string;
+}
+
+function loadLastSheetBaseline(): SheetSavedBaseline | null {
+  try {
+    const raw = localStorage.getItem(LAST_SHEET_BASELINE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<SheetSavedBaseline>;
+    if (
+      typeof parsed.serialized === 'string' &&
+      typeof parsed.id === 'string'
+    ) {
+      return {
+        id: parsed.id,
+        consecutivo: Number(parsed.consecutivo) || 0,
+        serialized: parsed.serialized,
+      };
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
+function persistLastSheetBaseline(baseline: SheetSavedBaseline | null): void {
+  try {
+    if (!baseline) {
+      localStorage.removeItem(LAST_SHEET_BASELINE_KEY);
+    } else {
+      localStorage.setItem(LAST_SHEET_BASELINE_KEY, JSON.stringify(baseline));
+    }
+  } catch {
+    // ignore
+  }
+}
 
 function hasProformaUserContent(current: ProformaData): boolean {
   const cp = current.clientProject;
@@ -361,6 +415,7 @@ export default function App() {
     undoCount,
     redoCount,
     updateProforma,
+    patchSeguimientoWithoutUndo,
     resetProforma,
     undo,
     redo,
@@ -487,7 +542,12 @@ export default function App() {
     message: string;
   } | null>(null);
 
-  const [activeSection, setActiveSection] = useState<AppSection>('history');
+  const [authState, setAuthState] = useState(() => loadAuthState());
+  const [translationOptions, setTranslationOptions] =
+    useState<DocumentTranslationOptions>(() => loadDocumentLanguagePrefs());
+  const [activeSection, setActiveSection] = useState<AppSection>(() =>
+    loadAuthState().isAuthenticated ? 'history' : 'auth'
+  );
   const [editorTab, setEditorTab] = useState<EditorTab>('cliente');
   const [editorScrollByTab, setEditorScrollByTab] = useState<
     Partial<Record<EditorTab, number>>
@@ -538,6 +598,10 @@ export default function App() {
     DEFAULT_COMPARE_PREVIEW_ZOOM
   );
   const [isClosingAndSaving, setIsClosingAndSaving] = useState(false);
+  const [savingFollowUpKey, setSavingFollowUpKey] = useState<string | null>(
+    null
+  );
+  const [nowTick, setNowTick] = useState<number>(() => Date.now());
   // Sobrescritura automática estrictamente por proforma y por sesión (solo en memoria, sin persistir)
   const [sessionAutoOverwrite, setSessionAutoOverwrite] = useState<{
     proformaId: string;
@@ -567,6 +631,7 @@ export default function App() {
   const totals = useMemo(() => computeProformaTotals(proforma), [proforma]);
 
   const latestProformaRef = useRef(proforma);
+  const latestIsAuthenticatedRef = useRef(authState.isAuthenticated);
   const latestIsProformaConfirmedRef = useRef(isProformaConfirmed);
   const latestTotalsRef = useRef(totals);
   const latestHistoryRef = useRef(history);
@@ -588,11 +653,39 @@ export default function App() {
   const isInitialAutosaveMountRef = useRef(true);
   const hasEditedSinceLoadRef = useRef(false);
   const autosaveTimerRef = useRef<number | null>(null);
+  const lastSheetBaselineRef = useRef<SheetSavedBaseline | null>(
+    loadLastSheetBaseline()
+  );
   const syncHistoryFromSheetRef = useRef<
     ((silent?: boolean) => Promise<void>) | null
   >(null);
 
+  const setSyncedBaselineForProforma = useCallback(
+    (data: ProformaData | null) => {
+      if (!data) {
+        lastSheetBaselineRef.current = null;
+        persistLastSheetBaseline(null);
+        return;
+      }
+      const baseline: SheetSavedBaseline = {
+        id: data.id,
+        consecutivo: data.consecutivo,
+        serialized: serializeForDiff(normalizeProformaClientContact(data)),
+      };
+      lastSheetBaselineRef.current = baseline;
+      persistLastSheetBaseline(baseline);
+    },
+    []
+  );
+
+  // Actualizar reloj de recordatorios cada minuto para alertar recordatorios vencidos en tiempo real
+  useEffect(() => {
+    const id = window.setInterval(() => setNowTick(Date.now()), 60_000);
+    return () => window.clearInterval(id);
+  }, []);
+
   latestProformaRef.current = proforma;
+  latestIsAuthenticatedRef.current = authState.isAuthenticated;
   latestIsProformaConfirmedRef.current = isProformaConfirmed;
   latestTotalsRef.current = totals;
   latestHistoryRef.current = history;
@@ -839,6 +932,11 @@ export default function App() {
     useState<number>(0);
   const workingBarRef = useRef<HTMLElement | null>(null);
 
+  const shouldShowWorkingBar =
+    authState.isAuthenticated &&
+    activeSection !== 'integration' &&
+    activeSection !== 'auth';
+
   useEffect(() => {
     const headerEl = document.getElementById('app-topbar-header');
     const workingEl = workingBarRef.current;
@@ -848,7 +946,7 @@ export default function App() {
         headerEl ? Math.round(headerEl.getBoundingClientRect().height) : 57
       );
       setStickyWorkingBarHeight(
-        workingEl && activeSection !== 'integration'
+        workingEl && shouldShowWorkingBar
           ? Math.round(workingEl.getBoundingClientRect().height)
           : 0
       );
@@ -869,7 +967,7 @@ export default function App() {
       observer.disconnect();
       window.removeEventListener('resize', updateMeasurements);
     };
-  }, [activeSection]);
+  }, [activeSection, shouldShowWorkingBar]);
 
   const showToast = useCallback((text: string, isError = false) => {
     setToast({ text, isError });
@@ -877,6 +975,54 @@ export default function App() {
       setToast((current) => (current?.text === text ? null : current));
     }, 3800);
   }, []);
+
+  const handleSelectSection = useCallback((nextSection: AppSection) => {
+    if (!latestIsAuthenticatedRef.current && nextSection !== 'auth') {
+      setActiveSection('auth');
+      return;
+    }
+    setActiveSection(nextSection);
+  }, []);
+
+  const handleLoginSuccess = useCallback(
+    (rememberOnDevice: boolean) => {
+      const nextAuth = saveAuthLogin(rememberOnDevice);
+      setAuthState(nextAuth);
+      latestIsAuthenticatedRef.current = true;
+      setActiveSection('history');
+      showToast(
+        rememberOnDevice
+          ? 'Sesión iniciada y guardada permanentemente en este equipo.'
+          : 'Sesión iniciada correctamente.'
+      );
+    },
+    [showToast]
+  );
+
+  const handleLogoutLock = useCallback(() => {
+    clearAuthSession();
+    setAuthState({ isAuthenticated: false, rememberOnDevice: false });
+    latestIsAuthenticatedRef.current = false;
+    setShowSendToSheetConfirm(false);
+    setShowNewQuoteConfirm(false);
+    setShowCreateOrLoadModal(false);
+    setShowCloseQuoteConfirm(false);
+    setOverwriteSheetConfirm(null);
+    setPendingLoadDraft(null);
+    setPostPdfActionModal(null);
+    setPendingDeleteProforma(null);
+    setSheetPreviewModal((prev) => ({ ...prev, isOpen: false }));
+    setActiveSection('auth');
+    showToast('Sesión cerrada y aplicación bloqueada.');
+  }, [showToast]);
+
+  const handleChangeTranslationOptions = useCallback(
+    (next: DocumentTranslationOptions) => {
+      setTranslationOptions(next);
+      saveDocumentLanguagePrefs(next);
+    },
+    []
+  );
 
   const handleSaveEditorTabScrollPosition = useCallback(
     (tab: EditorTab, scrollTop: number) => {
@@ -922,7 +1068,7 @@ export default function App() {
   // Atajos de teclado globales (Ctrl+Z / Cmd+Z y Ctrl+Y / Ctrl+Shift+Z / Cmd+Shift+Z)
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (!isProformaConfirmed) return;
+      if (!authState.isAuthenticated || !isProformaConfirmed) return;
       if (
         showNewQuoteConfirm ||
         showCreateOrLoadModal ||
@@ -959,6 +1105,7 @@ export default function App() {
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [
+    authState.isAuthenticated,
     isProformaConfirmed,
     showNewQuoteConfirm,
     showCreateOrLoadModal,
@@ -1130,6 +1277,66 @@ export default function App() {
     }
   };
 
+  const registerNewProformaInSheet = useCallback(
+    async (targetData: ProformaData) => {
+      const currentTotals = computeProformaTotals(targetData);
+      const savedHistory = saveProformaToHistory(
+        targetData,
+        currentTotals.total,
+        {
+          unsyncedLocal: !latestCloudConfigRef.current.webhookUrl.trim()
+            ? true
+            : undefined,
+        }
+      );
+      setHistory(savedHistory);
+      latestHistoryRef.current = savedHistory;
+
+      const currentCfg = latestCloudConfigRef.current;
+      if (!currentCfg.webhookUrl.trim()) return;
+
+      try {
+        const res = await sendProformaToWebhook(
+          currentCfg,
+          targetData,
+          currentTotals,
+          { overwrite: false }
+        );
+        const latestCfg = latestCloudConfigRef.current;
+        const nextCfg: CloudSyncConfig = {
+          ...latestCfg,
+          lastSyncedAt: res.ok
+            ? new Date().toISOString()
+            : latestCfg.lastSyncedAt,
+          lastStatus: res.ok ? 'ok' : 'error',
+          lastMessage: res.message,
+        };
+        setCloudConfig(nextCfg);
+        saveCloudConfig(nextCfg);
+
+        if (res.ok) {
+          const syncedHistory = saveProformaToHistory(
+            targetData,
+            currentTotals.total,
+            { syncedToSheet: true, unsyncedLocal: false }
+          );
+          setHistory(syncedHistory);
+          latestHistoryRef.current = syncedHistory;
+          if (
+            latestIsProformaConfirmedRef.current &&
+            latestProformaRef.current.id === targetData.id
+          ) {
+            setSyncedBaselineForProforma(targetData);
+          }
+          await syncHistoryFromSheetRef.current?.(true);
+        }
+      } catch {
+        // Si falla la red momentáneamente, queda guardada localmente hasta el siguiente respaldo
+      }
+    },
+    [setSyncedBaselineForProforma]
+  );
+
   const executeNewProforma = async () => {
     const extraUsed =
       latestIsProformaConfirmedRef.current &&
@@ -1150,6 +1357,7 @@ export default function App() {
       latestProformaRef.current.signatures.representanteNombre;
 
     setSessionAutoOverwrite(null);
+    setSyncedBaselineForProforma(null);
     confirmActiveProforma();
     hasEditedSinceLoadRef.current = false;
     resetProforma(fresh);
@@ -1158,7 +1366,10 @@ export default function App() {
 
     setShowNewQuoteConfirm(false);
     setActiveSection('editor');
-    showToast(`Nueva cotización iniciada con consecutivo Nº ${nextNum}.`);
+    void registerNewProformaInSheet(fresh);
+    showToast(
+      `Nueva cotización Nº ${nextNum} iniciada y registrada en PROFORMAS.`
+    );
   };
 
   const handleRequestNewProforma = () => {
@@ -1201,7 +1412,8 @@ export default function App() {
           targetData,
           targetTotals,
           mainLogo,
-          footerLogos
+          footerLogos,
+          translationOptions
         );
         if (result.canceled) {
           showToast('Exportación de PDF cancelada.');
@@ -1245,7 +1457,7 @@ export default function App() {
         );
       }
     },
-    [mainLogo, footerLogos, showToast]
+    [mainLogo, footerLogos, translationOptions, showToast]
   );
 
   const handleDownloadPDF = async (promptPostPdfAction = false) => {
@@ -1283,6 +1495,7 @@ export default function App() {
       setAutosaveStatus('idle');
       hasEditedSinceLoadRef.current = false;
       setSessionAutoOverwrite(null);
+      setSyncedBaselineForProforma(null);
       setIsProformaConfirmed(false);
       latestIsProformaConfirmedRef.current = false;
       saveActiveProformaConfirmed(false);
@@ -1303,7 +1516,7 @@ export default function App() {
         latestProformaRef.current.signatures.representanteNombre;
       resetProforma(fresh);
     },
-    [resetProforma]
+    [resetProforma, setSyncedBaselineForProforma]
   );
 
   const sendActiveProformaToSheetAndSync = async ({
@@ -1391,6 +1604,9 @@ export default function App() {
 
       if (closeAfterSave) {
         clearActiveProformaSession(updatedHistory);
+      } else {
+        setSyncedBaselineForProforma(persistedData);
+        hasEditedSinceLoadRef.current = false;
       }
 
       await syncHistoryFromSheetRef.current?.(true);
@@ -1420,7 +1636,7 @@ export default function App() {
   };
 
   const runSilentSheetAutoBackup = useCallback(async () => {
-    if (!latestIsProformaConfirmedRef.current) return;
+    if (!latestIsAuthenticatedRef.current || !latestIsProformaConfirmedRef.current) return;
     const currentCfg = latestCloudConfigRef.current;
     if (!currentCfg.webhookUrl.trim()) return;
     if (
@@ -1464,6 +1680,7 @@ export default function App() {
       saveCloudConfig(nextCfg);
 
       if (res.ok) {
+        setSyncedBaselineForProforma(snapshotData);
         const updatedHistory = saveProformaToHistory(
           snapshotData,
           snapshotTotals.total,
@@ -1488,16 +1705,23 @@ export default function App() {
     } finally {
       isAutoBackingUpSheetRef.current = false;
     }
-  }, []);
+  }, [setSyncedBaselineForProforma]);
 
   // Respaldo automático periódico al Google Sheet de PROFORMAS cada 5 minutos mientras haya una proforma activa/confirmada
   useEffect(() => {
-    if (!isProformaConfirmed || !cloudConfig.webhookUrl.trim()) return;
+    if (
+      !authState.isAuthenticated ||
+      !isProformaConfirmed ||
+      !cloudConfig.webhookUrl.trim()
+    ) {
+      return;
+    }
     const timerId = window.setInterval(() => {
       void runSilentSheetAutoBackup();
     }, SHEET_AUTO_BACKUP_INTERVAL_MS);
     return () => window.clearInterval(timerId);
   }, [
+    authState.isAuthenticated,
     isProformaConfirmed,
     cloudConfig.webhookUrl,
     proforma.id,
@@ -1533,6 +1757,8 @@ export default function App() {
 
     const numLabel = formatProformaNumberLabel(proforma);
     if (!cloudConfig.webhookUrl.trim()) {
+      setSyncedBaselineForProforma(proforma);
+      hasEditedSinceLoadRef.current = false;
       showToast(
         `Proforma ${numLabel} guardada en historial local (configura Integración para sincronizar con el Sheet).`
       );
@@ -1664,6 +1890,265 @@ export default function App() {
       `Proforma ${currentLabel} guardada en historial local y cerrada.`
     );
   };
+
+  const hasPendingSheetChangesForClose = useCallback(
+    (current: ProformaData): boolean => {
+      const currentSerialized = serializeForDiff(
+        normalizeProformaClientContact(current)
+      );
+
+      const baseline = lastSheetBaselineRef.current;
+      if (
+        baseline &&
+        (baseline.id === current.id ||
+          (current.consecutivo > 0 &&
+            baseline.consecutivo === current.consecutivo))
+      ) {
+        return currentSerialized !== baseline.serialized;
+      }
+
+      const existingSheet = findExistingSheetProforma(current);
+      if (existingSheet) {
+        const sheetData = existingSheet.rawDatosJson
+          ? parseProformaFromJsonInput(
+              existingSheet.rawDatosJson,
+              existingSheet.consecutivo
+            )
+          : null;
+        const baselineData = normalizeProformaClientContact(
+          sheetData ?? existingSheet.data
+        );
+        return currentSerialized !== serializeForDiff(baselineData);
+      }
+
+      if (!cloudConfig.webhookUrl.trim()) {
+        return hasUnsavedProformaChanges(current, history);
+      }
+
+      return hasProformaUserContent(current) || hasEditedSinceLoadRef.current;
+    },
+    [cloudConfig.webhookUrl, findExistingSheetProforma, history]
+  );
+
+  const handleRequestCloseQuote = () => {
+    if (!isProformaConfirmed || isSendingToSheet || isClosingAndSaving) return;
+    if (hasPendingSheetChangesForClose(proforma)) {
+      setShowCloseQuoteConfirm(true);
+      return;
+    }
+    const currentLabel = formatProformaNumberLabel(proforma);
+    clearActiveProformaSession();
+    showToast(`Proforma ${currentLabel} cerrada.`);
+  };
+
+  const handleCloseWithoutSaving = () => {
+    if (!isProformaConfirmed || isSendingToSheet || isClosingAndSaving) return;
+    if (autosaveTimerRef.current !== null) {
+      window.clearTimeout(autosaveTimerRef.current);
+      autosaveTimerRef.current = null;
+    }
+    const currentLabel = formatProformaNumberLabel(proforma);
+    const existingSheet = findExistingSheetProforma(proforma);
+    const currentLocal = latestHistoryRef.current;
+
+    const matchesActiveProforma = (rec: SavedProformaRecord) =>
+      rec.id === proforma.id ||
+      (proforma.consecutivo > 0 &&
+        !isProformaDraft(rec) &&
+        Number(rec.consecutivo) === Number(proforma.consecutivo));
+
+    let nextHistory = currentLocal;
+    if (existingSheet) {
+      const parsedSheet = existingSheet.rawDatosJson
+        ? parseProformaFromJsonInput(
+            existingSheet.rawDatosJson,
+            existingSheet.consecutivo
+          )
+        : null;
+      const sheetSnapshotData = normalizeProformaClientContact(
+        parsedSheet ?? existingSheet.data
+      );
+      const sheetTotals = computeProformaTotals(sheetSnapshotData);
+      const restoredRecord: SavedProformaRecord = {
+        ...existingSheet,
+        source: 'local',
+        data: sheetSnapshotData,
+        total: sheetTotals.total > 0 ? sheetTotals.total : existingSheet.total,
+        syncedToSheet: true,
+        unsyncedLocal: false,
+      };
+      const withoutDiscarded = currentLocal.filter(
+        (rec) => !matchesActiveProforma(rec)
+      );
+      nextHistory = saveLocalHistoryList([restoredRecord, ...withoutDiscarded]);
+      setHistory(nextHistory);
+      latestHistoryRef.current = nextHistory;
+    } else if (lastSheetBaselineRef.current === null) {
+      const withoutAutosaved = currentLocal.filter(
+        (rec) => !matchesActiveProforma(rec)
+      );
+      if (withoutAutosaved.length !== currentLocal.length) {
+        nextHistory = saveLocalHistoryList(withoutAutosaved);
+        setHistory(nextHistory);
+        latestHistoryRef.current = nextHistory;
+      }
+    }
+
+    setShowCloseQuoteConfirm(false);
+    setPostPdfActionModal(null);
+    clearActiveProformaSession(nextHistory);
+    showToast(
+      `Cotización ${currentLabel} cerrada sin guardar cambios recientes.`
+    );
+  };
+
+  const handleUpdateProformaFollowUp = useCallback(
+    async (
+      record: SavedProformaRecord,
+      nextFollowUp: ProformaFollowUpData
+    ) => {
+      const recordKey =
+        record.consecutivo > 0
+          ? `num:${record.consecutivo}`
+          : `id:${record.id}`;
+      setSavingFollowUpKey(recordKey);
+      try {
+        const parsedFromDatosJson = record.rawDatosJson
+          ? parseProformaFromJsonInput(
+              record.rawDatosJson,
+              record.consecutivo
+            )
+          : null;
+        const baseData = normalizeProformaClientContact(
+          JSON.parse(
+            JSON.stringify(parsedFromDatosJson ?? record.data)
+          ) as ProformaData
+        );
+        const resolvedConsec =
+          baseData.consecutivo > 0
+            ? baseData.consecutivo
+            : record.consecutivo > 0
+              ? record.consecutivo
+              : 0;
+        const updatedData: ProformaData = {
+          ...baseData,
+          consecutivo: resolvedConsec,
+          isDraft: false,
+          draftCode: undefined,
+          previousConsecutivo: undefined,
+          seguimiento: nextFollowUp,
+          updatedAt: new Date().toISOString(),
+        };
+        const updatedTotals = computeProformaTotals(updatedData);
+        const serializedJson = JSON.stringify(updatedData);
+
+        const matchesRecord = (r: SavedProformaRecord) =>
+          r.id === updatedData.id ||
+          r.id === record.id ||
+          (resolvedConsec > 0 &&
+            !isProformaDraft(r) &&
+            Number(r.consecutivo) === resolvedConsec);
+
+        const updatedRemoteList = latestRemoteHistoryRef.current.map((r) =>
+          matchesRecord(r)
+            ? {
+                ...r,
+                savedAt: updatedData.updatedAt,
+                data: updatedData,
+                rawDatosJson: serializedJson,
+                total: updatedTotals.total > 0 ? updatedTotals.total : r.total,
+              }
+            : r
+        );
+        latestRemoteHistoryRef.current = updatedRemoteList;
+        setRemoteHistory(updatedRemoteList);
+        saveRemoteHistoryCache({
+          records: updatedRemoteList,
+          syncedAt: lastRemoteHistorySyncAt,
+        });
+
+        const currentActive = latestProformaRef.current;
+        if (
+          latestIsProformaConfirmedRef.current &&
+          (currentActive.id === updatedData.id ||
+            currentActive.id === record.id ||
+            (resolvedConsec > 0 && currentActive.consecutivo === resolvedConsec))
+        ) {
+          patchSeguimientoWithoutUndo(nextFollowUp);
+          saveDraftProforma({
+            ...currentActive,
+            seguimiento: nextFollowUp,
+          });
+        }
+
+        const currentCfg = latestCloudConfigRef.current;
+        if (currentCfg.webhookUrl.trim()) {
+          const updatedLocalPre = saveProformaToHistory(
+            updatedData,
+            updatedTotals.total,
+            { unsyncedLocal: true }
+          );
+          setHistory(updatedLocalPre);
+          latestHistoryRef.current = updatedLocalPre;
+
+          const res = await sendProformaToWebhook(
+            currentCfg,
+            updatedData,
+            updatedTotals,
+            { overwrite: true }
+          );
+
+          const latestCfg = latestCloudConfigRef.current;
+          const nextCfg: CloudSyncConfig = {
+            ...latestCfg,
+            lastSyncedAt: res.ok
+              ? new Date().toISOString()
+              : latestCfg.lastSyncedAt,
+            lastStatus: res.ok ? 'ok' : 'error',
+            lastMessage: res.message,
+          };
+          setCloudConfig(nextCfg);
+          saveCloudConfig(nextCfg);
+
+          if (res.ok) {
+            const updatedLocalPost = saveProformaToHistory(
+              updatedData,
+              updatedTotals.total,
+              { syncedToSheet: true, unsyncedLocal: false }
+            );
+            setHistory(updatedLocalPost);
+            latestHistoryRef.current = updatedLocalPost;
+            showToast(
+              `Seguimiento de ${formatProformaNumberLabel(updatedData)} guardado en el Sheet PROFORMAS.`
+            );
+          } else {
+            showToast(
+              `Seguimiento guardado localmente, pero falló la actualización en Sheet: ${res.message}`,
+              true
+            );
+          }
+        } else {
+          const updatedLocal = saveProformaToHistory(
+            updatedData,
+            updatedTotals.total,
+            { unsyncedLocal: true }
+          );
+          setHistory(updatedLocal);
+          latestHistoryRef.current = updatedLocal;
+          showToast(
+            `Seguimiento de ${formatProformaNumberLabel(updatedData)} guardado localmente.`
+          );
+        }
+      } finally {
+        setSavingFollowUpKey(null);
+      }
+    },
+    [
+      lastRemoteHistorySyncAt,
+      patchSeguimientoWithoutUndo,
+      showToast,
+    ]
+  );
 
   const handleChangeVisualReferenceSize = useCallback(
     (refId: string, nextSize: VisualReferenceSize) => {
@@ -1958,6 +2443,13 @@ export default function App() {
         JSON.parse(JSON.stringify(candidateData)) as ProformaData
       );
       setSessionAutoOverwrite(null);
+      const isSyncedSource = Boolean(
+        record.source === 'sheet' ||
+          record.source === 'both' ||
+          record.syncedToSheet ||
+          findExistingSheetProforma(loaded)
+      );
+      setSyncedBaselineForProforma(isSyncedSource ? loaded : null);
       confirmActiveProforma();
       hasEditedSinceLoadRef.current = false;
       resetProforma(loaded);
@@ -1978,6 +2470,12 @@ export default function App() {
     setPendingLoadDraft({
       data: candidateData,
       sourceLabel,
+      markEditedOnConfirm: !(
+        record.source === 'sheet' ||
+        record.source === 'both' ||
+        record.syncedToSheet ||
+        findExistingSheetProforma(candidateData)
+      ),
     });
   };
 
@@ -2012,6 +2510,7 @@ export default function App() {
 
       if (!isProformaConfirmed) {
         setSessionAutoOverwrite(null);
+        setSyncedBaselineForProforma(null);
         confirmActiveProforma();
         hasEditedSinceLoadRef.current = true;
         resetProforma(importedProforma);
@@ -2040,6 +2539,7 @@ export default function App() {
     );
     const markEdited = Boolean(pendingLoadDraft.markEditedOnConfirm);
     setSessionAutoOverwrite(null);
+    setSyncedBaselineForProforma(markEdited ? null : loaded);
     confirmActiveProforma();
     hasEditedSinceLoadRef.current = markEdited;
     resetProforma(loaded);
@@ -2080,16 +2580,19 @@ export default function App() {
     cloned.isDraft = false;
     cloned.draftCode = undefined;
     cloned.previousConsecutivo = undefined;
+    cloned.seguimiento = undefined;
     cloned.updatedAt = new Date().toISOString();
     setSessionAutoOverwrite(null);
+    setSyncedBaselineForProforma(null);
     confirmActiveProforma();
     hasEditedSinceLoadRef.current = true;
     resetProforma(cloned);
     saveDraftProforma(cloned);
     setNextConsecutivoState(setNextConsecutivo(nextNum + 1));
     setActiveSection('editor');
+    void registerNewProformaInSheet(cloned);
     showToast(
-      `Proforma ${formatProformaNumberLabel(record)} duplicada con consecutivo Nº ${nextNum}.`
+      `Proforma ${formatProformaNumberLabel(record)} duplicada con consecutivo Nº ${nextNum} y registrada en PROFORMAS.`
     );
   };
 
@@ -2487,12 +2990,13 @@ export default function App() {
   );
 
   useEffect(() => {
+    if (!authState.isAuthenticated) return;
     if (didInitialAranFetchRef.current) return;
     didInitialAranFetchRef.current = true;
     if (cloudConfig.aranScriptUrl?.trim()) {
       void handleSyncAranTemplates(true);
     }
-  }, [cloudConfig.aranScriptUrl, handleSyncAranTemplates]);
+  }, [authState.isAuthenticated, cloudConfig.aranScriptUrl, handleSyncAranTemplates]);
 
   const handleSyncHistoryFromSheet = useCallback(
     async (silent = false) => {
@@ -2723,6 +3227,7 @@ export default function App() {
   );
 
   useEffect(() => {
+    if (!authState.isAuthenticated) return;
     if (!didInitialProformasSyncRef.current) {
       didInitialProformasSyncRef.current = true;
       void handleSyncHistoryFromSheet(true);
@@ -2731,10 +3236,11 @@ export default function App() {
       didInitialClientsSyncRef.current = true;
       void handleSyncClientsFromSheet(true);
     }
-  }, [handleSyncHistoryFromSheet, handleSyncClientsFromSheet]);
+  }, [authState.isAuthenticated, handleSyncHistoryFromSheet, handleSyncClientsFromSheet]);
 
   // Auto-refresco periódico compartido para Proformas y Clientes (5 min por defecto)
   useEffect(() => {
+    if (!authState.isAuthenticated) return;
     const intervalMs = autoRefreshMinutes * 60 * 1000;
     const timerId = window.setInterval(() => {
       void handleSyncHistoryFromSheet(true);
@@ -2742,6 +3248,7 @@ export default function App() {
     }, intervalMs);
     return () => window.clearInterval(timerId);
   }, [
+    authState.isAuthenticated,
     autoRefreshMinutes,
     handleSyncHistoryFromSheet,
     handleSyncClientsFromSheet,
@@ -2933,6 +3440,14 @@ export default function App() {
       previousConsecutivo: undefined,
     };
     setSessionAutoOverwrite(null);
+    setSyncedBaselineForProforma(
+      record.source === 'sheet' ||
+        record.source === 'both' ||
+        record.syncedToSheet ||
+        findExistingSheetProforma(loaded)
+        ? loaded
+        : null
+    );
     confirmActiveProforma();
     hasEditedSinceLoadRef.current = false;
     resetProforma(loaded);
@@ -2976,6 +3491,56 @@ export default function App() {
       return next;
     });
   };
+
+  const handleConfirmManualConsecutivo = useCallback(
+    (nextConsecutivoNum: number) => {
+      if (!latestIsAuthenticatedRef.current || !latestIsProformaConfirmedRef.current) {
+        return;
+      }
+      const cleanNum = Math.floor(Number(nextConsecutivoNum));
+      if (!Number.isFinite(cleanNum) || cleanNum < 1) return;
+
+      const current = latestProformaRef.current;
+      if (current.consecutivo === cleanNum) return;
+
+      hasEditedSinceLoadRef.current = true;
+      updateProforma((prev) => ({
+        ...prev,
+        consecutivo: cleanNum,
+        isDraft: false,
+        previousConsecutivo: undefined,
+        draftCode: undefined,
+      }));
+
+      if (cleanNum >= nextConsecutivo) {
+        const updatedNext = setNextConsecutivo(cleanNum + 1);
+        setNextConsecutivoState(updatedNext);
+      }
+
+      const existingSheetMatch = latestRemoteHistoryRef.current.find(
+        (rec) =>
+          !isProformaDraft(rec) &&
+          Number(rec.consecutivo) === cleanNum &&
+          rec.id !== current.id &&
+          rec.data?.id !== current.id
+      );
+
+      if (existingSheetMatch) {
+        setOverwriteModalTab('table');
+        setOverwriteSheetConfirm({
+          existingRecord: existingSheetMatch,
+          closeAfterSave: false,
+        });
+        showToast(
+          `El consecutivo Nº ${cleanNum} ya existe en PROFORMAS. Confirma si deseas sobrescribirlo.`,
+          true
+        );
+      } else {
+        showToast(`Consecutivo confirmado en Nº ${cleanNum}.`);
+      }
+    },
+    [nextConsecutivo, showToast, updateProforma]
+  );
 
   const handleChangeThemeMode = (next: ThemeMode) => {
     setThemeMode(next);
@@ -3237,6 +3802,50 @@ export default function App() {
       });
     }
 
+    const trackedFollowUpRecords = mergeProformaHistoryRecords(
+      history,
+      remoteHistory
+    );
+    trackedFollowUpRecords.forEach((rec) => {
+      const activeMatch =
+        isProformaConfirmed &&
+        (proforma.id === rec.id ||
+          (proforma.consecutivo > 0 &&
+            !isProformaDraft(rec) &&
+            Number(rec.consecutivo) === Number(proforma.consecutivo)));
+      const effectiveFollowUp = activeMatch && proforma.seguimiento
+        ? proforma.seguimiento
+        : getProformaFollowUpData(rec);
+      const recKey =
+        rec.consecutivo > 0 ? `num-${rec.consecutivo}` : `id-${rec.id}`;
+      const numLabel = formatProformaNumberLabel(rec);
+      const clienteName =
+        rec.data.clientProject.cliente.trim() || 'Cliente sin definir';
+
+      effectiveFollowUp.reminders.forEach((rem) => {
+        const bellKind = shouldTriggerFollowUpBell(rem, nowTick);
+        if (!bellKind) return;
+        const isOverdue = bellKind === 'overdue';
+        const isToday = bellKind === 'today';
+        const timePart = rem.dueTime ? ` · ${rem.dueTime}` : '';
+        items.push({
+          id: `followup-rem-${recKey}-${rem.id}-${bellKind}`,
+          kind: isOverdue ? 'error' : isToday ? 'warning' : 'reminder',
+          source: 'system',
+          title: isOverdue
+            ? `Recordatorio vencido · Proforma ${numLabel}`
+            : isToday
+              ? `Recordatorio para hoy · Proforma ${numLabel}`
+              : `Recordatorio mañana (día antes) · Proforma ${numLabel}`,
+          message: `${rem.text} — ${clienteName} (${formatDateSpanish(rem.dueDate)}${timePart})`,
+          createdAt: rem.createdAt || nowIso,
+          read: false,
+          actionSection: 'dashboard',
+          actionLabel: 'Ir a Seguimiento',
+        });
+      });
+    });
+
     const merged = [...notificationState.reminders, ...items];
     return merged
       .filter((n) => !notificationState.dismissedIds.includes(n.id))
@@ -3250,6 +3859,7 @@ export default function App() {
     proforma.id,
     proforma.consecutivo,
     proforma.isDraft,
+    proforma.seguimiento,
     proforma.clientProject.moneda,
     proforma.clientProject.cliente,
     proforma.clientProject.proyecto,
@@ -3262,6 +3872,7 @@ export default function App() {
     remoteHistoryFeedback,
     clientsSyncFeedback,
     notificationState,
+    nowTick,
   ]);
 
   const isSheetWebhookConnected =
@@ -3274,7 +3885,7 @@ export default function App() {
           '--olmo-header-h': `${stickyHeaderHeight}px`,
           '--olmo-workspace-top': `${
             stickyHeaderHeight +
-            (activeSection !== 'integration' ? stickyWorkingBarHeight : 0)
+            (shouldShowWorkingBar ? stickyWorkingBarHeight : 0)
           }px`,
         } as CSSProperties
       }
@@ -3282,7 +3893,7 @@ export default function App() {
     >
       <TopBar
         activeSection={activeSection}
-        onSelectSection={setActiveSection}
+        onSelectSection={handleSelectSection}
         onDownloadPDF={() => void handleDownloadPDF()}
         onSendToSheet={() => void handleSendProformaToSheet()}
         onImportDraftFile={(file) => void handleImportDraftFile(file)}
@@ -3301,7 +3912,7 @@ export default function App() {
             const next = !prev;
             saveIntegrationTabEnabled(next);
             if (!next && activeSection === 'integration') {
-              setActiveSection('history');
+              setActiveSection(authState.isAuthenticated ? 'history' : 'auth');
             }
             return next;
           });
@@ -3319,6 +3930,8 @@ export default function App() {
         onMarkNotificationRead={handleMarkNotificationRead}
         onDismissNotification={handleDismissNotification}
         onAddReminder={handleAddReminder}
+        isAuthenticated={authState.isAuthenticated}
+        onLogoutLock={handleLogoutLock}
       />
 
       {/* Notificación flotante sobria */}
@@ -3339,8 +3952,8 @@ export default function App() {
       )}
 
       <main className="mx-auto max-w-[1440px] px-4 py-5 sm:px-6">
-        {/* Desglose superior sticky siempre visible en todas las pestañas excepto INTEGRACIÓN */}
-        {activeSection !== 'integration' && (
+        {/* Desglose superior sticky siempre visible en todas las pestañas excepto ACCESO e INTEGRACIÓN */}
+        {shouldShowWorkingBar && (
           <section
             ref={workingBarRef}
             aria-label="Trabajando en la cotización"
@@ -3563,7 +4176,7 @@ export default function App() {
 
                         <button
                           type="button"
-                          onClick={() => setShowCloseQuoteConfirm(true)}
+                          onClick={handleRequestCloseQuote}
                           disabled={!isProformaConfirmed || isSendingToSheet}
                           title={
                             isProformaConfirmed
@@ -3584,8 +4197,19 @@ export default function App() {
           </section>
         )}
 
-        {/* Vista principal según sección */}
-        {activeSection === 'editor' && (
+        {/* Vista principal según autenticación y sección */}
+        {(!authState.isAuthenticated || activeSection === 'auth') && (
+          <AuthView
+            mainLogo={mainLogo}
+            isAuthenticated={authState.isAuthenticated}
+            rememberOnDevice={authState.rememberOnDevice}
+            onLoginSuccess={handleLoginSuccess}
+            onLogoutLock={handleLogoutLock}
+            onNavigateSection={handleSelectSection}
+          />
+        )}
+
+        {authState.isAuthenticated && activeSection === 'editor' && (
           <div
             aria-disabled={!isProformaConfirmed}
             className={`w-full ${
@@ -3620,6 +4244,7 @@ export default function App() {
                   productTemplates={productTemplates}
                   savedClients={savedClients}
                   onChange={handleManualConsecutivoChange}
+                  onConfirmManualConsecutivo={handleConfirmManualConsecutivo}
                   onSyncNextConsecutivo={handleSyncNextConsecutivo}
                   onSaveCompanyDefaults={handleSaveCompanyDefaults}
                   onSaveBankDefaults={handleSaveBankDefaults}
@@ -3653,6 +4278,8 @@ export default function App() {
                   onSaveTabScrollPosition={handleSaveEditorTabScrollPosition}
                   undoHighlight={undoHighlight}
                   isActiveInViewport={activeSection === 'editor'}
+                  translationOptions={translationOptions}
+                  onChangeTranslationOptions={handleChangeTranslationOptions}
                 />
               </section>
 
@@ -3671,6 +4298,8 @@ export default function App() {
                     onUpdateVisualReference={handleUpdateVisualReference}
                     onReorderVisualReferences={handleReorderVisualReferences}
                     onChangeTableColumnWidths={handleChangeTableColumnWidths}
+                    translationOptions={translationOptions}
+                    onChangeTranslationOptions={handleChangeTranslationOptions}
                   />
                 </section>
               )}
@@ -3678,7 +4307,7 @@ export default function App() {
           </div>
         )}
 
-        {activeSection === 'preview' && (
+        {authState.isAuthenticated && activeSection === 'preview' && (
           <div
             aria-disabled={!isProformaConfirmed}
             className={`w-full ${
@@ -3699,12 +4328,14 @@ export default function App() {
                 onUpdateVisualReference={handleUpdateVisualReference}
                 onReorderVisualReferences={handleReorderVisualReferences}
                 onChangeTableColumnWidths={handleChangeTableColumnWidths}
+                translationOptions={translationOptions}
+                onChangeTranslationOptions={handleChangeTranslationOptions}
               />
             </div>
           </div>
         )}
 
-        {activeSection === 'clients' && (
+        {authState.isAuthenticated && activeSection === 'clients' && (
           <ClientsView
             clients={savedClients}
             importConfig={clientsImportConfig}
@@ -3726,7 +4357,7 @@ export default function App() {
           />
         )}
 
-        {activeSection === 'history' && (
+        {authState.isAuthenticated && activeSection === 'history' && (
           <HistoryView
             records={history}
             remoteRecords={remoteHistory}
@@ -3754,7 +4385,7 @@ export default function App() {
           />
         )}
 
-        {activeSection === 'integration' && (
+        {authState.isAuthenticated && activeSection === 'integration' && (
           <IntegrationView
             config={cloudConfig}
             proforma={proforma}
@@ -3767,11 +4398,22 @@ export default function App() {
           />
         )}
 
-        {activeSection === 'dashboard' && (
+        {authState.isAuthenticated && activeSection === 'dashboard' && (
           <DashboardView
             records={history}
             remoteRecords={remoteHistory}
             themeMode={themeMode}
+            hasAppsScriptUrl={Boolean(cloudConfig.webhookUrl.trim())}
+            isSyncingSheet={isSyncingRemoteHistory}
+            savingFollowUpKey={savingFollowUpKey}
+            onSyncFromSheet={() => void handleSyncHistoryFromSheet(false)}
+            onGoToIntegration={() => {
+              setShowIntegrationTab(true);
+              saveIntegrationTabEnabled(true);
+              setActiveSection('integration');
+            }}
+            onUpdateFollowUp={handleUpdateProformaFollowUp}
+            onOpenRecord={handleOpenRecord}
             onGoToHistory={() => setActiveSection('history')}
             onGoToEditor={() => setActiveSection('editor')}
           />
@@ -4055,20 +4697,36 @@ export default function App() {
         >
           <div className="w-full max-w-lg rounded-xl border border-[#E5E4DF] bg-white p-5 shadow-xl dark:border-zinc-700 dark:bg-zinc-900">
             <div className="flex items-start gap-3">
-              <div className="rounded-md bg-emerald-50 p-2 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300">
-                <Save className="h-5 w-5" aria-hidden="true" />
+              <div className="rounded-md bg-amber-50 p-2 text-amber-700 dark:bg-amber-950/70 dark:text-amber-300">
+                <AlertTriangle className="h-5 w-5" aria-hidden="true" />
               </div>
               <div className="flex-1">
-                <h2
-                  id="close-quote-dialog-title"
-                  className="font-display text-base font-semibold text-zinc-900 dark:text-zinc-100"
-                >
-                  ¿Guardar y cerrar la Proforma {formatProformaNumberLabel(proforma)}?
-                </h2>
+                <div className="flex items-start justify-between gap-2">
+                  <h2
+                    id="close-quote-dialog-title"
+                    className="font-display text-base font-semibold text-zinc-900 dark:text-zinc-100"
+                  >
+                    ¿Estás seguro que deseas cerrar sin guardar?
+                  </h2>
+                  <button
+                    type="button"
+                    disabled={isClosingAndSaving || isSendingToSheet}
+                    onClick={() => setShowCloseQuoteConfirm(false)}
+                    aria-label="Seguir editando"
+                    title="Seguir editando"
+                    className="rounded p-1 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 disabled:opacity-45 dark:hover:bg-zinc-800 dark:hover:text-zinc-200 cursor-pointer"
+                  >
+                    <X className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </div>
                 <p className="mt-1.5 text-xs leading-relaxed text-zinc-600 dark:text-zinc-300">
-                  Tus cambios se respaldan automáticamente en tiempo real. Al confirmar, la cotización se guardará en el historial
-                  {cloudConfig.webhookUrl.trim() ? ' y se enviará al Google Sheet PROFORMAS' : ''}{' '}
-                  antes de cerrar la sesión actual.
+                  La Proforma{' '}
+                  <strong className="font-mono text-zinc-900 dark:text-zinc-100">
+                    {formatProformaNumberLabel(proforma)}
+                  </strong>{' '}
+                  tiene cambios recientes que aún no se han guardado en el Sheet
+                  desde el último guardado. Si cierras sin guardar, la cotización
+                  quedará amparada a lo último guardado en el Sheet.
                 </p>
 
                 <div className="mt-3 space-y-1 rounded-md border border-[#E5E4DF] bg-[#FAF9F6] p-3 text-xs dark:border-zinc-800 dark:bg-zinc-800/60">
@@ -4112,10 +4770,10 @@ export default function App() {
               <button
                 type="button"
                 disabled={isClosingAndSaving || isSendingToSheet}
-                onClick={() => setShowCloseQuoteConfirm(false)}
-                className="rounded-md border border-[#DCDAD3] bg-white px-3.5 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-45 cursor-pointer dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
+                onClick={handleCloseWithoutSaving}
+                className="rounded-md border border-red-300 bg-red-50 px-3.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-45 cursor-pointer dark:border-red-800/80 dark:bg-red-950/50 dark:text-red-300 dark:hover:bg-red-900/60"
               >
-                Cancelar
+                Sí, cerrar sin guardar
               </button>
               <button
                 type="button"
@@ -4131,7 +4789,7 @@ export default function App() {
                 <span>
                   {isClosingAndSaving || isSendingToSheet
                     ? 'Guardando y enviando...'
-                    : 'Guardar y cerrar'}
+                    : 'No, guardar y cerrar'}
                 </span>
               </button>
             </div>
@@ -4465,6 +5123,7 @@ export default function App() {
                             totals={existingTotals}
                             mainLogo={mainLogo}
                             footerLogos={footerLogos}
+                            translationOptions={translationOptions}
                             compactReadOnly
                             idPrefix="cmp-sheet-"
                           />
@@ -4509,6 +5168,7 @@ export default function App() {
                             totals={totals}
                             mainLogo={mainLogo}
                             footerLogos={footerLogos}
+                            translationOptions={translationOptions}
                             compactReadOnly
                             idPrefix="cmp-new-"
                           />

@@ -19,6 +19,7 @@ import {
   ClientsImportConfig,
   CloudSyncConfig,
   CompanyInfo,
+  DocumentTranslationOptions,
   GoogleSheetsConfig,
   LogoAsset,
   NotificationStateRecord,
@@ -56,6 +57,9 @@ const KEYS = {
   INTEGRATION_TAB_ENABLED: 'olmo_proforma_integration_tab_enabled_v1',
   ACTIVE_PROFORMA_CONFIRMED: 'olmo_proforma_active_confirmed_v1',
   AUTO_REFRESH_MINUTES: 'olmo_proforma_auto_refresh_minutes_v1',
+  AUTH_PERSISTENT: 'olmo_proforma_auth_persistent_v1',
+  AUTH_SESSION: 'olmo_proforma_auth_session_v1',
+  DOC_LANGUAGE: 'olmo_proforma_doc_language_v1',
 };
 
 export function getNextConsecutivo(): number {
@@ -899,6 +903,86 @@ export function loadAutoRefreshMinutes(): AutoRefreshMinutes {
 export function saveAutoRefreshMinutes(minutes: AutoRefreshMinutes): void {
   try {
     localStorage.setItem(KEYS.AUTO_REFRESH_MINUTES, String(minutes));
+  } catch {
+    // ignore
+  }
+}
+
+export interface AuthPersistenceState {
+  isAuthenticated: boolean;
+  rememberOnDevice: boolean;
+}
+
+export function loadAuthState(): AuthPersistenceState {
+  let persistent = false;
+  let sessionActive = false;
+  try {
+    persistent = localStorage.getItem(KEYS.AUTH_PERSISTENT) === 'true';
+  } catch {
+    persistent = false;
+  }
+  try {
+    sessionActive = sessionStorage.getItem(KEYS.AUTH_SESSION) === 'true';
+  } catch {
+    sessionActive = false;
+  }
+  if (persistent) {
+    return { isAuthenticated: true, rememberOnDevice: true };
+  }
+  if (sessionActive) {
+    return { isAuthenticated: true, rememberOnDevice: false };
+  }
+  return { isAuthenticated: false, rememberOnDevice: false };
+}
+
+export function saveAuthLogin(rememberOnDevice: boolean): AuthPersistenceState {
+  try {
+    if (rememberOnDevice) {
+      localStorage.setItem(KEYS.AUTH_PERSISTENT, 'true');
+      sessionStorage.removeItem(KEYS.AUTH_SESSION);
+      return { isAuthenticated: true, rememberOnDevice: true };
+    }
+    localStorage.removeItem(KEYS.AUTH_PERSISTENT);
+    sessionStorage.setItem(KEYS.AUTH_SESSION, 'true');
+    return { isAuthenticated: true, rememberOnDevice: false };
+  } catch {
+    return { isAuthenticated: true, rememberOnDevice };
+  }
+}
+
+export function clearAuthSession(): AuthPersistenceState {
+  try {
+    localStorage.removeItem(KEYS.AUTH_PERSISTENT);
+  } catch {
+    // ignore
+  }
+  try {
+    sessionStorage.removeItem(KEYS.AUTH_SESSION);
+  } catch {
+    // ignore
+  }
+  return { isAuthenticated: false, rememberOnDevice: false };
+}
+
+export function loadDocumentLanguagePrefs(): DocumentTranslationOptions {
+  try {
+    const raw = localStorage.getItem(KEYS.DOC_LANGUAGE);
+    if (!raw) return { language: 'es', forceEnglishAll: false };
+    const parsed = JSON.parse(raw) as Partial<DocumentTranslationOptions>;
+    return {
+      language: parsed.language === 'en' ? 'en' : 'es',
+      forceEnglishAll: Boolean(parsed.forceEnglishAll),
+    };
+  } catch {
+    return { language: 'es', forceEnglishAll: false };
+  }
+}
+
+export function saveDocumentLanguagePrefs(
+  options: DocumentTranslationOptions
+): void {
+  try {
+    localStorage.setItem(KEYS.DOC_LANGUAGE, JSON.stringify(options));
   } catch {
     // ignore
   }

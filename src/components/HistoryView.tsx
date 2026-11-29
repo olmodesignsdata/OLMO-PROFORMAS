@@ -883,7 +883,6 @@ export function HistoryView({
                   <th className="px-4 py-3">Consecutivo</th>
                   <th className="px-4 py-3">Cliente</th>
                   <th className="px-4 py-3">Proyecto</th>
-                  <th className="px-4 py-3">Origen</th>
                   <th className="px-4 py-3">Fecha</th>
                   <th className="px-4 py-3 text-right">Ítems</th>
                   <th className="px-4 py-3 text-right">Total</th>
@@ -956,21 +955,6 @@ export function HistoryView({
                       <div className="text-xs text-zinc-700 dark:text-zinc-300">
                         {rec.data.clientProject.proyecto.trim() || '—'}
                       </div>
-                    </td>
-                    <td className="px-4 py-3.5 whitespace-nowrap">
-                      {rec.source === 'both' ? (
-                        <span className="inline-flex items-center rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300">
-                          Local + Sheet
-                        </span>
-                      ) : rec.source === 'sheet' ? (
-                        <span className="inline-flex items-center rounded border border-[#DCDAD3] bg-[#FAF9F6] px-2 py-0.5 text-[11px] font-semibold text-[#8C5A32] dark:border-zinc-700 dark:bg-zinc-800 dark:text-amber-400">
-                          Google Sheet
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center rounded border border-zinc-200 bg-zinc-50 px-2 py-0.5 text-[11px] font-medium text-zinc-700 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
-                          Local
-                        </span>
-                      )}
                     </td>
                     <td className="px-4 py-3.5 text-xs text-zinc-600 dark:text-zinc-400 whitespace-nowrap tabular-nums">
                       {formatDateSpanish(rec.data.clientProject.fecha)}

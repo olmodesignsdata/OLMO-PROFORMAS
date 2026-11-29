@@ -11,10 +11,10 @@ import {
   FileJson,
   FileSpreadsheet,
   FolderOpen,
-  HardDrive,
   Info,
   Loader2,
   Lock,
+  LogOut,
   Moon,
   Plus,
   Redo2,
@@ -64,16 +64,8 @@ interface TopBarProps {
   onMarkNotificationRead: (id: string) => void;
   onDismissNotification: (id: string) => void;
   onAddReminder: (title: string, message: string) => void;
-}
-
-function formatTopBarTimeHHMM(isoString: string): string {
-  const dt = new Date(isoString);
-  if (Number.isNaN(dt.getTime())) return '';
-  return dt.toLocaleTimeString('es-CR', {
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  });
+  isAuthenticated?: boolean;
+  onLogoutLock?: () => void;
 }
 
 export function TopBar({
@@ -94,8 +86,8 @@ export function TopBar({
   showIntegrationTab,
   onToggleIntegrationTab,
   isProformaConfirmed,
-  autosaveStatus = 'idle',
-  lastLocalSavedAt = null,
+  autosaveStatus: _autosaveStatus = 'idle',
+  lastLocalSavedAt: _lastLocalSavedAt = null,
   isSendingToSheet = false,
   isSheetWebhookConnected = false,
   themeMode,
@@ -106,6 +98,8 @@ export function TopBar({
   onMarkNotificationRead,
   onDismissNotification,
   onAddReminder,
+  isAuthenticated = true,
+  onLogoutLock,
 }: TopBarProps) {
   const [showNotifPanel, setShowNotifPanel] = useState(false);
   const [showReminderForm, setShowReminderForm] = useState(false);
@@ -178,12 +172,23 @@ export function TopBar({
     setShowOthersSubmenu(false);
   }, [activeSection]);
 
+  useEffect(() => {
+    if (!isAuthenticated) {
+      setShowFileMenu(false);
+      setShowNotifPanel(false);
+      setShowExportSubmenu(false);
+      setShowImportSubmenu(false);
+      setShowOthersSubmenu(false);
+    }
+  }, [isAuthenticated]);
+
   const navItems: Array<{ id: AppSection; label: string }> = [
+    { id: 'auth', label: 'ACCESO' },
     { id: 'history', label: 'PROFORMAS' },
     { id: 'clients', label: 'CLIENTES' },
     { id: 'editor', label: 'EDITOR' },
     { id: 'preview', label: 'VISTA PREVIA' },
-    { id: 'dashboard', label: 'ESTADÍSTICA' },
+    { id: 'dashboard', label: 'SEGUIMIENTO' },
     ...(showIntegrationTab
       ? [{ id: 'integration' as const, label: 'INTEGRACIÓN' }]
       : []),
@@ -217,8 +222,13 @@ export function TopBar({
         {/* Zona 1: Wordmark único en una línea */}
         <button
           type="button"
-          onClick={() => onSelectSection('history')}
-          className="font-display text-lg font-bold tracking-tight text-zinc-900 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8C5A32] dark:text-zinc-100"
+          disabled={!isAuthenticated}
+          onClick={() => {
+            if (isAuthenticated) onSelectSection('history');
+          }}
+          className={`font-display text-lg font-bold tracking-tight text-zinc-900 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8C5A32] dark:text-zinc-100 ${
+            isAuthenticated ? 'cursor-pointer' : 'cursor-default'
+          }`}
         >
           OLMO Proformas
         </button>
@@ -230,18 +240,32 @@ export function TopBar({
         >
           {navItems.map((item) => {
             const isActive = activeSection === item.id;
+            const isLockedTab = !isAuthenticated && item.id !== 'auth';
             return (
               <button
                 key={item.id}
                 type="button"
-                onClick={() => onSelectSection(item.id)}
-                className={`relative rounded-md px-3 py-1.5 text-sm whitespace-nowrap shrink-0 transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8C5A32] ${
-                  isActive
-                    ? 'bg-[#FAF6F1] font-semibold text-zinc-900 dark:bg-zinc-800 dark:text-zinc-100'
-                    : 'font-medium text-zinc-500 hover:bg-[#F5F3EE] hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800/60 dark:hover:text-zinc-100'
+                disabled={isLockedTab}
+                title={
+                  isLockedTab
+                    ? 'Inicia sesión en ACCESO para habilitar esta pestaña'
+                    : undefined
+                }
+                onClick={() => {
+                  if (!isLockedTab) onSelectSection(item.id);
+                }}
+                className={`relative inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm whitespace-nowrap shrink-0 transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8C5A32] ${
+                  isLockedTab
+                    ? 'font-medium text-zinc-400 opacity-45 cursor-not-allowed dark:text-zinc-600'
+                    : isActive
+                      ? 'bg-[#FAF6F1] font-semibold text-zinc-900 cursor-pointer dark:bg-zinc-800 dark:text-zinc-100'
+                      : 'font-medium text-zinc-500 hover:bg-[#F5F3EE] hover:text-zinc-900 cursor-pointer dark:text-zinc-400 dark:hover:bg-zinc-800/60 dark:hover:text-zinc-100'
                 }`}
               >
-                {item.label}
+                {isLockedTab && (
+                  <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />
+                )}
+                <span>{item.label}</span>
                 {isActive && (
                   <span
                     aria-hidden="true"
@@ -253,42 +277,17 @@ export function TopBar({
           })}
         </nav>
 
-        {/* Zona 3: Guardado local + Campana de notificaciones + Deshacer/Rehacer + Menú Archivo */}
+        {/* Zona 3: Campana de notificaciones + Deshacer/Rehacer + Menú Archivo + Bloquear */}
         <div className="flex items-center gap-2 shrink-0">
-          {/* Indicador de guardado local inmediatamente a la izquierda de la campana */}
-          {isProformaConfirmed && (
-            <span
-              title="Respaldo automático continuo en este navegador, incluso sin internet o conexión al script"
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium whitespace-nowrap shrink-0 ${
-                autosaveStatus === 'error'
-                  ? 'border-red-200 bg-red-50 text-red-700 dark:border-red-800/70 dark:bg-red-950/70 dark:text-red-300'
-                  : autosaveStatus === 'saving'
-                    ? 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-800/70 dark:bg-amber-950/70 dark:text-amber-300'
-                    : 'border-emerald-200 bg-emerald-50/80 text-emerald-800 dark:border-emerald-800/70 dark:bg-emerald-950/70 dark:text-emerald-300'
-              }`}
-            >
-              {autosaveStatus === 'saving' ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" aria-hidden="true" />
-              ) : (
-                <HardDrive className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              )}
-              <span className="tabular-nums">
-                {autosaveStatus === 'saving'
-                  ? 'Guardando local...'
-                  : autosaveStatus === 'error'
-                    ? 'Error guardado local'
-                    : lastLocalSavedAt
-                      ? `Guardado local ${formatTopBarTimeHHMM(lastLocalSavedAt)}`
-                      : 'Autoguardado activo'}
-              </span>
-            </span>
-          )}
-
           {/* Campana de notificaciones persistentes */}
           <div ref={notifPanelRef} className="relative">
             <button
               type="button"
-              onClick={() => setShowNotifPanel((prev) => !prev)}
+              disabled={!isAuthenticated}
+              onClick={() => {
+                if (!isAuthenticated) return;
+                setShowNotifPanel((prev) => !prev);
+              }}
               aria-expanded={showNotifPanel}
               aria-label={
                 notificationsEnabled
@@ -300,7 +299,7 @@ export function TopBar({
                   ? `Notificaciones activas (${notifications.length} aviso${notifications.length === 1 ? '' : 's'})`
                   : 'Notificaciones desactivadas (clic para configurar)'
               }
-              className={`relative inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+              className={`relative inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer ${
                 notificationsEnabled
                   ? unreadCount > 0
                     ? 'border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100 dark:border-amber-700/80 dark:bg-amber-950/60 dark:text-amber-200 dark:hover:bg-amber-900/60'
@@ -486,9 +485,11 @@ export function TopBar({
             <button
               type="button"
               onClick={onUndo}
-              disabled={!isProformaConfirmed || !canUndo}
+              disabled={!isAuthenticated || !isProformaConfirmed || !canUndo}
               title={
-                !isProformaConfirmed
+                !isAuthenticated
+                  ? 'Inicia sesión primero'
+                  : !isProformaConfirmed
                   ? 'Selecciona o crea una proforma primero'
                   : canUndo
                     ? `Deshacer (${undoCount} paso${undoCount === 1 ? '' : 's'}) · Ctrl+Z`
@@ -506,9 +507,11 @@ export function TopBar({
             <button
               type="button"
               onClick={onRedo}
-              disabled={!isProformaConfirmed || !canRedo}
+              disabled={!isAuthenticated || !isProformaConfirmed || !canRedo}
               title={
-                !isProformaConfirmed
+                !isAuthenticated
+                  ? 'Inicia sesión primero'
+                  : !isProformaConfirmed
                   ? 'Selecciona o crea una proforma primero'
                   : canRedo
                     ? `Rehacer (${redoCount} paso${redoCount === 1 ? '' : 's'}) · Ctrl+Y / Ctrl+Shift+Z`
@@ -538,7 +541,9 @@ export function TopBar({
             />
             <button
               type="button"
+              disabled={!isAuthenticated}
               onClick={() => {
+                if (!isAuthenticated) return;
                 setShowFileMenu((prev) => {
                   const next = !prev;
                   if (!next) {
@@ -551,7 +556,7 @@ export function TopBar({
               }}
               aria-expanded={showFileMenu}
               aria-haspopup="menu"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#DCDAD3] bg-[#FAF9F6] px-3.5 py-2 text-xs font-semibold text-zinc-900 shadow-xs transition-colors duration-150 hover:bg-zinc-100 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8C5A32] focus-visible:ring-offset-2 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#DCDAD3] bg-[#FAF9F6] px-3.5 py-2 text-xs font-semibold text-zinc-900 shadow-xs transition-colors duration-150 hover:bg-zinc-100 disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8C5A32] focus-visible:ring-offset-2 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700"
             >
               <FolderOpen
                 className="h-3.5 w-3.5 text-[#8C5A32] dark:text-[#C68B59]"
@@ -1003,11 +1008,23 @@ export function TopBar({
               </div>
             )}
           </div>
+
+          {isAuthenticated && onLogoutLock && (
+            <button
+              type="button"
+              onClick={onLogoutLock}
+              title="Cerrar sesión / Bloquear aplicación"
+              aria-label="Cerrar sesión / Bloquear aplicación"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-red-200 bg-red-50/80 text-red-700 transition-colors hover:bg-red-100 shrink-0 cursor-pointer dark:border-red-900/70 dark:bg-red-950/60 dark:text-red-300 dark:hover:bg-red-900/60"
+            >
+              <LogOut className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            </button>
+          )}
         </div>
       </div>
 
       {/* Barra superior persistente de notificaciones activas */}
-      {notificationsEnabled && featuredNotification && (
+      {isAuthenticated && notificationsEnabled && featuredNotification && (
         <div
           role="region"
           aria-label="Notificación persistente"

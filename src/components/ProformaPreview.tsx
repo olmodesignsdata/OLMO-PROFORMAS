@@ -2,6 +2,7 @@ import {
   AlertTriangle,
   Columns3,
   GripVertical,
+  Languages,
   Maximize2,
   RotateCcw,
 } from 'lucide-react';
@@ -13,10 +14,10 @@ import {
 } from 'react';
 import {
   DEFAULT_OLMO_MAIN_LOGO,
-  getProformaTypeMeta,
 } from '../data/defaults';
 import {
   ComputedTotals,
+  DocumentTranslationOptions,
   LogoAsset,
   ProformaData,
   ProformaType,
@@ -29,7 +30,7 @@ import {
   clampVisualReferenceHeightPx,
   clampVisualReferenceWidthPct,
   EditableTableColumnKey,
-  formatDateSpanish,
+  formatCurrencyInlineLabel,
   formatMoney,
   formatProformaNumberLabel,
   getColumnMinWidthPct,
@@ -45,6 +46,12 @@ import {
   resolveTableColumnWidths,
   TABLE_EDITABLE_TOTAL_PCT,
 } from '../utils/formatters';
+import {
+  DEFAULT_DOCUMENT_TRANSLATION_OPTIONS,
+  formatDateForDocument,
+  getPreviewDocLabels,
+  getTranslatedProformaForDocument,
+} from '../utils/documentTranslator';
 import {
   clampPreviewZoom,
   CtrlWheelZoomBox,
@@ -75,6 +82,8 @@ interface ProformaPreviewProps {
     proformaType: ProformaType,
     widths: TableColumnWidths
   ) => void;
+  translationOptions?: DocumentTranslationOptions;
+  onChangeTranslationOptions?: (next: DocumentTranslationOptions) => void;
 }
 
 const COLUMN_LABELS_BY_TYPE: Record<
@@ -122,6 +131,8 @@ export function ProformaPreview({
   onUpdateVisualReference,
   onReorderVisualReferences,
   onChangeTableColumnWidths,
+  translationOptions = DEFAULT_DOCUMENT_TRANSLATION_OPTIONS,
+  onChangeTranslationOptions,
 }: ProformaPreviewProps) {
   const [zoom, setZoom] = useState<number>(100);
   const [activePageId, setActivePageId] = useState<string>(`${idPrefix}proforma-page-1`);
@@ -204,11 +215,13 @@ export function ProformaPreview({
   };
 
   const proformaType = data.proformaType ?? 'mobiliario';
-  const typeMeta = getProformaTypeMeta(proformaType);
-  const currencyCode = getCurrencyCode(data.clientProject.moneda);
+  const { data: viewData, totals: viewTotals, isEnglish } =
+    getTranslatedProformaForDocument(data, totals, translationOptions);
+  const docLabels = getPreviewDocLabels(proformaType, translationOptions);
+  const currencyCode = getCurrencyCode(viewData.clientProject.moneda);
   const colWidths = resolveTableColumnWidths(
     proformaType,
-    data.tableColumnWidthsByType
+    viewData.tableColumnWidthsByType
   );
   const editableColumnKeys = getEditableTableColumnKeys(proformaType);
 
@@ -216,9 +229,9 @@ export function ProformaPreview({
   const activeFooterLogos = footerLogos.filter(
     (logo): logo is LogoAsset => logo !== null && Boolean(logo.dataUrl)
   );
-  const companyHeaderLines = getCompanyHeaderLines(data.company);
+  const companyHeaderLines = getCompanyHeaderLines(viewData.company);
 
-  const loadedVisualRefs = [...(data.visualReferences ?? [])]
+  const loadedVisualRefs = [...(viewData.visualReferences ?? [])]
     .filter((ref) => Boolean(ref.imageDataUrl?.trim()))
     .sort((a, b) => a.slotIndex - b.slotIndex);
 
@@ -262,9 +275,9 @@ export function ProformaPreview({
   const termsPageNumber = 2 + visualRefPages.length;
   const bankPageNumber = 3 + visualRefPages.length;
 
-  const activePayments = totals.paymentRows.filter((p) => p.porcentaje > 0);
+  const activePayments = viewTotals.paymentRows.filter((p) => p.porcentaje > 0);
   const displayedPayments =
-    activePayments.length > 0 ? activePayments : totals.paymentRows;
+    activePayments.length > 0 ? activePayments : viewTotals.paymentRows;
 
   const scrollToPage = (pageId: string) => {
     setActivePageId(pageId);
@@ -287,17 +300,25 @@ export function ProformaPreview({
     {
       id: `${idPrefix}proforma-page-1`,
       pageNumber: 1,
-      shortTitle: 'Productos y Totales',
-      navLabel: 'Pág. 1 · Productos',
+      shortTitle: isEnglish ? 'Products & Totals' : 'Productos y Totales',
+      navLabel: isEnglish ? 'Pg. 1 · Products' : 'Pág. 1 · Productos',
       kind: 'products',
     },
     ...visualRefPages.map((pageRows, pageIdx) => ({
       id: `${idPrefix}proforma-page-refs-${pageIdx}`,
       pageNumber: 2 + pageIdx,
-      shortTitle:
-        pageIdx === 0 ? 'Referencias Visuales' : 'Referencias (cont.)',
-      navLabel:
-        pageIdx === 0
+      shortTitle: isEnglish
+        ? pageIdx === 0
+          ? 'Visual References'
+          : 'Visual Refs (cont.)'
+        : pageIdx === 0
+          ? 'Referencias Visuales'
+          : 'Referencias (cont.)',
+      navLabel: isEnglish
+        ? pageIdx === 0
+          ? `Pg. ${2 + pageIdx} · Visual Refs`
+          : `Pg. ${2 + pageIdx} · Refs (${pageIdx + 1})`
+        : pageIdx === 0
           ? `Pág. ${2 + pageIdx} · Referencias`
           : `Pág. ${2 + pageIdx} · Ref. (${pageIdx + 1})`,
       kind: 'refs' as const,
@@ -307,15 +328,19 @@ export function ProformaPreview({
     {
       id: `${idPrefix}proforma-page-2`,
       pageNumber: termsPageNumber,
-      shortTitle: 'Términos y Especif.',
-      navLabel: `Pág. ${termsPageNumber} · Términos`,
+      shortTitle: isEnglish ? 'Terms & Specs' : 'Términos y Especif.',
+      navLabel: isEnglish
+        ? `Pg. ${termsPageNumber} · Terms`
+        : `Pág. ${termsPageNumber} · Términos`,
       kind: 'terms',
     },
     {
       id: `${idPrefix}proforma-page-3`,
       pageNumber: bankPageNumber,
-      shortTitle: 'Banco, Pagos y Firmas',
-      navLabel: `Pág. ${bankPageNumber} · Banco y Firmas`,
+      shortTitle: isEnglish ? 'Bank, Payments & Sign.' : 'Banco, Pagos y Firmas',
+      navLabel: isEnglish
+        ? `Pg. ${bankPageNumber} · Bank & Sign.`
+        : `Pág. ${bankPageNumber} · Banco y Firmas`,
       kind: 'bank',
     },
   ];
@@ -406,7 +431,7 @@ export function ProformaPreview({
                     <p
                       key={idx}
                       className={`w-full max-w-none break-words ${
-                        idx === 0 && data.company.razonSocial.trim()
+                        idx === 0 && viewData.company.razonSocial.trim()
                           ? 'font-medium text-zinc-800'
                           : ''
                       }`}
@@ -421,30 +446,36 @@ export function ProformaPreview({
             {/* Caja Consecutivo */}
             <div className="min-w-[210px] shrink-0 rounded border border-[#E5E4DF] bg-[#FAF9F6] px-4 py-3 text-right sm:text-center">
               <div className="text-[10px] font-semibold tracking-wider text-zinc-500">
-                PROFORMA DE COTIZACIÓN
+                {isEnglish ? 'PROFORMA QUOTATION' : 'PROFORMA DE COTIZACIÓN'}
               </div>
               <div className="mt-1 font-mono text-2xl font-bold text-zinc-900 tabular-nums">
-                {isProformaDraft(data)
-                  ? formatProformaNumberLabel(data).toUpperCase()
-                  : `Nº ${data.consecutivo}`}
+                {isProformaDraft(viewData)
+                  ? formatProformaNumberLabel(viewData).toUpperCase()
+                  : `${docLabels.numberPrefix} ${viewData.consecutivo}`}
               </div>
               <div className="mt-2.5 space-y-1 border-t border-[#E5E4DF] pt-2 text-left text-[11px] text-zinc-600">
                 <div className="flex justify-between gap-3">
-                  <span className="text-zinc-500">Fecha:</span>
+                  <span className="text-zinc-500">
+                    {isEnglish ? 'Date:' : 'Fecha:'}
+                  </span>
                   <span className="font-medium text-zinc-800 tabular-nums">
-                    {formatDateSpanish(data.clientProject.fecha)}
+                    {formatDateForDocument(viewData.clientProject.fecha, translationOptions)}
                   </span>
                 </div>
                 <div className="flex justify-between gap-3">
-                  <span className="text-zinc-500">Validez:</span>
+                  <span className="text-zinc-500">
+                    {isEnglish ? 'Validity:' : 'Validez:'}
+                  </span>
                   <span className="font-medium text-zinc-800">
-                    {data.clientProject.validez || '15 Días'}
+                    {viewData.clientProject.validez || (isEnglish ? '15 Days' : '15 Días')}
                   </span>
                 </div>
                 <div className="flex justify-between gap-3">
-                  <span className="text-zinc-500">Moneda:</span>
+                  <span className="text-zinc-500">
+                    {isEnglish ? 'Currency:' : 'Moneda:'}
+                  </span>
                   <span className="font-medium text-zinc-800">
-                    {data.clientProject.moneda}
+                    {viewData.clientProject.moneda}
                   </span>
                 </div>
               </div>
@@ -454,40 +485,40 @@ export function ProformaPreview({
           {/* Datos del Cliente y Proyecto */}
           <div className="mt-6">
             <h2 className="mb-2 text-[11px] font-bold tracking-wider text-zinc-900">
-              DATOS DEL CLIENTE Y PROYECTO
+              {docLabels.clientSectionTitle}
             </h2>
             <div className="grid grid-cols-1 border border-[#E5E4DF] text-[12px] sm:grid-cols-2">
               <div className="divide-y divide-[#E5E4DF] sm:border-r sm:border-[#E5E4DF]">
                 <div className="grid grid-cols-[105px_1fr]">
                   <div className="bg-[#FAF9F6] px-3 py-1.5 font-semibold text-zinc-600">
-                    Cliente
+                    {docLabels.clientLabel}
                   </div>
                   <div className="px-3 py-1.5 font-medium text-zinc-900">
-                    {data.clientProject.cliente || '—'}
+                    {viewData.clientProject.cliente || '—'}
                   </div>
                 </div>
                 <div className="grid grid-cols-[105px_1fr]">
                   <div className="bg-[#FAF9F6] px-3 py-1.5 font-semibold text-zinc-600">
-                    Contacto
+                    {docLabels.contactLabel}
                   </div>
                   <div className="px-3 py-1.5 text-zinc-800">
-                    {data.clientProject.contacto || '—'}
+                    {viewData.clientProject.contacto || '—'}
                   </div>
                 </div>
                 <div className="grid grid-cols-[105px_1fr]">
                   <div className="bg-[#FAF9F6] px-3 py-1.5 font-semibold text-zinc-600">
-                    Teléfono
+                    {isEnglish ? 'Phone' : 'Teléfono'}
                   </div>
                   <div className="px-3 py-1.5 text-zinc-800 break-words">
-                    {data.clientProject.telefono || '—'}
+                    {viewData.clientProject.telefono || '—'}
                   </div>
                 </div>
                 <div className="grid grid-cols-[105px_1fr]">
                   <div className="bg-[#FAF9F6] px-3 py-1.5 font-semibold text-zinc-600">
-                    Correo
+                    {isEnglish ? 'Email' : 'Correo'}
                   </div>
                   <div className="px-3 py-1.5 text-zinc-800 break-words">
-                    {data.clientProject.correo || '—'}
+                    {viewData.clientProject.correo || '—'}
                   </div>
                 </div>
               </div>
@@ -495,34 +526,34 @@ export function ProformaPreview({
               <div className="divide-y divide-[#E5E4DF] border-t border-[#E5E4DF] sm:border-t-0">
                 <div className="grid grid-cols-[105px_1fr]">
                   <div className="bg-[#FAF9F6] px-3 py-1.5 font-semibold text-zinc-600">
-                    Proyecto
+                    {docLabels.projectLabel}
                   </div>
                   <div className="px-3 py-1.5 font-medium text-zinc-900">
-                    {data.clientProject.proyecto || '—'}
+                    {viewData.clientProject.proyecto || '—'}
                   </div>
                 </div>
                 <div className="grid grid-cols-[105px_1fr]">
                   <div className="bg-[#FAF9F6] px-3 py-1.5 font-semibold text-zinc-600">
-                    Ubicación
+                    {docLabels.locationLabel}
                   </div>
                   <div className="px-3 py-1.5 text-zinc-800">
-                    {data.clientProject.ubicacion || '—'}
+                    {viewData.clientProject.ubicacion || '—'}
                   </div>
                 </div>
                 <div className="grid grid-cols-[105px_1fr]">
                   <div className="bg-[#FAF9F6] px-3 py-1.5 font-semibold text-zinc-600">
-                    Fecha
+                    {isEnglish ? 'Date' : 'Fecha'}
                   </div>
                   <div className="px-3 py-1.5 text-zinc-800 tabular-nums">
-                    {formatDateSpanish(data.clientProject.fecha)}
+                    {formatDateForDocument(viewData.clientProject.fecha, translationOptions)}
                   </div>
                 </div>
                 <div className="grid grid-cols-[105px_1fr]">
                   <div className="bg-[#FAF9F6] px-3 py-1.5 font-semibold text-zinc-600">
-                    Validez
+                    {isEnglish ? 'Validity' : 'Validez'}
                   </div>
                   <div className="px-3 py-1.5 text-zinc-800">
-                    {data.clientProject.validez || '15 Días'}
+                    {viewData.clientProject.validez || (isEnglish ? '15 Days' : '15 Días')}
                   </div>
                 </div>
               </div>
@@ -532,7 +563,7 @@ export function ProformaPreview({
           {/* Tabla de Productos según Tipo de Proforma */}
           <div className="mt-6">
             <h2 className="mb-2 text-[11px] font-bold tracking-wider text-zinc-900">
-              {typeMeta.detailHeading}
+              {docLabels.detailHeading}
             </h2>
             <div className="overflow-hidden border border-[#E5E4DF]">
               {proformaType === 'griferia' ? (
@@ -548,25 +579,35 @@ export function ProformaPreview({
                   <thead>
                     <tr className="bg-[#27272a] text-[10.5px] font-semibold tracking-wide text-white">
                       <th className="px-2 py-2.5 text-center">#</th>
-                      <th className="px-2.5 py-2.5">CÓDIGO PRODUCTO</th>
-                      <th className="px-2 py-2.5 text-center">IMAGEN</th>
-                      <th className="px-2.5 py-2.5">DESCRIPCIÓN</th>
-                      <th className="px-2 py-2.5 text-right">CANTIDAD</th>
-                      <th className="px-2.5 py-2.5 text-right">VALOR</th>
+                      <th className="px-2.5 py-2.5">
+                        {isEnglish ? 'PRODUCT CODE' : 'CÓDIGO PRODUCTO'}
+                      </th>
+                      <th className="px-2 py-2.5 text-center">
+                        {isEnglish ? 'IMAGE' : 'IMAGEN'}
+                      </th>
+                      <th className="px-2.5 py-2.5">
+                        {isEnglish ? 'DESCRIPTION' : 'DESCRIPCIÓN'}
+                      </th>
+                      <th className="px-2.5 py-2.5 text-right">
+                        {isEnglish ? 'QTY' : 'CANTIDAD'}
+                      </th>
+                      <th className="px-2.5 py-2.5 text-right">
+                        {isEnglish ? 'VALUE' : 'VALOR'}
+                      </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#E5E4DF]">
-                    {data.items.length === 0 ? (
+                    {viewData.items.length === 0 ? (
                       <tr>
                         <td
                           colSpan={6}
                           className="px-4 py-8 text-center text-xs text-zinc-500"
                         >
-                          Agrega al menos una línea de producto desde el editor.
+                          {docLabels.emptyItemsNotice}
                         </td>
                       </tr>
                     ) : (
-                      data.items.map((item, idx) => (
+                      viewData.items.map((item, idx) => (
                         <tr
                           key={item.id}
                           className="proforma-row align-top bg-white"
@@ -581,7 +622,7 @@ export function ProformaPreview({
                             {item.imagen?.trim() ? (
                               <ResilientImage
                                 src={item.imagen.trim()}
-                                alt={item.producto || 'Producto'}
+                                alt={item.producto || (isEnglish ? 'Product' : 'Producto')}
                                 className="mx-auto max-h-14 max-w-full w-auto h-auto object-contain"
                               />
                             ) : null}
@@ -590,10 +631,10 @@ export function ProformaPreview({
                             {item.descripcion || '—'}
                           </td>
                           <td className="px-2 py-3 text-right font-mono text-[11.5px] text-zinc-800 tabular-nums break-words">
-                            {item.cantidad} {item.unidad || 'und(s)'}
+                            {item.cantidad} {item.unidad || (isEnglish ? 'unit(s)' : 'und(s)')}
                           </td>
                           <td className="px-2.5 py-3 text-right font-mono text-[12px] font-semibold text-zinc-900 tabular-nums break-words">
-                            {formatMoney(item.valor, data.clientProject.moneda)}
+                            {formatMoney(item.valor, viewData.clientProject.moneda)}
                           </td>
                         </tr>
                       ))
@@ -613,31 +654,35 @@ export function ProformaPreview({
                   <thead>
                     <tr className="bg-[#27272a] text-[10.5px] font-semibold tracking-wide text-white">
                       <th className="px-2 py-2.5 text-center">#</th>
-                      <th className="px-2.5 py-2.5">ESPACIO</th>
-                      <th className="px-2.5 py-2.5">ACABADO</th>
-                      <th className="px-2 py-2.5 text-right">
-                        CANTIDAD (m²)
+                      <th className="px-2.5 py-2.5">
+                        {isEnglish ? 'SPACE' : 'ESPACIO'}
                       </th>
-                      <th className="px-2 py-2.5 text-right">
-                        VALOR UNITARIO
+                      <th className="px-2.5 py-2.5">
+                        {isEnglish ? 'FINISH' : 'ACABADO'}
                       </th>
                       <th className="px-2.5 py-2.5 text-right">
-                        VALOR ({currencyCode})
+                        {isEnglish ? 'QTY (m²)' : 'CANTIDAD (m²)'}
+                      </th>
+                      <th className="px-2.5 py-2.5 text-right">
+                        {isEnglish ? 'UNIT VALUE' : 'VALOR UNITARIO'}
+                      </th>
+                      <th className="px-2.5 py-2.5 text-right">
+                        {isEnglish ? `VALUE (${currencyCode})` : `VALOR (${currencyCode})`}
                       </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#E5E4DF]">
-                    {data.items.length === 0 ? (
+                    {viewData.items.length === 0 ? (
                       <tr>
                         <td
                           colSpan={6}
                           className="px-4 py-8 text-center text-xs text-zinc-500"
                         >
-                          Agrega al menos una línea desde el editor.
+                          {docLabels.emptyItemsNotice}
                         </td>
                       </tr>
                     ) : (
-                      data.items.map((item, idx) => (
+                      viewData.items.map((item, idx) => (
                         <tr
                           key={item.id}
                           className="proforma-row align-top bg-white"
@@ -657,11 +702,11 @@ export function ProformaPreview({
                           <td className="px-2 py-3 text-right font-mono text-[11.5px] text-zinc-800 tabular-nums break-words">
                             {formatMoney(
                               item.valorUnitario ?? 0,
-                              data.clientProject.moneda
+                              viewData.clientProject.moneda
                             )}
                           </td>
                           <td className="px-2.5 py-3 text-right font-mono text-[12px] font-semibold text-zinc-900 tabular-nums break-words">
-                            {formatMoney(item.valor, data.clientProject.moneda)}
+                            {formatMoney(item.valor, viewData.clientProject.moneda)}
                           </td>
                         </tr>
                       ))
@@ -680,28 +725,38 @@ export function ProformaPreview({
                   <thead>
                     <tr className="bg-[#27272a] text-[10.5px] font-semibold tracking-wide text-white">
                       <th className="px-2 py-2.5 text-center">#</th>
-                      <th className="px-2.5 py-2.5">PRODUCTO</th>
+                      <th className="px-2.5 py-2.5">
+                        {isEnglish ? 'PRODUCT' : 'PRODUCTO'}
+                      </th>
                       <th className="px-3 py-2.5">
                         {proformaType === 'puertas'
-                          ? 'DESCRIPCIÓN DEL PRODUCTO'
-                          : 'DESCRIPCIÓN'}
+                          ? isEnglish
+                            ? 'PRODUCT DESCRIPTION'
+                            : 'DESCRIPCIÓN DEL PRODUCTO'
+                          : isEnglish
+                            ? 'DESCRIPTION'
+                            : 'DESCRIPCIÓN'}
                       </th>
-                      <th className="px-2.5 py-2.5 text-right">CANTIDAD</th>
-                      <th className="px-2.5 py-2.5 text-right">VALOR</th>
+                      <th className="px-2.5 py-2.5 text-right">
+                        {isEnglish ? 'QTY' : 'CANTIDAD'}
+                      </th>
+                      <th className="px-2.5 py-2.5 text-right">
+                        {isEnglish ? 'VALUE' : 'VALOR'}
+                      </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#E5E4DF]">
-                    {data.items.length === 0 ? (
+                    {viewData.items.length === 0 ? (
                       <tr>
                         <td
                           colSpan={5}
                           className="px-4 py-8 text-center text-xs text-zinc-500"
                         >
-                          Agrega al menos una línea de producto desde el editor.
+                          {docLabels.emptyItemsNotice}
                         </td>
                       </tr>
                     ) : (
-                      data.items.map((item, idx) => (
+                      viewData.items.map((item, idx) => (
                         <tr
                           key={item.id}
                           className="proforma-row align-top bg-white"
@@ -716,10 +771,10 @@ export function ProformaPreview({
                             {item.descripcion || '—'}
                           </td>
                           <td className="px-2.5 py-3 text-right font-mono text-[11.5px] text-zinc-800 tabular-nums break-words">
-                            {item.cantidad} {item.unidad || 'und(s)'}
+                            {item.cantidad} {item.unidad || (isEnglish ? 'unit(s)' : 'und(s)')}
                           </td>
                           <td className="px-2.5 py-3 text-right font-mono text-[12px] font-semibold text-zinc-900 tabular-nums break-words">
-                            {formatMoney(item.valor, data.clientProject.moneda)}
+                            {formatMoney(item.valor, viewData.clientProject.moneda)}
                           </td>
                         </tr>
                       ))
@@ -734,23 +789,27 @@ export function ProformaPreview({
           <div className="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-2">
             <div className="rounded border border-[#E5E4DF] bg-[#FAF9F6] p-4 text-[12px]">
               <div className="text-[10px] font-bold tracking-wider text-zinc-500">
-                RESUMEN DE CANTIDADES Y MONEDA
+                {isEnglish ? 'QUANTITY & CURRENCY SUMMARY' : 'RESUMEN DE CANTIDADES Y MONEDA'}
               </div>
               <div className="mt-2.5 flex items-center justify-between border-b border-[#E5E4DF] pb-2">
                 <span className="text-zinc-600">
                   {proformaType === 'cielos_pisos'
-                    ? 'Total de m²:'
-                    : 'Total de unidades:'}
+                    ? isEnglish
+                      ? 'Total area (m²):'
+                      : 'Total de m²:'
+                    : isEnglish
+                      ? 'Total units:'
+                      : 'Total de unidades:'}
                 </span>
                 <span className="font-mono font-semibold text-zinc-900 tabular-nums">
-                  {totals.unidadResumen}
+                  {viewTotals.unidadResumen}
                 </span>
               </div>
               <div className="mt-2 space-y-1 text-[11px] text-zinc-600">
                 <div className="flex justify-between">
-                  <span>Moneda de cotización:</span>
+                  <span>{isEnglish ? 'Quotation currency:' : 'Moneda de cotización:'}</span>
                   <span className="font-medium text-zinc-800">
-                    {data.clientProject.moneda}
+                    {viewData.clientProject.moneda}
                   </span>
                 </div>
               </div>
@@ -758,25 +817,29 @@ export function ProformaPreview({
 
             <div className="border border-[#E5E4DF] text-[12.5px]">
               <div className="flex items-center justify-between border-b border-[#E5E4DF] px-4 py-2.5">
-                <span className="text-zinc-600">Valor de Producto</span>
+                <span className="text-zinc-600">
+                  {isEnglish ? 'Product Subtotal' : 'Valor de Producto'}
+                </span>
                 <span className="font-mono font-semibold text-zinc-900 tabular-nums">
-                  {formatMoney(totals.subtotal, data.clientProject.moneda)}
+                  {formatMoney(viewTotals.subtotal, viewData.clientProject.moneda)}
                 </span>
               </div>
               <div className="flex items-center justify-between border-b border-[#E5E4DF] px-4 py-2.5">
                 <span className="text-zinc-600">
-                  Impuesto de Venta ({data.taxRate}%)
+                  {isEnglish
+                    ? `Sales Tax / VAT (${viewData.taxRate}%)`
+                    : `Impuesto de Venta (${viewData.taxRate}%)`}
                 </span>
                 <span className="font-mono font-semibold text-zinc-900 tabular-nums">
-                  {formatMoney(totals.impuesto, data.clientProject.moneda)}
+                  {formatMoney(viewTotals.impuesto, viewData.clientProject.moneda)}
                 </span>
               </div>
               <div className="flex items-center justify-between bg-[#27272a] px-4 py-3 text-white">
                 <span className="font-semibold tracking-wide">
-                  TOTAL ({data.clientProject.moneda})
+                  TOTAL ({formatCurrencyInlineLabel(viewData.clientProject.moneda)})
                 </span>
                 <span className="font-mono text-base font-bold tabular-nums">
-                  {formatMoney(totals.total, data.clientProject.moneda)}
+                  {formatMoney(viewTotals.total, viewData.clientProject.moneda)}
                 </span>
               </div>
             </div>
@@ -804,7 +867,7 @@ export function ProformaPreview({
           )}
           <div className="flex items-center justify-end gap-4">
             <span className="font-mono tabular-nums whitespace-nowrap">
-              {`Proforma ${formatProformaNumberLabel(data)}`} · Página 1 de{' '}
+              {`Proforma ${isEnglish ? `No. ${viewData.consecutivo}` : formatProformaNumberLabel(viewData)}`} · {docLabels.pageLabel} 1 {docLabels.ofLabel}{' '}
               {totalPages}
             </span>
           </div>
@@ -848,22 +911,30 @@ export function ProformaPreview({
               />
               <span className="text-zinc-300">·</span>
               <span className="text-zinc-500">
-                {pageIdx === 0
-                  ? 'Referencias Visuales'
-                  : 'Referencias Visuales (cont.)'}
+                {isEnglish
+                  ? pageIdx === 0
+                    ? 'Visual References'
+                    : 'Visual References (cont.)'
+                  : pageIdx === 0
+                    ? 'Referencias Visuales'
+                    : 'Referencias Visuales (cont.)'}
               </span>
             </div>
             <span className="font-mono font-semibold text-zinc-900 tabular-nums">
-              {`PROFORMA ${formatProformaNumberLabel(data).toUpperCase()}`}
+              {`PROFORMA ${isEnglish ? `No. ${viewData.consecutivo}` : formatProformaNumberLabel(viewData).toUpperCase()}`}
             </span>
           </div>
 
           <section className="mt-6">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="inline-block border-b-2 border-[#8C5A32] pb-1 text-[12px] font-bold tracking-wider text-zinc-900">
-                {pageIdx === 0
-                  ? 'REFERENCIAS VISUALES'
-                  : 'REFERENCIAS VISUALES (CONTINUACIÓN)'}
+                {isEnglish
+                  ? pageIdx === 0
+                    ? 'VISUAL REFERENCES'
+                    : 'VISUAL REFERENCES (CONTINUED)'
+                  : pageIdx === 0
+                    ? 'REFERENCIAS VISUALES'
+                    : 'REFERENCIAS VISUALES (CONTINUACIÓN)'}
               </h2>
               {allowInteractive && (
                 <span className="no-print text-[10.5px] text-zinc-500">
@@ -1094,8 +1165,8 @@ export function ProformaPreview({
           )}
           <div className="flex items-center justify-end gap-4">
             <span className="font-mono tabular-nums whitespace-nowrap">
-              {`Proforma ${formatProformaNumberLabel(data)}`} · Página{' '}
-              {pageNum} de {totalPages}
+              {`Proforma ${isEnglish ? `No. ${viewData.consecutivo}` : formatProformaNumberLabel(viewData)}`} · {docLabels.pageLabel}{' '}
+              {pageNum} {docLabels.ofLabel} {totalPages}
             </span>
           </div>
         </footer>
@@ -1130,31 +1201,35 @@ export function ProformaPreview({
               />
               <span className="text-zinc-300">·</span>
               <span className="text-zinc-500">
-                Términos, Condiciones y Especificaciones Técnicas
+                {isEnglish
+                  ? 'Terms, Conditions & Technical Specifications'
+                  : 'Términos, Condiciones y Especificaciones Técnicas'}
               </span>
             </div>
             <span className="font-mono font-semibold text-zinc-900 tabular-nums">
-              {`PROFORMA ${formatProformaNumberLabel(data).toUpperCase()}`}
+              {`PROFORMA ${isEnglish ? `No. ${viewData.consecutivo}` : formatProformaNumberLabel(viewData).toUpperCase()}`}
             </span>
           </div>
 
           {/* Términos y Condiciones */}
           <section className="mt-6 w-full max-w-none">
             <h2 className="inline-block border-b-2 border-[#8C5A32] pb-1 text-[12px] font-bold tracking-wider text-zinc-900">
-              TÉRMINOS Y CONDICIONES
+              {docLabels.termsSectionTitle}
             </h2>
             <div className="mt-3 w-full max-w-none space-y-2.5 text-[11.5px] leading-relaxed text-zinc-700 whitespace-pre-line break-words">
-              {normalizeSpreadsheetParagraphs(data.terminosCondiciones)}
+              {normalizeSpreadsheetParagraphs(viewData.terminosCondiciones)}
             </div>
           </section>
 
           {/* Especificaciones Técnicas */}
           <section className="mt-7 w-full max-w-none">
             <h2 className="inline-block border-b-2 border-[#8C5A32] pb-1 text-[12px] font-bold tracking-wider text-zinc-900">
-              ESPECIFICACIONES TÉCNICAS GENERALES Y ACABADOS DE MOBILIARIO
+              {isEnglish
+                ? 'GENERAL TECHNICAL SPECIFICATIONS & CABINETRY FINISHES'
+                : 'ESPECIFICACIONES TÉCNICAS GENERALES Y ACABADOS DE MOBILIARIO'}
             </h2>
             <div className="mt-3.5 w-full max-w-none space-y-4">
-              {data.specBlocks.map((block) => (
+              {viewData.specBlocks.map((block) => (
                 <div
                   key={block.id}
                   className="proforma-row w-full max-w-none border border-[#E5E4DF]"
@@ -1199,8 +1274,8 @@ export function ProformaPreview({
           )}
           <div className="flex items-center justify-end gap-4">
             <span className="font-mono tabular-nums whitespace-nowrap">
-              {`Proforma ${formatProformaNumberLabel(data)}`} · Página{' '}
-              {termsPageNumber} de {totalPages}
+              {`Proforma ${isEnglish ? `No. ${viewData.consecutivo}` : formatProformaNumberLabel(viewData)}`} · {docLabels.pageLabel}{' '}
+              {termsPageNumber} {docLabels.ofLabel} {totalPages}
             </span>
           </div>
         </footer>
@@ -1235,68 +1310,72 @@ export function ProformaPreview({
               />
               <span className="text-zinc-300">·</span>
               <span className="text-zinc-500">
-                Información Bancaria, Desglose de Pagos y Firmas
+                {isEnglish
+                  ? 'Bank Details, Payment Schedule & Signatures'
+                  : 'Información Bancaria, Desglose de Pagos y Firmas'}
               </span>
             </div>
             <span className="font-mono font-semibold text-zinc-900 tabular-nums">
-              {`PROFORMA ${formatProformaNumberLabel(data).toUpperCase()}`}
+              {`PROFORMA ${isEnglish ? `No. ${viewData.consecutivo}` : formatProformaNumberLabel(viewData).toUpperCase()}`}
             </span>
           </div>
 
           {/* Cuenta Bancaria */}
           <section className="mt-6">
             <h2 className="inline-block border-b-2 border-[#8C5A32] pb-1 text-[12px] font-bold tracking-wider text-zinc-900">
-              CUENTA BANCARIA PARA DEPÓSITOS Y TRANSFERENCIAS
+              {isEnglish
+                ? 'BANK ACCOUNT FOR DEPOSITS & WIRE TRANSFERS'
+                : 'CUENTA BANCARIA PARA DEPÓSITOS Y TRANSFERENCIAS'}
             </h2>
             <div className="mt-3 overflow-hidden border border-[#E5E4DF] text-[12px]">
               <table className="w-full border-collapse">
                 <tbody className="divide-y divide-[#E5E4DF]">
                   <tr>
                     <td className="w-48 bg-[#FAF9F6] px-4 py-2.5 font-semibold text-zinc-600">
-                      Entidad Bancaria
+                      {docLabels.bankEntityLabel}
                     </td>
                     <td className="px-4 py-2.5 font-medium text-zinc-900">
-                      {data.bankAccount.entidadBancaria || '—'}
+                      {viewData.bankAccount.entidadBancaria || '—'}
                     </td>
                   </tr>
                   <tr>
                     <td className="bg-[#FAF9F6] px-4 py-2.5 font-semibold text-zinc-600">
-                      Nombre / Titular
+                      {docLabels.bankHolderLabel}
                     </td>
                     <td className="px-4 py-2.5 font-medium text-zinc-900">
-                      {data.bankAccount.nombre || '—'}
+                      {viewData.bankAccount.nombre || '—'}
                     </td>
                   </tr>
                   <tr>
                     <td className="bg-[#FAF9F6] px-4 py-2.5 font-semibold text-zinc-600">
-                      Cédula Jurídica
+                      {docLabels.bankIdLabel}
                     </td>
                     <td className="px-4 py-2.5 font-mono text-zinc-800 tabular-nums">
-                      {data.bankAccount.cedulaJuridica || '—'}
+                      {viewData.bankAccount.cedulaJuridica || '—'}
                     </td>
                   </tr>
                   <tr>
                     <td className="bg-[#FAF9F6] px-4 py-2.5 font-semibold text-zinc-600">
-                      Moneda
+                      {docLabels.bankCurrencyLabel}
                     </td>
                     <td className="px-4 py-2.5 text-zinc-800">
-                      {data.bankAccount.moneda || '—'}
+                      {viewData.bankAccount.moneda || '—'}
                     </td>
                   </tr>
                   <tr>
                     <td className="bg-[#FAF9F6] px-4 py-2.5 font-semibold text-zinc-600">
-                      Cuenta
+                      {docLabels.bankAccountLabel}
                     </td>
                     <td className="px-4 py-2.5 font-mono text-zinc-800 tabular-nums">
-                      {data.bankAccount.cuenta || '—'}
+                      {viewData.bankAccount.cuenta || '—'}
                     </td>
                   </tr>
                   <tr>
                     <td className="bg-[#FAF9F6] px-4 py-2.5 font-semibold text-zinc-600">
-                      Cuenta IBAN
+                      {docLabels.bankIbanLabel}
                     </td>
                     <td className="px-4 py-2.5 font-mono font-semibold text-zinc-900 tabular-nums">
-                      {data.bankAccount.cuentaIban || '—'}
+                      {viewData.bankAccount.cuentaIban || '—'}
                     </td>
                   </tr>
                 </tbody>
@@ -1307,15 +1386,21 @@ export function ProformaPreview({
           {/* Desglose de Pagos */}
           <section className="mt-8">
             <h2 className="inline-block border-b-2 border-[#8C5A32] pb-1 text-[12px] font-bold tracking-wider text-zinc-900">
-              DESGLOSE DE PAGOS
+              {docLabels.paymentSectionTitle}
             </h2>
             <div className="mt-3 overflow-hidden border border-[#E5E4DF] text-[12px]">
               <table className="w-full border-collapse text-left">
                 <thead>
                   <tr className="bg-[#27272a] text-[10.5px] font-semibold tracking-wide text-white">
-                    <th className="px-4 py-2.5">CONCEPTO / HITO DE PAGO</th>
-                    <th className="w-28 px-4 py-2.5 text-right">PORCENTAJE</th>
-                    <th className="w-36 px-4 py-2.5 text-right">MONTO</th>
+                    <th className="px-4 py-2.5">
+                      {isEnglish ? 'CONCEPT / PAYMENT MILESTONE' : 'CONCEPTO / HITO DE PAGO'}
+                    </th>
+                    <th className="w-28 px-4 py-2.5 text-right">
+                      {isEnglish ? 'PERCENTAGE' : 'PORCENTAJE'}
+                    </th>
+                    <th className="w-36 px-4 py-2.5 text-right">
+                      {docLabels.paymentAmountHeader}
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E5E4DF]">
@@ -1328,21 +1413,21 @@ export function ProformaPreview({
                         {row.porcentaje}%
                       </td>
                       <td className="px-4 py-3 text-right font-mono font-semibold text-zinc-900 tabular-nums">
-                        {formatMoney(row.monto, data.clientProject.moneda)}
+                        {formatMoney(row.monto, viewData.clientProject.moneda)}
                       </td>
                     </tr>
                   ))}
                   <tr className="bg-[#FAF9F6] font-semibold">
                     <td className="px-4 py-3 text-zinc-900">
-                      TOTAL DESGLOSADO
+                      {docLabels.paymentTotalRow}
                     </td>
                     <td className="px-4 py-3 text-right font-mono text-zinc-900 tabular-nums">
-                      {totals.totalPorcentajePagos}%
+                      {viewTotals.totalPorcentajePagos}%
                     </td>
                     <td className="px-4 py-3 text-right font-mono text-zinc-900 tabular-nums">
                       {formatMoney(
-                        totals.paymentRows.reduce((acc, r) => acc + r.monto, 0),
-                        data.clientProject.moneda
+                        viewTotals.paymentRows.reduce((acc, r) => acc + r.monto, 0),
+                        viewData.clientProject.moneda
                       )}
                     </td>
                   </tr>
@@ -1352,9 +1437,9 @@ export function ProformaPreview({
           </section>
 
           {/* Notas finales */}
-          {data.notasFinales.trim() && (
+          {viewData.notasFinales.trim() && (
             <section className="mt-6 w-full max-w-none rounded border border-[#E5E4DF] bg-[#FAF9F6] px-4 py-3 text-[11.5px] leading-relaxed text-zinc-600 whitespace-pre-line break-words">
-              {normalizeSpreadsheetParagraphs(data.notasFinales)}
+              {normalizeSpreadsheetParagraphs(viewData.notasFinales)}
             </section>
           )}
         </div>
@@ -1363,37 +1448,39 @@ export function ProformaPreview({
         <div>
           <section className="mt-12">
             <h2 className="mb-10 text-[11px] font-bold tracking-wider text-zinc-900">
-              ACEPTACIÓN DE PROFORMA Y FIRMAS DE CONFORMIDAD
+              {isEnglish
+                ? 'PROFORMA ACCEPTANCE & AUTHORIZED SIGNATURES'
+                : 'ACEPTACIÓN DE PROFORMA Y FIRMAS DE CONFORMIDAD'}
             </h2>
             <div className="grid grid-cols-1 gap-12 sm:grid-cols-2">
               <div className="text-center">
                 <div className="h-14 border-b border-[#27272a]" />
                 <div className="mt-2 text-[11.5px] font-bold tracking-wide text-zinc-900">
-                  {data.signatures.representanteTitulo ||
-                    'FIRMA REPRESENTANTE OLMO'}
+                  {viewData.signatures.representanteTitulo ||
+                    docLabels.repSignatureFallback}
                 </div>
                 <div className="mt-0.5 text-[11px] text-zinc-500">
-                  {data.signatures.representanteNombre.trim() ||
-                    data.company.razonSocial.trim() ||
+                  {viewData.signatures.representanteNombre.trim() ||
+                    viewData.company.razonSocial.trim() ||
                     '\u00A0'}
                 </div>
                 <div className="mt-1.5 text-[10.5px] text-zinc-400">
-                  Fecha: _____ / _____ / ________
+                  {isEnglish ? 'Date' : 'Fecha'}: _____ / _____ / ________
                 </div>
               </div>
 
               <div className="text-center">
                 <div className="h-14 border-b border-[#27272a]" />
                 <div className="mt-2 text-[11.5px] font-bold tracking-wide text-zinc-900">
-                  {data.signatures.clienteTitulo || 'FIRMA CLIENTE'}
+                  {viewData.signatures.clienteTitulo || docLabels.clientSignatureFallback}
                 </div>
                 <div className="mt-0.5 text-[11px] text-zinc-500">
-                  {data.signatures.clienteNombre.trim() ||
-                    data.clientProject.cliente.trim() ||
+                  {viewData.signatures.clienteNombre.trim() ||
+                    viewData.clientProject.cliente.trim() ||
                     '\u00A0'}
                 </div>
                 <div className="mt-1.5 text-[10.5px] text-zinc-400">
-                  Fecha: _____ / _____ / ________
+                  {isEnglish ? 'Date' : 'Fecha'}: _____ / _____ / ________
                 </div>
               </div>
             </div>
@@ -1420,8 +1507,8 @@ export function ProformaPreview({
             )}
             <div className="flex items-center justify-end gap-4">
               <span className="font-mono tabular-nums whitespace-nowrap">
-                {`Proforma ${formatProformaNumberLabel(data)}`} · Página{' '}
-                {bankPageNumber} de {totalPages}
+                {`Proforma ${isEnglish ? `No. ${viewData.consecutivo}` : formatProformaNumberLabel(viewData)}`} · {docLabels.pageLabel}{' '}
+                {bankPageNumber} {docLabels.ofLabel} {totalPages}
               </span>
             </div>
           </footer>
@@ -1457,6 +1544,78 @@ export function ProformaPreview({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              {onChangeTranslationOptions && (
+                <div
+                  className="flex flex-wrap items-center gap-1.5"
+                  title="Traduce únicamente Vista Previa y PDF sin modificar el contenido en español del Editor"
+                >
+                  <Languages className="h-3.5 w-3.5 text-[#8C5A32] dark:text-[#D59B69]" aria-hidden="true" />
+                  <div
+                    role="group"
+                    aria-label="Idioma de Vista Previa y PDF"
+                    className="inline-flex items-center rounded-md border border-[#E5E4DF] bg-[#FAF9F6] p-0.5 dark:border-zinc-700 dark:bg-zinc-800"
+                  >
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onChangeTranslationOptions({
+                          language: 'es',
+                          forceEnglishAll: false,
+                        })
+                      }
+                      aria-pressed={
+                        translationOptions.language === 'es' &&
+                        !translationOptions.forceEnglishAll
+                      }
+                      className={`rounded px-2 py-0.5 text-[11px] font-semibold transition-colors cursor-pointer ${
+                        translationOptions.language === 'es' &&
+                        !translationOptions.forceEnglishAll
+                          ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
+                          : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-300 dark:hover:text-zinc-100'
+                      }`}
+                    >
+                      Español
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onChangeTranslationOptions({
+                          ...translationOptions,
+                          language: 'en',
+                        })
+                      }
+                      aria-pressed={translationOptions.language === 'en'}
+                      className={`rounded px-2 py-0.5 text-[11px] font-semibold transition-colors cursor-pointer ${
+                        translationOptions.language === 'en'
+                          ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
+                          : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-300 dark:hover:text-zinc-100'
+                      }`}
+                    >
+                      Inglés
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onChangeTranslationOptions({
+                        language: !translationOptions.forceEnglishAll
+                          ? 'en'
+                          : translationOptions.language,
+                        forceEnglishAll: !translationOptions.forceEnglishAll,
+                      })
+                    }
+                    aria-pressed={translationOptions.forceEnglishAll}
+                    className={`rounded-md border px-2 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                      translationOptions.forceEnglishAll
+                        ? 'border-[#8C5A32] bg-[#FAF6F1] text-[#8C5A32] dark:border-[#C68B59] dark:bg-zinc-800 dark:text-[#D59B69]'
+                        : 'border-[#E5E4DF] bg-[#FAF9F6] text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700'
+                    }`}
+                  >
+                    Forzar inglés todo el documento
+                  </button>
+                </div>
+              )}
+
               {onChangeTableColumnWidths && (
                 <button
                   type="button"
@@ -1490,7 +1649,7 @@ export function ProformaPreview({
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#ECEAE3] pb-2 dark:border-zinc-800">
                 <div>
                   <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
-                    Anchos de columnas ({typeMeta.label})
+                    Anchos de columnas ({proformaType})
                   </span>
                   <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
                     Ajusta la proporción de cada columna; se guarda en la proforma y se refleja en Vista Previa y PDF.

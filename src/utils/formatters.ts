@@ -20,6 +20,10 @@ export function getCurrencyCode(moneda: string): string {
   return 'USD';
 }
 
+export function formatCurrencyInlineLabel(moneda: string): string {
+  return `${getCurrencyCode(moneda)} ${getCurrencySymbol(moneda)}`;
+}
+
 export function formatMoney(amount: number, moneda: string): string {
   const symbol = getCurrencySymbol(moneda);
   const safe = Number.isFinite(amount) ? amount : 0;

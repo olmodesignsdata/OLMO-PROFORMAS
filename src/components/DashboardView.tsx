@@ -19,6 +19,7 @@ import {
 } from 'recharts';
 import { PROFORMA_TYPE_OPTIONS } from '../data/defaults';
 import {
+  ProformaFollowUpData,
   ProformaType,
   SavedProformaRecord,
   ThemeMode,
@@ -29,6 +30,7 @@ import {
   getCurrencyCode,
 } from '../utils/formatters';
 import { mergeProformaHistoryRecords } from './HistoryView';
+import { SeguimientoTable } from './SeguimientoTable';
 
 type CurrencyCode = 'USD' | 'CRC';
 type CurrencyFilterValue = 'ALL' | CurrencyCode;
@@ -37,6 +39,16 @@ interface DashboardViewProps {
   records: SavedProformaRecord[];
   remoteRecords: SavedProformaRecord[];
   themeMode: ThemeMode;
+  hasAppsScriptUrl: boolean;
+  isSyncingSheet: boolean;
+  savingFollowUpKey: string | null;
+  onSyncFromSheet: () => void;
+  onGoToIntegration: () => void;
+  onUpdateFollowUp: (
+    record: SavedProformaRecord,
+    nextFollowUp: ProformaFollowUpData
+  ) => Promise<void>;
+  onOpenRecord: (record: SavedProformaRecord) => void;
   onGoToHistory: () => void;
   onGoToEditor: () => void;
 }
@@ -134,6 +146,13 @@ export function DashboardView({
   records,
   remoteRecords,
   themeMode,
+  hasAppsScriptUrl,
+  isSyncingSheet,
+  savingFollowUpKey,
+  onSyncFromSheet,
+  onGoToIntegration,
+  onUpdateFollowUp,
+  onOpenRecord,
   onGoToHistory,
   onGoToEditor,
 }: DashboardViewProps) {
@@ -411,11 +430,11 @@ export function DashboardView({
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
-            Estadística de Cotizaciones
+            Seguimiento de Cotizaciones
           </h1>
           <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
-            Resumen mensual de ventas cotizadas y frecuencia por tipo de
-            cotización a partir del historial local y PROFORMAS.
+            Métricas de ventas, frecuencia por tipo y seguimiento comercial
+            conectado a las proformas del Sheet PROFORMAS.
           </p>
         </div>
 
@@ -480,7 +499,7 @@ export function DashboardView({
         <>
           {/* Filtros interactivos */}
           <section
-            aria-label="Filtros de Estadística"
+            aria-label="Filtros de Seguimiento"
             className={`p-4 ${cardSurface}`}
           >
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -942,6 +961,19 @@ export function DashboardView({
           )}
         </>
       )}
+
+      {/* Tabla de seguimiento comercial conectada a PROFORMAS */}
+      <SeguimientoTable
+        remoteRecords={remoteRecords}
+        localRecords={records}
+        hasAppsScriptUrl={hasAppsScriptUrl}
+        isSyncingSheet={isSyncingSheet}
+        savingRecordKey={savingFollowUpKey}
+        onSyncFromSheet={onSyncFromSheet}
+        onGoToIntegration={onGoToIntegration}
+        onUpdateFollowUp={onUpdateFollowUp}
+        onOpenRecord={onOpenRecord}
+      />
     </div>
   );
 }

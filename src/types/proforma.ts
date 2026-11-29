@@ -103,6 +103,41 @@ export interface LogoAsset {
   height?: number;
 }
 
+export type ProformaPipelineStage =
+  | 'Cotizada'
+  | 'Darle seguimiento'
+  | 'Negociación'
+  | 'Por ajustar'
+  | 'Ganada'
+  | 'Cerrada';
+
+export interface ProformaFollowUpNote {
+  id: string;
+  text: string;
+  createdAt: string;
+  stageAtCreation?: ProformaPipelineStage;
+}
+
+export type ReminderNotifyFrequency = 'day_before' | 'same_day' | 'never';
+
+export interface ProformaFollowUpReminder {
+  id: string;
+  text: string;
+  dueDate: string;
+  dueTime?: string;
+  createdAt: string;
+  completed?: boolean;
+  completedAt?: string;
+  notifyFrequency?: ReminderNotifyFrequency;
+}
+
+export interface ProformaFollowUpData {
+  stage: ProformaPipelineStage;
+  notes: ProformaFollowUpNote[];
+  reminders: ProformaFollowUpReminder[];
+  updatedAt?: string;
+}
+
 export interface ProformaData {
   id: string;
   consecutivo: number;
@@ -123,6 +158,7 @@ export interface ProformaData {
   paymentSchedule: PaymentScheduleItem[];
   signatures: SignatureInfo;
   notasFinales: string;
+  seguimiento?: ProformaFollowUpData;
   updatedAt: string;
 }
 
@@ -253,7 +289,15 @@ export interface ClientsImportConfig {
   lastImportedAt?: string;
 }
 
+export type DocumentLanguage = 'es' | 'en';
+
+export interface DocumentTranslationOptions {
+  language: DocumentLanguage;
+  forceEnglishAll: boolean;
+}
+
 export type AppSection =
+  | 'auth'
   | 'editor'
   | 'preview'
   | 'clients'

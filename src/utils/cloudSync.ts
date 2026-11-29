@@ -5,7 +5,12 @@ import {
   ComputedTotals,
   ProductLineItem,
   ProformaData,
+  ProformaFollowUpData,
+  ProformaFollowUpNote,
+  ProformaFollowUpReminder,
+  ProformaPipelineStage,
   ProformaType,
+  ReminderNotifyFrequency,
   SavedProformaRecord,
   TerminoTemplate,
 } from '../types/proforma';
@@ -1181,6 +1186,98 @@ function parseProformaTypeValue(raw: unknown): ProformaType {
   return 'mobiliario';
 }
 
+const VALID_PIPELINE_STAGES: ProformaPipelineStage[] = [
+  'Cotizada',
+  'Darle seguimiento',
+  'Negociación',
+  'Por ajustar',
+  'Ganada',
+  'Cerrada',
+];
+
+function normalizeFollowUpData(raw: unknown): ProformaFollowUpData | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const obj = raw as Record<string, unknown>;
+  const rawStage = typeof obj.stage === 'string' ? obj.stage.trim() : '';
+  const stage: ProformaPipelineStage = VALID_PIPELINE_STAGES.includes(
+    rawStage as ProformaPipelineStage
+  )
+    ? (rawStage as ProformaPipelineStage)
+    : 'Cotizada';
+
+  const notes: ProformaFollowUpNote[] = Array.isArray(obj.notes)
+    ? obj.notes
+        .filter((n): n is Record<string, unknown> => Boolean(n && typeof n === 'object'))
+        .map((n, idx) => ({
+          id:
+            typeof n.id === 'string' && n.id.trim()
+              ? n.id.trim()
+              : `note-${idx}-${Date.now()}`,
+          text: String(n.text ?? '').trim(),
+          createdAt:
+            typeof n.createdAt === 'string' && n.createdAt.trim()
+              ? n.createdAt.trim()
+              : new Date().toISOString(),
+          stageAtCreation: VALID_PIPELINE_STAGES.includes(
+            String(n.stageAtCreation ?? '') as ProformaPipelineStage
+          )
+            ? (String(n.stageAtCreation) as ProformaPipelineStage)
+            : undefined,
+        }))
+        .filter((n) => n.text.length > 0)
+    : [];
+
+  const reminders: ProformaFollowUpReminder[] = Array.isArray(obj.reminders)
+    ? obj.reminders
+        .filter((r): r is Record<string, unknown> => Boolean(r && typeof r === 'object'))
+        .map((r, idx) => {
+          const rawFreq =
+            typeof r.notifyFrequency === 'string'
+              ? r.notifyFrequency.trim()
+              : '';
+          const notifyFrequency: ReminderNotifyFrequency =
+            rawFreq === 'day_before' ||
+            rawFreq === 'same_day' ||
+            rawFreq === 'never'
+              ? rawFreq
+              : 'same_day';
+          return {
+            id:
+              typeof r.id === 'string' && r.id.trim()
+                ? r.id.trim()
+                : `rem-${idx}-${Date.now()}`,
+            text: String(r.text ?? '').trim(),
+            dueDate: String(r.dueDate ?? '').trim(),
+            dueTime:
+              typeof r.dueTime === 'string' && r.dueTime.trim()
+                ? r.dueTime.trim()
+                : undefined,
+            createdAt:
+              typeof r.createdAt === 'string' && r.createdAt.trim()
+                ? r.createdAt.trim()
+                : new Date().toISOString(),
+            completed: Boolean(r.completed),
+            completedAt:
+              typeof r.completedAt === 'string' && r.completedAt.trim()
+                ? r.completedAt.trim()
+                : undefined,
+            notifyFrequency,
+          };
+        })
+        .filter((r) => r.text.length > 0 && r.dueDate.length > 0)
+    : [];
+
+  return {
+    stage,
+    notes,
+    reminders,
+    updatedAt:
+      typeof obj.updatedAt === 'string' && obj.updatedAt.trim()
+        ? obj.updatedAt.trim()
+        : undefined,
+  };
+}
+
 function hydrateProformaFromPartial(
   partial: Partial<ProformaData>,
   fallbackConsecutivo: number,
@@ -1350,6 +1447,7 @@ function hydrateProformaFromPartial(
       typeof partial.notasFinales === 'string'
         ? partial.notasFinales
         : base.notasFinales,
+    seguimiento: normalizeFollowUpData(partial.seguimiento),
     updatedAt:
       typeof partial.updatedAt === 'string' && partial.updatedAt
         ? partial.updatedAt

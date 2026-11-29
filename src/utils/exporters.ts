@@ -6,13 +6,19 @@ import {
 } from '../data/defaults';
 import {
   ComputedTotals,
+  DocumentTranslationOptions,
   LogoAsset,
   ProformaData,
   VisualReferenceItem,
 } from '../types/proforma';
 import {
+  formatDateForDocument,
+  getPreviewDocLabels,
+  getTranslatedProformaForDocument,
+} from './documentTranslator';
+import {
   buildPdfFileName,
-  formatDateSpanish,
+  formatCurrencyInlineLabel,
   formatMoney,
   formatProformaNumberLabel,
   getCompanyHeaderLines,
@@ -175,7 +181,10 @@ export function exportProformaToCSV(data: ProformaData, totals: ComputedTotals):
   ]);
   rows.push(['VALOR DE PRODUCTO (SUBTOTAL)', totals.subtotal.toFixed(2)]);
   rows.push([`IMPUESTO DE VENTA (${data.taxRate}%)`, totals.impuesto.toFixed(2)]);
-  rows.push([`TOTAL (${data.clientProject.moneda})`, totals.total.toFixed(2)]);
+  rows.push([
+    `TOTAL (${formatCurrencyInlineLabel(data.clientProject.moneda)})`,
+    totals.total.toFixed(2),
+  ]);
 
   rows.push([]);
   rows.push(['DESGLOSE DE PAGOS', 'PORCENTAJE (%)', 'MONTO']);
@@ -228,11 +237,20 @@ export interface PdfGenerationResult {
 }
 
 export async function generateProformaPDF(
-  data: ProformaData,
-  totals: ComputedTotals,
+  rawData: ProformaData,
+  rawTotals: ComputedTotals,
   mainLogo: LogoAsset | null = DEFAULT_OLMO_MAIN_LOGO,
-  footerLogos: Array<LogoAsset | null> = []
+  footerLogos: Array<LogoAsset | null> = [],
+  translationOptions?: DocumentTranslationOptions
 ): Promise<PdfGenerationResult> {
+  const { data, totals, isEnglish } = getTranslatedProformaForDocument(
+    rawData,
+    rawTotals,
+    translationOptions
+  );
+  const proformaType = data.proformaType ?? 'mobiliario';
+  const docLabels = getPreviewDocLabels(proformaType, translationOptions);
+
   const doc = new jsPDF({
     orientation: 'portrait',
     unit: 'mm',
@@ -251,8 +269,6 @@ export async function generateProformaPDF(
   const subtleBg: [number, number, number] = [247, 246, 243];
   const accentBronze: [number, number, number] = [140, 90, 50];
 
-  const proformaType = data.proformaType ?? 'mobiliario';
-  const typeMeta = getProformaTypeMeta(proformaType);
   const currencyCode = getCurrencyCode(data.clientProject.moneda);
 
   let skippedExternalImages = 0;
@@ -378,13 +394,13 @@ export async function generateProformaPDF(
   const draftDisplayLabel = formatProformaNumberLabel(data);
   const pdfNumberBadge = isDraftDoc
     ? draftDisplayLabel.toUpperCase()
-    : `Nº ${data.consecutivo}`;
+    : `${docLabels.numberPrefix} ${data.consecutivo}`;
   const pdfProformaLabel = isDraftDoc
     ? `PROFORMA ${draftDisplayLabel.toUpperCase()}`
-    : `PROFORMA Nº ${data.consecutivo}`;
+    : `PROFORMA ${docLabels.numberPrefix} ${data.consecutivo}`;
   const pdfFooterProformaLabel = isDraftDoc
     ? `Proforma ${draftDisplayLabel}`
-    : `Proforma Nº ${data.consecutivo}`;
+    : `Proforma ${docLabels.numberPrefix} ${data.consecutivo}`;
 
   const drawContinuationHeader = (subtitle: string) => {
     let textStartX = margin;
@@ -487,9 +503,14 @@ export async function generateProformaPDF(
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8);
   doc.setTextColor(...mutedText);
-  doc.text('PROFORMA DE COTIZACIÓN', boxX + boxW / 2, boxTopY + 5.5, {
-    align: 'center',
-  });
+  doc.text(
+    isEnglish ? 'PROFORMA QUOTATION' : 'PROFORMA DE COTIZACIÓN',
+    boxX + boxW / 2,
+    boxTopY + 5.5,
+    {
+      align: 'center',
+    }
+  );
 
   doc.setFont('courier', 'bold');
   doc.setFontSize(isDraftDoc ? 15 : 17);
@@ -505,16 +526,20 @@ export async function generateProformaPDF(
   doc.setFontSize(7.8);
   doc.setTextColor(...mutedText);
   doc.text(
-    `Fecha: ${formatDateSpanish(data.clientProject.fecha)}`,
+    `${isEnglish ? 'Date' : 'Fecha'}: ${formatDateForDocument(data.clientProject.fecha, translationOptions)}`,
     boxX + 4,
     boxTopY + 20.8
   );
   doc.text(
-    `Validez: ${data.clientProject.validez || '15 Días'}`,
+    `${isEnglish ? 'Validity' : 'Validez'}: ${data.clientProject.validez || (isEnglish ? '15 Days' : '15 Días')}`,
     boxX + 4,
     boxTopY + 24.4
   );
-  doc.text(`Moneda: ${data.clientProject.moneda}`, boxX + 4, boxTopY + 27.8);
+  doc.text(
+    `${isEnglish ? 'Currency' : 'Moneda'}: ${data.clientProject.moneda}`,
+    boxX + 4,
+    boxTopY + 27.8
+  );
 
   const rightBottomY = boxTopY + 29;
   let y = Math.max(leftBottomY + 3.5, rightBottomY + 4);
@@ -527,7 +552,7 @@ export async function generateProformaPDF(
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8.5);
   doc.setTextColor(...charcoal);
-  doc.text('DATOS DEL CLIENTE Y PROYECTO', margin, y);
+  doc.text(docLabels.clientSectionTitle, margin, y);
   y += 2.5;
 
   autoTable(doc, {
@@ -551,28 +576,28 @@ export async function generateProformaPDF(
     },
     body: [
       [
-        'Cliente',
+        docLabels.clientLabel,
         data.clientProject.cliente || '—',
-        'Proyecto',
+        docLabels.projectLabel,
         data.clientProject.proyecto || '—',
       ],
       [
-        'Contacto',
+        docLabels.contactLabel,
         data.clientProject.contacto || '—',
-        'Ubicación',
+        docLabels.locationLabel,
         data.clientProject.ubicacion || '—',
       ],
       [
-        'Teléfono',
+        isEnglish ? 'Phone' : 'Teléfono',
         data.clientProject.telefono || '—',
-        'Fecha',
-        formatDateSpanish(data.clientProject.fecha),
+        isEnglish ? 'Date' : 'Fecha',
+        formatDateForDocument(data.clientProject.fecha, translationOptions),
       ],
       [
-        'Correo',
+        isEnglish ? 'Email' : 'Correo',
         data.clientProject.correo || '—',
-        'Validez',
-        data.clientProject.validez || '15 Días',
+        isEnglish ? 'Validity' : 'Validez',
+        data.clientProject.validez || (isEnglish ? '15 Days' : '15 Días'),
       ],
     ],
   });
@@ -583,7 +608,7 @@ export async function generateProformaPDF(
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8.5);
   doc.setTextColor(...charcoal);
-  doc.text(typeMeta.detailHeading, margin, y);
+  doc.text(docLabels.detailHeading, margin, y);
   y += 2.5;
 
   const colWidths = resolveTableColumnWidths(
@@ -625,14 +650,16 @@ export async function generateProformaPDF(
         5: { cellWidth: colW(colWidths.valorPct), halign: 'right', fontStyle: 'bold' },
       },
       head: [
-        ['#', 'CÓDIGO PRODUCTO', 'IMAGEN', 'DESCRIPCIÓN', 'CANTIDAD', 'VALOR'],
+        isEnglish
+          ? ['#', 'PRODUCT CODE', 'IMAGE', 'DESCRIPTION', 'QTY', 'VALUE']
+          : ['#', 'CÓDIGO PRODUCTO', 'IMAGEN', 'DESCRIPCIÓN', 'CANTIDAD', 'VALOR'],
       ],
       body: data.items.map((item, idx) => [
         String(idx + 1).padStart(2, '0'),
         item.producto || '—',
         '',
         item.descripcion || '—',
-        `${item.cantidad} ${item.unidad || 'und(s)'}`,
+        `${item.cantidad} ${item.unidad || (isEnglish ? 'unit(s)' : 'und(s)')}`,
         formatMoney(item.valor, data.clientProject.moneda),
       ]),
       didParseCell: (hookData) => {
@@ -699,14 +726,9 @@ export async function generateProformaPDF(
         5: { cellWidth: colW(colWidths.valorPct), halign: 'right', fontStyle: 'bold' },
       },
       head: [
-        [
-          '#',
-          'ESPACIO',
-          'ACABADO',
-          'CANTIDAD (m²)',
-          'VALOR UNITARIO',
-          `VALOR (${currencyCode})`,
-        ],
+        isEnglish
+          ? ['#', 'SPACE', 'FINISH', 'QTY (m²)', 'UNIT VALUE', `VALUE (${currencyCode})`]
+          : ['#', 'ESPACIO', 'ACABADO', 'CANTIDAD (m²)', 'VALOR UNITARIO', `VALOR (${currencyCode})`],
       ],
       body: data.items.map((item, idx) => [
         String(idx + 1).padStart(2, '0'),
@@ -749,21 +771,29 @@ export async function generateProformaPDF(
         4: { cellWidth: colW(colWidths.valorPct), halign: 'right', fontStyle: 'bold' },
       },
       head: [
-        [
-          '#',
-          'PRODUCTO',
-          proformaType === 'puertas'
-            ? 'DESCRIPCIÓN DEL PRODUCTO'
-            : 'DESCRIPCIÓN',
-          'CANTIDAD',
-          'VALOR',
-        ],
+        isEnglish
+          ? [
+              '#',
+              'PRODUCT',
+              proformaType === 'puertas' ? 'PRODUCT DESCRIPTION' : 'DESCRIPTION',
+              'QTY',
+              'VALUE',
+            ]
+          : [
+              '#',
+              'PRODUCTO',
+              proformaType === 'puertas'
+                ? 'DESCRIPCIÓN DEL PRODUCTO'
+                : 'DESCRIPCIÓN',
+              'CANTIDAD',
+              'VALOR',
+            ],
       ],
       body: data.items.map((item, idx) => [
         String(idx + 1).padStart(2, '0'),
         item.producto || '—',
         item.descripcion || '—',
-        `${item.cantidad} ${item.unidad || 'und(s)'}`,
+        `${item.cantidad} ${item.unidad || (isEnglish ? 'unit(s)' : 'und(s)')}`,
         formatMoney(item.valor, data.clientProject.moneda),
       ]),
     });
@@ -774,7 +804,7 @@ export async function generateProformaPDF(
   // Si no hay suficiente espacio para el bloque de totales (~36mm), pasar a nueva página
   if (y + 38 > pageHeight - bottomReservedMm) {
     doc.addPage();
-    drawContinuationHeader('Resumen Económico');
+    drawContinuationHeader(isEnglish ? 'Economic Summary' : 'Resumen Económico');
     y = 24;
   }
 
@@ -791,15 +821,23 @@ export async function generateProformaPDF(
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8);
   doc.setTextColor(...mutedText);
-  doc.text('RESUMEN DE CANTIDADES Y MONEDA', margin + 4, y + 6);
+  doc.text(
+    isEnglish ? 'QUANTITY & CURRENCY SUMMARY' : 'RESUMEN DE CANTIDADES Y MONEDA',
+    margin + 4,
+    y + 6
+  );
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8.5);
   doc.setTextColor(...charcoal);
   doc.text(
     proformaType === 'cielos_pisos'
-      ? 'Total de m² cotizados:'
-      : 'Total de unidades cotizadas:',
+      ? isEnglish
+        ? 'Total quoted area (m²):'
+        : 'Total de m² cotizados:'
+      : isEnglish
+        ? 'Total quoted units:'
+        : 'Total de unidades cotizadas:',
     margin + 4,
     y + 12.5
   );
@@ -809,7 +847,11 @@ export async function generateProformaPDF(
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8);
   doc.setTextColor(...mutedText);
-  doc.text(`Moneda de cotización: ${data.clientProject.moneda}`, margin + 4, y + 18.5);
+  doc.text(
+    `${isEnglish ? 'Quotation currency' : 'Moneda de cotización'}: ${data.clientProject.moneda}`,
+    margin + 4,
+    y + 18.5
+  );
 
   autoTable(doc, {
     startY: y,
@@ -828,14 +870,19 @@ export async function generateProformaPDF(
       1: { cellWidth: rightSummaryW * 0.44, halign: 'right', fontStyle: 'bold' },
     },
     body: [
-      ['Valor de Producto', formatMoney(totals.subtotal, data.clientProject.moneda)],
       [
-        `Impuesto de Venta (${data.taxRate}%)`,
+        isEnglish ? 'Product Subtotal' : 'Valor de Producto',
+        formatMoney(totals.subtotal, data.clientProject.moneda),
+      ],
+      [
+        isEnglish
+          ? `Sales Tax / VAT (${data.taxRate}%)`
+          : `Impuesto de Venta (${data.taxRate}%)`,
         formatMoney(totals.impuesto, data.clientProject.moneda),
       ],
       [
         {
-          content: `TOTAL (${data.clientProject.moneda})`,
+          content: `TOTAL (${formatCurrencyInlineLabel(data.clientProject.moneda)})`,
           styles: {
             fillColor: headerSlate,
             textColor: [255, 255, 255],
@@ -862,13 +909,13 @@ export async function generateProformaPDF(
   // ============================================================================
   if (preparedVisualRows.length > 0) {
     doc.addPage();
-    drawContinuationHeader('Referencias Visuales');
+    drawContinuationHeader(isEnglish ? 'Visual References' : 'Referencias Visuales');
     y = 24;
 
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(10);
     doc.setTextColor(...charcoal);
-    doc.text('REFERENCIAS VISUALES', margin, y);
+    doc.text(isEnglish ? 'VISUAL REFERENCES' : 'REFERENCIAS VISUALES', margin, y);
     y += 2;
     doc.setDrawColor(...accentBronze);
     doc.setLineWidth(0.5);
@@ -905,7 +952,9 @@ export async function generateProformaPDF(
 
       if (y + rowH > pageHeight - bottomReservedMm) {
         doc.addPage();
-        drawContinuationHeader('Referencias Visuales (cont.)');
+        drawContinuationHeader(
+          isEnglish ? 'Visual References (cont.)' : 'Referencias Visuales (cont.)'
+        );
         y = 24;
       }
 
@@ -972,7 +1021,11 @@ export async function generateProformaPDF(
   // PÁGINA TÉRMINOS Y CONDICIONES + ESPECIFICACIONES TÉCNICAS
   // ============================================================================
   doc.addPage();
-  drawContinuationHeader('Términos, Condiciones y Especificaciones Técnicas');
+  drawContinuationHeader(
+    isEnglish
+      ? 'Terms, Conditions & Technical Specifications'
+      : 'Términos, Condiciones y Especificaciones Técnicas'
+  );
   y = 24;
 
   const ensureSpace = (neededMm: number, headerTitle: string) => {
@@ -986,7 +1039,7 @@ export async function generateProformaPDF(
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(10);
   doc.setTextColor(...charcoal);
-  doc.text('TÉRMINOS Y CONDICIONES', margin, y);
+  doc.text(docLabels.termsSectionTitle, margin, y);
   y += 2;
   doc.setDrawColor(...accentBronze);
   doc.setLineWidth(0.5);
@@ -1011,19 +1064,31 @@ export async function generateProformaPDF(
       const wrapped = doc.splitTextToSize(subLine, contentWidth);
       const lineSpacing = sIdx === subLines.length - 1 ? 2.5 : 0.8;
       const needed = wrapped.length * 3.8 + lineSpacing;
-      ensureSpace(needed, 'Términos y Condiciones (cont.)');
+      ensureSpace(
+        needed,
+        isEnglish ? 'Terms & Conditions (cont.)' : 'Términos y Condiciones (cont.)'
+      );
       doc.text(wrapped, margin, y);
       y += needed;
     });
   });
 
   y += 4;
-  ensureSpace(26, 'Especificaciones Técnicas');
+  ensureSpace(
+    26,
+    isEnglish ? 'Technical Specifications' : 'Especificaciones Técnicas'
+  );
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(10);
   doc.setTextColor(...charcoal);
-  doc.text('ESPECIFICACIONES TÉCNICAS GENERALES Y ACABADOS DE MOBILIARIO', margin, y);
+  doc.text(
+    isEnglish
+      ? 'GENERAL TECHNICAL SPECIFICATIONS & CABINETRY FINISHES'
+      : 'ESPECIFICACIONES TÉCNICAS GENERALES Y ACABADOS DE MOBILIARIO',
+    margin,
+    y
+  );
   y += 2;
   doc.setDrawColor(...accentBronze);
   doc.setLineWidth(0.5);
@@ -1059,7 +1124,10 @@ export async function generateProformaPDF(
     const blockHeight = 11 + renderedSpecRows.length * 3.7 + 3;
 
     // Si cabe completo en la página actual, o si no cabe, saltar de página para no cortar el título
-    ensureSpace(Math.min(blockHeight, 48), 'Especificaciones Técnicas (cont.)');
+    ensureSpace(
+      Math.min(blockHeight, 48),
+      isEnglish ? 'Technical Specifications (cont.)' : 'Especificaciones Técnicas (cont.)'
+    );
 
     doc.setFillColor(...subtleBg);
     doc.setDrawColor(...lightBorder);
@@ -1069,7 +1137,11 @@ export async function generateProformaPDF(
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(8.5);
     doc.setTextColor(...charcoal);
-    doc.text(block.titulo || 'Especificación Técnica', margin + 3, y + 4.2);
+    doc.text(
+      block.titulo || (isEnglish ? 'Technical Specification' : 'Especificación Técnica'),
+      margin + 3,
+      y + 4.2
+    );
 
     if (block.subtitulo) {
       doc.setFont('helvetica', 'normal');
@@ -1084,7 +1156,10 @@ export async function generateProformaPDF(
     doc.setTextColor(...charcoal);
 
     renderedSpecRows.forEach((row) => {
-      ensureSpace(5, 'Especificaciones Técnicas (cont.)');
+      ensureSpace(
+        5,
+        isEnglish ? 'Technical Specifications (cont.)' : 'Especificaciones Técnicas (cont.)'
+      );
       doc.text(row.text, margin + 2, y);
       y += 3.7 + row.extraGapAfter;
     });
@@ -1096,14 +1171,24 @@ export async function generateProformaPDF(
   // PÁGINA 3: CUENTA BANCARIA, DESGLOSE DE PAGOS Y FIRMAS
   // ============================================================================
   doc.addPage();
-  drawContinuationHeader('Información Bancaria, Desglose de Pagos y Firmas');
+  drawContinuationHeader(
+    isEnglish
+      ? 'Bank Details, Payment Schedule & Signatures'
+      : 'Información Bancaria, Desglose de Pagos y Firmas'
+  );
   y = 24;
 
   // Cuenta Bancaria
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(10);
   doc.setTextColor(...charcoal);
-  doc.text('CUENTA BANCARIA PARA DEPÓSITOS Y TRANSFERENCIAS', margin, y);
+  doc.text(
+    isEnglish
+      ? 'BANK ACCOUNT FOR DEPOSITS & WIRE TRANSFERS'
+      : 'CUENTA BANCARIA PARA DEPÓSITOS Y TRANSFERENCIAS',
+    margin,
+    y
+  );
   y += 2;
   doc.setDrawColor(...accentBronze);
   doc.setLineWidth(0.5);
@@ -1127,13 +1212,19 @@ export async function generateProformaPDF(
       1: { cellWidth: contentWidth - 48 },
     },
     body: [
-      ['Entidad Bancaria', data.bankAccount.entidadBancaria || '—'],
-      ['Nombre / Titular', data.bankAccount.nombre || '—'],
-      ['Cédula Jurídica', data.bankAccount.cedulaJuridica || '—'],
-      ['Moneda de la Cuenta', data.bankAccount.moneda || '—'],
-      ['Número de Cuenta', data.bankAccount.cuenta || '—'],
+      [docLabels.bankEntityLabel, data.bankAccount.entidadBancaria || '—'],
+      [docLabels.bankHolderLabel, data.bankAccount.nombre || '—'],
+      [docLabels.bankIdLabel, data.bankAccount.cedulaJuridica || '—'],
       [
-        'Cuenta IBAN',
+        isEnglish ? 'Account Currency' : 'Moneda de la Cuenta',
+        data.bankAccount.moneda || '—',
+      ],
+      [
+        isEnglish ? 'Account Number' : 'Número de Cuenta',
+        data.bankAccount.cuenta || '—',
+      ],
+      [
+        docLabels.bankIbanLabel,
         {
           content: data.bankAccount.cuentaIban || '—',
           styles: { font: 'courier', fontStyle: 'bold' },
@@ -1148,7 +1239,7 @@ export async function generateProformaPDF(
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(10);
   doc.setTextColor(...charcoal);
-  doc.text('DESGLOSE DE PAGOS', margin, y);
+  doc.text(docLabels.paymentSectionTitle, margin, y);
   y += 2;
   doc.setDrawColor(...accentBronze);
   doc.setLineWidth(0.5);
@@ -1188,12 +1279,16 @@ export async function generateProformaPDF(
       1: { cellWidth: 26, halign: 'right' },
       2: { cellWidth: 36, halign: 'right', fontStyle: 'bold' },
     },
-    head: [['CONCEPTO / HITO DE PAGO', 'PORCENTAJE', 'MONTO']],
+    head: [
+      isEnglish
+        ? ['CONCEPT / PAYMENT MILESTONE', 'PERCENTAGE', 'AMOUNT']
+        : ['CONCEPTO / HITO DE PAGO', 'PORCENTAJE', 'MONTO'],
+    ],
     body: [
       ...paymentTableRows,
       [
         {
-          content: 'TOTAL DESGLOSADO',
+          content: docLabels.paymentTotalRow,
           styles: { fillColor: subtleBg, fontStyle: 'bold' },
         },
         {
@@ -1221,7 +1316,10 @@ export async function generateProformaPDF(
     doc.setFontSize(8.2);
     const wrappedNote = doc.splitTextToSize(normalizedNote, contentWidth - 8);
     const noteH = wrappedNote.length * 4 + 7;
-    ensureSpace(noteH + 40, 'Aceptación y Firmas');
+    ensureSpace(
+      noteH + 40,
+      isEnglish ? 'Acceptance & Signatures' : 'Aceptación y Firmas'
+    );
     doc.roundedRect(margin, y, contentWidth, noteH, 1.5, 1.5, 'FD');
     doc.setTextColor(...mutedText);
     doc.text(wrappedNote, margin + 4, y + 5.5);
@@ -1232,7 +1330,9 @@ export async function generateProformaPDF(
   const signatureBlockY = Math.max(y + 18, pageHeight - (hasFooterLogos ? 68 : 62));
   if (signatureBlockY + 42 > pageHeight - (hasFooterLogos ? 24 : 16)) {
     doc.addPage();
-    drawContinuationHeader('Aceptación y Firmas');
+    drawContinuationHeader(
+      isEnglish ? 'Acceptance & Signatures' : 'Aceptación y Firmas'
+    );
     y = 48;
   } else {
     y = signatureBlockY;
@@ -1241,7 +1341,13 @@ export async function generateProformaPDF(
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(9);
   doc.setTextColor(...charcoal);
-  doc.text('ACEPTACIÓN DE PROFORMA Y FIRMAS DE CONFORMIDAD', margin, y - 14);
+  doc.text(
+    isEnglish
+      ? 'PROFORMA ACCEPTANCE & AUTHORIZED SIGNATURES'
+      : 'ACEPTACIÓN DE PROFORMA Y FIRMAS DE CONFORMIDAD',
+    margin,
+    y - 14
+  );
 
   const sigWidth = (contentWidth - 18) / 2;
   const leftSigX = margin;
@@ -1256,7 +1362,7 @@ export async function generateProformaPDF(
   doc.setFontSize(8.5);
   doc.setTextColor(...charcoal);
   doc.text(
-    data.signatures.representanteTitulo || 'FIRMA REPRESENTANTE OLMO',
+    data.signatures.representanteTitulo || docLabels.repSignatureFallback,
     leftSigX + sigWidth / 2,
     y + 15,
     { align: 'center' }
@@ -1273,9 +1379,14 @@ export async function generateProformaPDF(
       align: 'center',
     });
   }
-  doc.text('Fecha: _____ / _____ / ________', leftSigX + sigWidth / 2, y + 24.5, {
-    align: 'center',
-  });
+  doc.text(
+    `${isEnglish ? 'Date' : 'Fecha'}: _____ / _____ / ________`,
+    leftSigX + sigWidth / 2,
+    y + 24.5,
+    {
+      align: 'center',
+    }
+  );
 
   // Firma Cliente
   doc.setDrawColor(...headerSlate);
@@ -1285,7 +1396,7 @@ export async function generateProformaPDF(
   doc.setFontSize(8.5);
   doc.setTextColor(...charcoal);
   doc.text(
-    data.signatures.clienteTitulo || 'FIRMA CLIENTE',
+    data.signatures.clienteTitulo || docLabels.clientSignatureFallback,
     rightSigX + sigWidth / 2,
     y + 15,
     { align: 'center' }
@@ -1301,9 +1412,14 @@ export async function generateProformaPDF(
       align: 'center',
     });
   }
-  doc.text('Fecha: _____ / _____ / ________', rightSigX + sigWidth / 2, y + 24.5, {
-    align: 'center',
-  });
+  doc.text(
+    `${isEnglish ? 'Date' : 'Fecha'}: _____ / _____ / ________`,
+    rightSigX + sigWidth / 2,
+    y + 24.5,
+    {
+      align: 'center',
+    }
+  );
 
   // Pie de página global con logos cargados (solo si hay al menos 1) y numeración
   const totalPages = doc.getNumberOfPages();
@@ -1351,7 +1467,7 @@ export async function generateProformaPDF(
       doc.setFontSize(7.5);
       doc.setTextColor(...mutedText);
       doc.text(
-        `${pdfFooterProformaLabel}  ·  Página ${i} de ${totalPages}`,
+        `${pdfFooterProformaLabel}  ·  ${docLabels.pageLabel} ${i} ${docLabels.ofLabel} ${totalPages}`,
         pageWidth - margin,
         footerY,
         { align: 'right' }
@@ -1366,7 +1482,7 @@ export async function generateProformaPDF(
       doc.setFontSize(7.5);
       doc.setTextColor(...mutedText);
       doc.text(
-        `${pdfFooterProformaLabel}  ·  Página ${i} de ${totalPages}`,
+        `${pdfFooterProformaLabel}  ·  ${docLabels.pageLabel} ${i} ${docLabels.ofLabel} ${totalPages}`,
         pageWidth - margin,
         footerY,
         { align: 'right' }

@@ -5,6 +5,7 @@ import {
   ArrowUp,
   BookmarkPlus,
   Building2,
+  Check,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -17,6 +18,7 @@ import {
   FileSpreadsheet,
   GripVertical,
   ImagePlus,
+  Languages,
   Link2,
   Loader2,
   Maximize2,
@@ -49,6 +51,7 @@ import {
   BankAccountInfo,
   CompanyInfo,
   ComputedTotals,
+  DocumentTranslationOptions,
   EditorTab,
   GoogleSheetsConfig,
   LogoAsset,
@@ -64,6 +67,7 @@ import {
   VisualReferenceSize,
   WorkspaceLayoutMode,
 } from '../types/proforma';
+import { DEFAULT_DOCUMENT_TRANSLATION_OPTIONS } from '../utils/documentTranslator';
 import { findBestTerminoForProformaType } from '../utils/cloudSync';
 import { getConnectionButtonClasses } from '../utils/connectionStyles';
 import {
@@ -148,6 +152,9 @@ interface EditorPanelProps {
   onSaveTabScrollPosition?: (tab: EditorTab, scrollTop: number) => void;
   undoHighlight?: { targetKey: string; token: number } | null;
   isActiveInViewport?: boolean;
+  translationOptions?: DocumentTranslationOptions;
+  onChangeTranslationOptions?: (next: DocumentTranslationOptions) => void;
+  onConfirmManualConsecutivo?: (nextConsecutivo: number) => void;
 }
 
 type ClearableSectionKey =
@@ -209,9 +216,46 @@ export function EditorPanel({
   onSaveTabScrollPosition,
   undoHighlight = null,
   isActiveInViewport = true,
+  translationOptions = DEFAULT_DOCUMENT_TRANSLATION_OPTIONS,
+  onChangeTranslationOptions,
+  onConfirmManualConsecutivo,
 }: EditorPanelProps) {
   const [internalActiveTab, setInternalActiveTab] = useState<EditorTab>('cliente');
   const activeTab = propActiveTab ?? internalActiveTab;
+  const [manualConsecutivoDraft, setManualConsecutivoDraft] = useState<string>(
+    data.consecutivo > 0 ? String(data.consecutivo) : ''
+  );
+  useEffect(() => {
+    setManualConsecutivoDraft(
+      data.consecutivo > 0 ? String(data.consecutivo) : ''
+    );
+  }, [data.id, data.consecutivo]);
+
+  const parsedDraftConsecutivo = parseInt(manualConsecutivoDraft.trim(), 10);
+  const isManualConsecutivoValid =
+    !Number.isNaN(parsedDraftConsecutivo) && parsedDraftConsecutivo >= 1;
+  const isManualConsecutivoDirty =
+    isManualConsecutivoValid && parsedDraftConsecutivo !== data.consecutivo;
+
+  const commitManualConsecutivo = () => {
+    if (!isManualConsecutivoValid) {
+      setManualConsecutivoDraft(
+        data.consecutivo > 0 ? String(data.consecutivo) : ''
+      );
+      return;
+    }
+    if (onConfirmManualConsecutivo) {
+      onConfirmManualConsecutivo(parsedDraftConsecutivo);
+    } else {
+      onChange((prev) => ({
+        ...prev,
+        consecutivo: parsedDraftConsecutivo,
+        isDraft: false,
+        previousConsecutivo: undefined,
+        draftCode: undefined,
+      }));
+    }
+  };
   const [clientFilterQuery, setClientFilterQuery] = useState('');
   const [selectedSavedClientId, setSelectedSavedClientId] = useState('');
   const [showCompanyDrawer, setShowCompanyDrawer] = useState(false);
@@ -1662,40 +1706,120 @@ export function EditorPanel({
             : 'top-[var(--olmo-workspace-top,0px)]'
         }`}
       >
-        {onChangeLayoutMode && (
-          <div className="hidden xl:flex items-center justify-center border-b border-[#ECEAE3] px-3 py-1.5 dark:border-zinc-800">
-            <div
-              role="group"
-              aria-label="Modo de vista del editor"
-              className="inline-flex items-center rounded-md border border-[#E5E4DF] bg-white p-0.5 shadow-2xs dark:border-zinc-700 dark:bg-zinc-950"
-            >
-              <button
-                type="button"
-                onClick={() => onChangeLayoutMode('split')}
-                aria-pressed={layoutMode === 'split'}
-                className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
-                  layoutMode === 'split'
-                    ? 'bg-[#FAF6F1] font-semibold text-zinc-900 shadow-2xs dark:bg-zinc-800 dark:text-zinc-100'
-                    : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
-                }`}
+        {(onChangeLayoutMode || onChangeTranslationOptions) && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#ECEAE3] px-3 py-1.5 dark:border-zinc-800">
+            {onChangeLayoutMode ? (
+              <div
+                role="group"
+                aria-label="Modo de vista del editor"
+                className="hidden xl:inline-flex items-center rounded-md border border-[#E5E4DF] bg-white p-0.5 shadow-2xs dark:border-zinc-700 dark:bg-zinc-950"
               >
-                <Columns2 className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Dividido</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => onChangeLayoutMode('editor')}
-                aria-pressed={layoutMode === 'editor'}
-                className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
-                  layoutMode === 'editor'
-                    ? 'bg-[#FAF6F1] font-semibold text-zinc-900 shadow-2xs dark:bg-zinc-800 dark:text-zinc-100'
-                    : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
-                }`}
+                <button
+                  type="button"
+                  onClick={() => onChangeLayoutMode('split')}
+                  aria-pressed={layoutMode === 'split'}
+                  className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
+                    layoutMode === 'split'
+                      ? 'bg-[#FAF6F1] font-semibold text-zinc-900 shadow-2xs dark:bg-zinc-800 dark:text-zinc-100'
+                      : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
+                  }`}
+                >
+                  <Columns2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Dividido</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onChangeLayoutMode('editor')}
+                  aria-pressed={layoutMode === 'editor'}
+                  className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
+                    layoutMode === 'editor'
+                      ? 'bg-[#FAF6F1] font-semibold text-zinc-900 shadow-2xs dark:bg-zinc-800 dark:text-zinc-100'
+                      : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
+                  }`}
+                >
+                  <PanelLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Solo Editor</span>
+                </button>
+              </div>
+            ) : (
+              <span />
+            )}
+
+            {onChangeTranslationOptions && (
+              <div
+                className="flex flex-wrap items-center gap-1.5 ml-auto"
+                title="Traduce únicamente Vista Previa y PDF sin alterar tus textos guardados en español"
               >
-                <PanelLeft className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Solo Editor</span>
-              </button>
-            </div>
+                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                  <Languages className="h-3.5 w-3.5 text-[#8C5A32] dark:text-[#C68B59]" aria-hidden="true" />
+                  <span className="hidden sm:inline">Previa/PDF:</span>
+                </span>
+                <div
+                  role="group"
+                  aria-label="Idioma de Vista Previa y PDF"
+                  className="inline-flex items-center rounded-md border border-[#E5E4DF] bg-white p-0.5 dark:border-zinc-700 dark:bg-zinc-950"
+                >
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onChangeTranslationOptions({
+                        language: 'es',
+                        forceEnglishAll: false,
+                      })
+                    }
+                    aria-pressed={
+                      translationOptions.language === 'es' &&
+                      !translationOptions.forceEnglishAll
+                    }
+                    className={`rounded px-2 py-0.5 text-[11px] font-semibold transition-colors cursor-pointer ${
+                      translationOptions.language === 'es' &&
+                      !translationOptions.forceEnglishAll
+                        ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
+                        : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
+                    }`}
+                  >
+                    Español
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onChangeTranslationOptions({
+                        ...translationOptions,
+                        language: 'en',
+                      })
+                    }
+                    aria-pressed={translationOptions.language === 'en'}
+                    className={`rounded px-2 py-0.5 text-[11px] font-semibold transition-colors cursor-pointer ${
+                      translationOptions.language === 'en'
+                        ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
+                        : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
+                    }`}
+                  >
+                    Inglés
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    onChangeTranslationOptions({
+                      language: !translationOptions.forceEnglishAll
+                        ? 'en'
+                        : translationOptions.language,
+                      forceEnglishAll: !translationOptions.forceEnglishAll,
+                    })
+                  }
+                  aria-pressed={translationOptions.forceEnglishAll}
+                  className={`rounded-md border px-2 py-1 text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                    translationOptions.forceEnglishAll
+                      ? 'border-[#8C5A32] bg-[#FAF6F1] text-[#8C5A32] dark:border-[#C68B59] dark:bg-zinc-800 dark:text-[#D59B69]'
+                      : 'border-[#E5E4DF] bg-white text-zinc-600 hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-300 dark:hover:text-zinc-100'
+                  }`}
+                >
+                  Forzar inglés todo el documento
+                </button>
+              </div>
+            )}
           </div>
         )}
 
@@ -1760,31 +1884,32 @@ export function EditorPanel({
                       type="number"
                       min={1}
                       placeholder="Ej: 2800"
-                      value={data.consecutivo > 0 ? data.consecutivo : ''}
+                      value={manualConsecutivoDraft}
                       onChange={(e) => {
-                        const raw = e.target.value.trim();
-                        if (!raw) {
-                          onChange((prev) => ({
-                            ...prev,
-                            consecutivo: 0,
-                            isDraft: false,
-                            draftCode: undefined,
-                            previousConsecutivo: undefined,
-                          }));
-                          return;
+                        setManualConsecutivoDraft(e.target.value);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          commitManualConsecutivo();
                         }
-                        const val = parseInt(raw, 10);
-                        const num = Number.isNaN(val) ? 0 : Math.max(1, val);
-                        onChange((prev) => ({
-                          ...prev,
-                          consecutivo: num,
-                          isDraft: false,
-                          previousConsecutivo: undefined,
-                          draftCode: undefined,
-                        }));
                       }}
                       className={`${inputClass} font-mono font-semibold tabular-nums`}
                     />
+                    <button
+                      type="button"
+                      onClick={commitManualConsecutivo}
+                      disabled={!isManualConsecutivoValid}
+                      title="Confirmar número de consecutivo y verificar si existe en el Sheet PROFORMAS"
+                      className={`inline-flex items-center gap-1 rounded-md border px-2.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                        isManualConsecutivoDirty
+                          ? 'border-stone-900 bg-stone-900 text-white hover:bg-stone-800 dark:border-amber-500 dark:bg-amber-600 dark:text-white'
+                          : 'border-[#DCDAD3] bg-white text-zinc-700 hover:bg-zinc-50 hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700'
+                      }`}
+                    >
+                      <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Confirmar</span>
+                    </button>
                     <button
                       type="button"
                       onClick={onSyncNextConsecutivo}
@@ -1794,6 +1919,11 @@ export function EditorPanel({
                       Auto
                     </button>
                   </div>
+                  {isManualConsecutivoDirty && (
+                    <p className="mt-1 text-[11px] font-medium text-[#8C5A32] dark:text-amber-400">
+                      Presiona «Confirmar» o Enter para aplicar Nº {parsedDraftConsecutivo}.
+                    </p>
+                  )}
                 </div>
 
                 <div

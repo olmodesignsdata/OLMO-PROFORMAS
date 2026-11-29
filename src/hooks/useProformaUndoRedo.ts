@@ -1,5 +1,9 @@
 import { useCallback, useRef, useState } from 'react';
-import { EditorTab, ProformaData } from '../types/proforma';
+import {
+  EditorTab,
+  ProformaData,
+  ProformaFollowUpData,
+} from '../types/proforma';
 
 const MAX_HISTORY_STEPS = 45;
 const BURST_WINDOW_MS = 750;
@@ -260,6 +264,9 @@ export interface ProformaUndoRedoState {
   updateProforma: (
     updater: ProformaData | ((prev: ProformaData) => ProformaData)
   ) => void;
+  patchSeguimientoWithoutUndo: (
+    seguimiento: ProformaFollowUpData | undefined
+  ) => void;
   resetProforma: (next: ProformaData) => void;
   undo: () => UndoRedoResult | null;
   redo: () => UndoRedoResult | null;
@@ -372,6 +379,21 @@ export function useProformaUndoRedo(
     return { restored: next, change };
   }, []);
 
+  const patchSeguimientoWithoutUndo = useCallback(
+    (seguimiento: ProformaFollowUpData | undefined) => {
+      setState((current) => {
+        const nextState = {
+          past: current.past.map((entry) => ({ ...entry, seguimiento })),
+          present: { ...current.present, seguimiento },
+          future: current.future.map((entry) => ({ ...entry, seguimiento })),
+        };
+        stateRef.current = nextState;
+        return nextState;
+      });
+    },
+    []
+  );
+
   return {
     proforma: state.present,
     canUndo: state.past.length > 0,
@@ -379,6 +401,7 @@ export function useProformaUndoRedo(
     undoCount: state.past.length,
     redoCount: state.future.length,
     updateProforma,
+    patchSeguimientoWithoutUndo,
     resetProforma,
     undo,
     redo,
