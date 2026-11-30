@@ -7,6 +7,7 @@ import {
   ChevronRight,
   Clock,
   CloudUpload,
+  Contrast,
   Download,
   FileJson,
   FileSpreadsheet,
@@ -16,10 +17,13 @@ import {
   Lock,
   LogOut,
   Moon,
+  Palette,
   Plus,
   Redo2,
+  Save,
   SlidersHorizontal,
   Sun,
+  Trash2,
   Undo2,
   Upload,
   X,
@@ -29,6 +33,7 @@ import {
   AppNotification,
   AppSection,
   AutoRefreshMinutes,
+  CustomThemePreset,
   ThemeMode,
 } from '../types/proforma';
 import { getConnectionButtonClasses } from '../utils/connectionStyles';
@@ -58,6 +63,12 @@ interface TopBarProps {
   isSheetWebhookConnected?: boolean;
   themeMode: ThemeMode;
   onChangeThemeMode: (mode: ThemeMode) => void;
+  customThemes: CustomThemePreset[];
+  activeCustomThemeId: string;
+  onSelectCustomTheme: (themeId: string) => void;
+  onSaveCustomTheme: (preset: CustomThemePreset) => void;
+  onCreateCustomTheme: (preset: Omit<CustomThemePreset, 'id' | 'updatedAt'>) => void;
+  onDeleteCustomTheme: (themeId: string) => void;
   notificationsEnabled: boolean;
   onToggleNotificationsEnabled: (enabled: boolean) => void;
   notifications: AppNotification[];
@@ -92,6 +103,12 @@ export function TopBar({
   isSheetWebhookConnected = false,
   themeMode,
   onChangeThemeMode,
+  customThemes,
+  activeCustomThemeId,
+  onSelectCustomTheme,
+  onSaveCustomTheme,
+  onCreateCustomTheme,
+  onDeleteCustomTheme,
   notificationsEnabled,
   onToggleNotificationsEnabled,
   notifications,
@@ -109,9 +126,37 @@ export function TopBar({
   const [showExportSubmenu, setShowExportSubmenu] = useState(false);
   const [showImportSubmenu, setShowImportSubmenu] = useState(false);
   const [showOthersSubmenu, setShowOthersSubmenu] = useState(false);
+  const activeCustomPreset =
+    customThemes.find((t) => t.id === activeCustomThemeId) ?? customThemes[0];
+  const [draftThemeName, setDraftThemeName] = useState(
+    activeCustomPreset?.name ?? 'Tema personalizado'
+  );
+  const [draftPrimaryColor, setDraftPrimaryColor] = useState(
+    activeCustomPreset?.primaryColor ?? '#8C5A32'
+  );
+  const [draftSecondaryColor, setDraftSecondaryColor] = useState(
+    activeCustomPreset?.secondaryColor ?? '#FFFFFF'
+  );
+  const [draftBackgroundColor, setDraftBackgroundColor] = useState(
+    activeCustomPreset?.backgroundColor ?? '#F3F2EE'
+  );
   const notifPanelRef = useRef<HTMLDivElement | null>(null);
   const fileMenuRef = useRef<HTMLDivElement | null>(null);
   const jsonImportInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (!activeCustomPreset) return;
+    setDraftThemeName(activeCustomPreset.name);
+    setDraftPrimaryColor(activeCustomPreset.primaryColor);
+    setDraftSecondaryColor(activeCustomPreset.secondaryColor);
+    setDraftBackgroundColor(activeCustomPreset.backgroundColor);
+  }, [
+    activeCustomPreset?.id,
+    activeCustomPreset?.name,
+    activeCustomPreset?.primaryColor,
+    activeCustomPreset?.secondaryColor,
+    activeCustomPreset?.backgroundColor,
+  ]);
 
   useEffect(() => {
     if (!showNotifPanel) return;
@@ -183,7 +228,6 @@ export function TopBar({
   }, [isAuthenticated]);
 
   const navItems: Array<{ id: AppSection; label: string }> = [
-    { id: 'auth', label: 'ACCESO' },
     { id: 'history', label: 'PROFORMAS' },
     { id: 'clients', label: 'CLIENTES' },
     { id: 'editor', label: 'EDITOR' },
@@ -233,51 +277,41 @@ export function TopBar({
           OLMO Proformas
         </button>
 
-        {/* Zona 2: Enlaces de navegación limpios en una sola línea */}
-        <nav
-          aria-label="Navegación principal"
-          className="flex items-center gap-1.5 overflow-x-auto sm:gap-2"
-        >
-          {navItems.map((item) => {
-            const isActive = activeSection === item.id;
-            const isLockedTab = !isAuthenticated && item.id !== 'auth';
-            return (
-              <button
-                key={item.id}
-                type="button"
-                disabled={isLockedTab}
-                title={
-                  isLockedTab
-                    ? 'Inicia sesión en ACCESO para habilitar esta pestaña'
-                    : undefined
-                }
-                onClick={() => {
-                  if (!isLockedTab) onSelectSection(item.id);
-                }}
-                className={`relative inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm whitespace-nowrap shrink-0 transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8C5A32] ${
-                  isLockedTab
-                    ? 'font-medium text-zinc-400 opacity-45 cursor-not-allowed dark:text-zinc-600'
-                    : isActive
-                      ? 'bg-[#FAF6F1] font-semibold text-zinc-900 cursor-pointer dark:bg-zinc-800 dark:text-zinc-100'
-                      : 'font-medium text-zinc-500 hover:bg-[#F5F3EE] hover:text-zinc-900 cursor-pointer dark:text-zinc-400 dark:hover:bg-zinc-800/60 dark:hover:text-zinc-100'
-                }`}
-              >
-                {isLockedTab && (
-                  <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />
-                )}
-                <span>{item.label}</span>
-                {isActive && (
-                  <span
-                    aria-hidden="true"
-                    className="absolute inset-x-0 bottom-[-11px] h-[2px] rounded-full bg-[#8C5A32] dark:bg-[#C68B59]"
-                  />
-                )}
-              </button>
-            );
-          })}
-        </nav>
+        {/* Zona 2: Enlaces de navegación limpios en una sola línea (ocultos antes de iniciar sesión) */}
+        {isAuthenticated && (
+          <nav
+            aria-label="Navegación principal"
+            className="flex items-center gap-1.5 overflow-x-auto sm:gap-2"
+          >
+            {navItems.map((item) => {
+              const isActive = activeSection === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => onSelectSection(item.id)}
+                  aria-current={isActive ? 'page' : undefined}
+                  className={`relative inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm whitespace-nowrap shrink-0 transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8C5A32] cursor-pointer ${
+                    isActive
+                      ? 'bg-[#FAF6F1] font-semibold text-zinc-900 dark:bg-zinc-800 dark:text-zinc-100'
+                      : 'font-medium text-zinc-500 hover:bg-[#F5F3EE] hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800/60 dark:hover:text-zinc-100'
+                  }`}
+                >
+                  <span>{item.label}</span>
+                  {isActive && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute inset-x-0 bottom-[-11px] h-[2px] rounded-full bg-[#8C5A32] dark:bg-[#C68B59]"
+                    />
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+        )}
 
-        {/* Zona 3: Campana de notificaciones + Deshacer/Rehacer + Menú Archivo + Bloquear */}
+        {/* Zona 3: Campana de notificaciones + Deshacer/Rehacer + Menú Archivo + Bloquear (solo autenticado) */}
+        {isAuthenticated && (
         <div className="flex items-center gap-2 shrink-0">
           {/* Campana de notificaciones persistentes */}
           <div ref={notifPanelRef} className="relative">
@@ -575,7 +609,7 @@ export function TopBar({
               <div
                 role="menu"
                 aria-label="Menú Archivo"
-                className="absolute right-0 top-full z-50 mt-2 w-72 rounded-xl border border-[#DCDAD3] bg-white p-1.5 shadow-xl dark:border-zinc-700 dark:bg-zinc-900"
+                className="absolute right-0 top-full z-50 mt-2 w-80 max-h-[82vh] overflow-y-auto rounded-xl border border-[#DCDAD3] bg-white p-1.5 shadow-xl dark:border-zinc-700 dark:bg-zinc-900"
               >
                 {activeSection === 'dashboard' ? (
                   <button
@@ -905,12 +939,22 @@ export function TopBar({
                   </>
                 )}
 
-                {/* Alternancia de Tema (Modo Claro / Modo Oscuro) dentro de Archivo */}
+                {/* Alternancia de Tema (Claro / Oscuro / Escala de grises / Personalizable) dentro de Archivo */}
                 <div className="mt-1.5 border-t border-[#E5E4DF] px-2 pt-2 pb-1 dark:border-zinc-800">
                   <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-zinc-700 dark:text-zinc-300">
                     <span className="inline-flex items-center gap-1.5">
                       {themeMode === 'dark' ? (
                         <Moon
+                          className="h-3.5 w-3.5 text-[#8C5A32] dark:text-[#C68B59]"
+                          aria-hidden="true"
+                        />
+                      ) : themeMode === 'grayscale' ? (
+                        <Contrast
+                          className="h-3.5 w-3.5 text-zinc-700 dark:text-zinc-300"
+                          aria-hidden="true"
+                        />
+                      ) : themeMode === 'custom' ? (
+                        <Palette
                           className="h-3.5 w-3.5 text-[#8C5A32] dark:text-[#C68B59]"
                           aria-hidden="true"
                         />
@@ -935,7 +979,7 @@ export function TopBar({
                       type="button"
                       onClick={() => onChangeThemeMode('light')}
                       aria-pressed={themeMode === 'light'}
-                      className={`inline-flex items-center justify-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-medium whitespace-nowrap transition-colors duration-150 cursor-pointer ${
+                      className={`inline-flex items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-[11px] font-medium whitespace-nowrap transition-colors duration-150 cursor-pointer ${
                         themeMode === 'light'
                           ? 'bg-white text-zinc-900 shadow-xs'
                           : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
@@ -951,7 +995,7 @@ export function TopBar({
                       type="button"
                       onClick={() => onChangeThemeMode('dark')}
                       aria-pressed={themeMode === 'dark'}
-                      className={`inline-flex items-center justify-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-medium whitespace-nowrap transition-colors duration-150 cursor-pointer ${
+                      className={`inline-flex items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-[11px] font-medium whitespace-nowrap transition-colors duration-150 cursor-pointer ${
                         themeMode === 'dark'
                           ? 'bg-zinc-950 text-zinc-100 shadow-xs'
                           : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
@@ -963,7 +1007,217 @@ export function TopBar({
                       />
                       <span>Modo Oscuro</span>
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => onChangeThemeMode('grayscale')}
+                      aria-pressed={themeMode === 'grayscale'}
+                      className={`inline-flex items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-[11px] font-medium whitespace-nowrap transition-colors duration-150 cursor-pointer ${
+                        themeMode === 'grayscale'
+                          ? 'bg-zinc-800 text-white shadow-xs'
+                          : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
+                      }`}
+                    >
+                      <Contrast className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Escala grises</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onChangeThemeMode('custom')}
+                      aria-pressed={themeMode === 'custom'}
+                      className={`inline-flex items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-[11px] font-medium whitespace-nowrap transition-colors duration-150 cursor-pointer ${
+                        themeMode === 'custom'
+                          ? 'bg-[#8C5A32] text-white shadow-xs'
+                          : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
+                      }`}
+                    >
+                      <Palette className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Personalizable</span>
+                    </button>
                   </div>
+
+                  {themeMode === 'custom' && (
+                    <div className="mt-2 space-y-2 rounded-lg border border-[#E5E4DF] bg-[#FAF9F6] p-2.5 dark:border-zinc-700 dark:bg-zinc-800/70">
+                      <div className="flex items-center justify-between text-[10.5px] font-semibold text-zinc-700 dark:text-zinc-200">
+                        <span>Temas locales guardados</span>
+                        <span className="font-mono text-[10px] text-zinc-500 tabular-nums dark:text-zinc-400">
+                          {customThemes.length}/3
+                        </span>
+                      </div>
+
+                      <div className="space-y-1">
+                        {customThemes.map((preset) => {
+                          const isSelected = preset.id === activeCustomPreset?.id;
+                          return (
+                            <div
+                              key={preset.id}
+                              className={`flex items-center justify-between gap-1.5 rounded-md border px-2 py-1 text-[11px] transition-colors ${
+                                isSelected
+                                  ? 'border-[#8C5A32] bg-white font-semibold text-zinc-900 dark:border-[#C68B59] dark:bg-zinc-900 dark:text-zinc-100'
+                                  : 'border-[#DCDAD3] bg-white/70 text-zinc-700 hover:bg-white dark:border-zinc-700 dark:bg-zinc-900/50 dark:text-zinc-300'
+                              }`}
+                            >
+                              <button
+                                type="button"
+                                onClick={() => onSelectCustomTheme(preset.id)}
+                                className="flex min-w-0 flex-1 items-center gap-2 text-left cursor-pointer"
+                              >
+                                <span className="inline-flex shrink-0 items-center -space-x-1">
+                                  <span
+                                    className="h-3 w-3 rounded-full border border-black/15"
+                                    style={{ backgroundColor: preset.primaryColor }}
+                                  />
+                                  <span
+                                    className="h-3 w-3 rounded-full border border-black/15"
+                                    style={{ backgroundColor: preset.secondaryColor }}
+                                  />
+                                  <span
+                                    className="h-3 w-3 rounded-full border border-black/15"
+                                    style={{ backgroundColor: preset.backgroundColor }}
+                                  />
+                                </span>
+                                <span className="truncate">{preset.name}</span>
+                              </button>
+                              {customThemes.length > 1 && (
+                                <button
+                                  type="button"
+                                  onClick={() => onDeleteCustomTheme(preset.id)}
+                                  title="Eliminar tema guardado"
+                                  aria-label={`Eliminar tema ${preset.name}`}
+                                  className="rounded p-0.5 text-zinc-400 hover:bg-red-50 hover:text-red-600 cursor-pointer dark:hover:bg-red-950/60"
+                                >
+                                  <Trash2 className="h-3 w-3" />
+                                </button>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      <div className="space-y-1.5 border-t border-[#E5E4DF] pt-2 dark:border-zinc-700">
+                        <input
+                          type="text"
+                          value={draftThemeName}
+                          maxLength={28}
+                          onChange={(e) => setDraftThemeName(e.target.value)}
+                          placeholder="Nombre del tema"
+                          aria-label="Nombre del tema personalizado"
+                          className="w-full rounded border border-[#DCDAD3] bg-white px-2 py-1 text-[11px] text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+                        />
+
+                        <div className="grid grid-cols-3 gap-1.5 text-[10px] text-zinc-600 dark:text-zinc-300">
+                          <label className="flex flex-col items-center gap-1 rounded border border-[#DCDAD3] bg-white p-1 cursor-pointer dark:border-zinc-700 dark:bg-zinc-900">
+                            <span className="font-semibold">Primario</span>
+                            <input
+                              type="color"
+                              value={draftPrimaryColor}
+                              onChange={(e) => {
+                                const nextColor = e.target.value;
+                                setDraftPrimaryColor(nextColor);
+                                if (activeCustomPreset) {
+                                  onSaveCustomTheme({
+                                    ...activeCustomPreset,
+                                    name: draftThemeName.trim() || activeCustomPreset.name,
+                                    primaryColor: nextColor,
+                                    secondaryColor: draftSecondaryColor,
+                                    backgroundColor: draftBackgroundColor,
+                                  });
+                                }
+                              }}
+                              className="h-5 w-full cursor-pointer rounded border-0 bg-transparent p-0"
+                            />
+                          </label>
+                          <label className="flex flex-col items-center gap-1 rounded border border-[#DCDAD3] bg-white p-1 cursor-pointer dark:border-zinc-700 dark:bg-zinc-900">
+                            <span className="font-semibold">Tarjetas</span>
+                            <input
+                              type="color"
+                              value={draftSecondaryColor}
+                              onChange={(e) => {
+                                const nextColor = e.target.value;
+                                setDraftSecondaryColor(nextColor);
+                                if (activeCustomPreset) {
+                                  onSaveCustomTheme({
+                                    ...activeCustomPreset,
+                                    name: draftThemeName.trim() || activeCustomPreset.name,
+                                    primaryColor: draftPrimaryColor,
+                                    secondaryColor: nextColor,
+                                    backgroundColor: draftBackgroundColor,
+                                  });
+                                }
+                              }}
+                              className="h-5 w-full cursor-pointer rounded border-0 bg-transparent p-0"
+                            />
+                          </label>
+                          <label className="flex flex-col items-center gap-1 rounded border border-[#DCDAD3] bg-white p-1 cursor-pointer dark:border-zinc-700 dark:bg-zinc-900">
+                            <span className="font-semibold">Fondo</span>
+                            <input
+                              type="color"
+                              value={draftBackgroundColor}
+                              onChange={(e) => {
+                                const nextColor = e.target.value;
+                                setDraftBackgroundColor(nextColor);
+                                if (activeCustomPreset) {
+                                  onSaveCustomTheme({
+                                    ...activeCustomPreset,
+                                    name: draftThemeName.trim() || activeCustomPreset.name,
+                                    primaryColor: draftPrimaryColor,
+                                    secondaryColor: draftSecondaryColor,
+                                    backgroundColor: nextColor,
+                                  });
+                                }
+                              }}
+                              className="h-5 w-full cursor-pointer rounded border-0 bg-transparent p-0"
+                            />
+                          </label>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 pt-0.5">
+                          {activeCustomPreset && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onSaveCustomTheme({
+                                  ...activeCustomPreset,
+                                  name:
+                                    draftThemeName.trim() ||
+                                    activeCustomPreset.name,
+                                  primaryColor: draftPrimaryColor,
+                                  secondaryColor: draftSecondaryColor,
+                                  backgroundColor: draftBackgroundColor,
+                                })
+                              }
+                              className="inline-flex flex-1 items-center justify-center gap-1 rounded border border-[#DCDAD3] bg-white px-2 py-1 text-[10.5px] font-semibold text-zinc-800 hover:bg-zinc-100 cursor-pointer dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-700"
+                            >
+                              <Save className="h-3 w-3" />
+                              <span>Actualizar</span>
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            disabled={customThemes.length >= 3}
+                            onClick={() =>
+                              onCreateCustomTheme({
+                                name:
+                                  draftThemeName.trim() ||
+                                  `Tema ${customThemes.length + 1}`,
+                                primaryColor: draftPrimaryColor,
+                                secondaryColor: draftSecondaryColor,
+                                backgroundColor: draftBackgroundColor,
+                              })
+                            }
+                            title={
+                              customThemes.length >= 3
+                                ? 'Máximo 3 temas locales guardados'
+                                : 'Guardar como un nuevo tema local'
+                            }
+                            className="inline-flex flex-1 items-center justify-center gap-1 rounded bg-zinc-900 px-2 py-1 text-[10.5px] font-semibold text-white hover:bg-zinc-800 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer dark:bg-zinc-100 dark:text-zinc-900"
+                          >
+                            <Plus className="h-3 w-3" />
+                            <span>Nuevo ({customThemes.length}/3)</span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 {/* Selector compartido de frecuencia de auto-refresco (visible en todas las pestañas con Archivo) */}
@@ -1009,7 +1263,7 @@ export function TopBar({
             )}
           </div>
 
-          {isAuthenticated && onLogoutLock && (
+          {onLogoutLock && (
             <button
               type="button"
               onClick={onLogoutLock}
@@ -1021,6 +1275,7 @@ export function TopBar({
             </button>
           )}
         </div>
+        )}
       </div>
 
       {/* Barra superior persistente de notificaciones activas */}

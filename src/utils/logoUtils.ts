@@ -1,4 +1,4 @@
-import { LogoAsset } from '../types/proforma';
+import { LogoAsset, ProformaData } from '../types/proforma';
 
 export const ACCEPTED_LOGO_INPUT =
   '.png,.jpg,.jpeg,.svg,.webp,image/png,image/jpeg,image/svg+xml,image/webp';
@@ -463,12 +463,12 @@ export async function processProductImageFile(file: File): Promise<LogoAsset> {
   const naturalW = img.naturalWidth || 400;
   const naturalH = img.naturalHeight || 300;
 
-  const maxDim = 820;
+  const maxDim = 760;
   const scale = Math.min(1, maxDim / Math.max(naturalW, naturalH));
   const targetW = Math.max(1, Math.round(naturalW * scale));
   const targetH = Math.max(1, Math.round(naturalH * scale));
 
-  if (scale === 1 && rawDataUrl.length < 140_000) {
+  if (scale === 1 && rawDataUrl.length < 48_000) {
     return {
       id,
       name: cleanName,
@@ -504,7 +504,7 @@ export async function processProductImageFile(file: File): Promise<LogoAsset> {
     return {
       id,
       name: cleanName,
-      dataUrl: canvas.toDataURL('image/jpeg', 0.82),
+      dataUrl: canvas.toDataURL('image/jpeg', 0.8),
       width: targetW,
       height: targetH,
     };
@@ -513,7 +513,7 @@ export async function processProductImageFile(file: File): Promise<LogoAsset> {
   ctx.clearRect(0, 0, targetW, targetH);
   ctx.drawImage(img, 0, 0, targetW, targetH);
   const pngCandidate = canvas.toDataURL('image/png');
-  if (pngCandidate.length <= 220_000) {
+  if (pngCandidate.length <= 75_000) {
     return {
       id,
       name: cleanName,
@@ -529,9 +529,163 @@ export async function processProductImageFile(file: File): Promise<LogoAsset> {
   return {
     id,
     name: cleanName,
-    dataUrl: canvas.toDataURL('image/jpeg', 0.82),
+    dataUrl: canvas.toDataURL('image/jpeg', 0.8),
     width: targetW,
     height: targetH,
+  };
+}
+
+/**
+ * Recomprime una imagen data:image/* en el navegador usando canvas para reducir peso
+ * conservando nitidez visual. Ignora URLs http/https y no falla si no puede procesarla.
+ */
+export async function compressImageDataUrl(
+  dataUrl: string,
+  maxDim: number,
+  quality: number
+): Promise<string> {
+  if (!dataUrl || !dataUrl.startsWith('data:image/')) {
+    return dataUrl;
+  }
+  if (dataUrl.startsWith('data:image/svg+xml')) {
+    return dataUrl;
+  }
+  try {
+    const img = await loadImageElement(dataUrl);
+    const naturalW = img.naturalWidth || 400;
+    const naturalH = img.naturalHeight || 300;
+    const scale = Math.min(1, maxDim / Math.max(naturalW, naturalH));
+    const targetW = Math.max(1, Math.round(naturalW * scale));
+    const targetH = Math.max(1, Math.round(naturalH * scale));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = targetW;
+    canvas.height = targetH;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return dataUrl;
+
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, targetW, targetH);
+    ctx.drawImage(img, 0, 0, targetW, targetH);
+
+    const compressed = canvas.toDataURL('image/jpeg', quality);
+    return compressed.length < dataUrl.length ? compressed : dataUrl;
+  } catch {
+    return dataUrl;
+  }
+}
+
+/**
+ * Garantiza que Datos_JSON no exceda el límite de 50,000 caracteres por celda en Google Sheets
+ * (manteniendo un margen seguro de 46,000 chars) comprimiendo progresivamente imágenes base64
+ * incrustadas en líneas de productos y referencias visuales sin perder ninguna imagen.
+ */
+export async function prepareProformaImagesForSheet(
+  proforma: ProformaData,
+  maxDatosJsonChars = 46_000
+): Promise<{
+  proforma: ProformaData;
+  compressed: boolean;
+  finalJsonLength: number;
+}> {
+  const cloneBase: ProformaData = {
+    ...proforma,
+    items: proforma.items.map((item) => ({ ...item })),
+    visualReferences: Array.isArray(proforma.visualReferences)
+      ? proforma.visualReferences.map((ref) => ({ ...ref }))
+      : [],
+  };
+
+  let currentLength = JSON.stringify(cloneBase).length;
+  if (currentLength <= maxDatosJsonChars) {
+    return {
+      proforma: cloneBase,
+      compressed: false,
+      finalJsonLength: currentLength,
+    };
+  }
+
+  const embeddedSlotsCount =
+    cloneBase.items.filter(
+      (it) => typeof it.imagen === 'string' && it.imagen.startsWith('data:image/')
+    ).length +
+    (cloneBase.visualReferences ?? []).filter(
+      (ref) =>
+        typeof ref.imageDataUrl === 'string' &&
+        ref.imageDataUrl.startsWith('data:image/')
+    ).length;
+
+  if (embeddedSlotsCount === 0) {
+    return {
+      proforma: cloneBase,
+      compressed: false,
+      finalJsonLength: currentLength,
+    };
+  }
+
+  const tiers: Array<{ maxDim: number; quality: number }> = [
+    { maxDim: 600, quality: 0.76 },
+    { maxDim: 460, quality: 0.68 },
+    { maxDim: 350, quality: 0.58 },
+    { maxDim: 260, quality: 0.5 },
+    { maxDim: 190, quality: 0.42 },
+    { maxDim: 140, quality: 0.34 },
+  ];
+
+  let compressed = false;
+  let working = cloneBase;
+
+  for (const tier of tiers) {
+    const nextItems = await Promise.all(
+      working.items.map(async (item) => {
+        if (!item.imagen || !item.imagen.startsWith('data:image/')) {
+          return item;
+        }
+        const nextUrl = await compressImageDataUrl(
+          item.imagen,
+          tier.maxDim,
+          tier.quality
+        );
+        if (nextUrl !== item.imagen) compressed = true;
+        return { ...item, imagen: nextUrl };
+      })
+    );
+
+    const nextRefs = await Promise.all(
+      (working.visualReferences ?? []).map(async (ref) => {
+        if (!ref.imageDataUrl || !ref.imageDataUrl.startsWith('data:image/')) {
+          return ref;
+        }
+        const nextUrl = await compressImageDataUrl(
+          ref.imageDataUrl,
+          tier.maxDim,
+          tier.quality
+        );
+        if (nextUrl !== ref.imageDataUrl) compressed = true;
+        return { ...ref, imageDataUrl: nextUrl };
+      })
+    );
+
+    working = {
+      ...working,
+      items: nextItems,
+      visualReferences: nextRefs,
+    };
+
+    currentLength = JSON.stringify(working).length;
+    if (currentLength <= maxDatosJsonChars) {
+      return {
+        proforma: working,
+        compressed,
+        finalJsonLength: currentLength,
+      };
+    }
+  }
+
+  return {
+    proforma: working,
+    compressed,
+    finalJsonLength: currentLength,
   };
 }
 

@@ -19,6 +19,7 @@ import {
   formatProformaNumberLabel,
 } from './formatters';
 import { ClientImportRow } from './googleSheets';
+import { prepareProformaImagesForSheet } from './logoUtils';
 
 /**
  * ============================================================================
@@ -545,7 +546,13 @@ export async function sendProformaToWebhook(
   proforma: ProformaData,
   totales: ComputedTotals,
   options?: { overwrite?: boolean }
-): Promise<{ ok: boolean; message: string; opaque?: boolean }> {
+): Promise<{
+  ok: boolean;
+  message: string;
+  opaque?: boolean;
+  sentProforma?: ProformaData;
+  sentDatosJson?: string;
+}> {
   if (!config.webhookUrl.trim()) {
     return {
       ok: false,
@@ -563,9 +570,10 @@ export async function sendProformaToWebhook(
   }
   const url = validated.toString();
 
+  const prepared = await prepareProformaImagesForSheet(proforma, 46_000);
   const isOverwrite = Boolean(options?.overwrite);
   const payload = buildCloudPayload(
-    proforma,
+    prepared.proforma,
     totales,
     config.secretToken.trim(),
     { overwrite: isOverwrite }
@@ -589,6 +597,8 @@ export async function sendProformaToWebhook(
       return {
         ok: true,
         opaque: true,
+        sentProforma: payload.proforma,
+        sentDatosJson: payload.Datos_JSON,
         message: isOverwrite
           ? `Proforma ${numLabel} sobrescrita y enviada al Sheet PROFORMAS.`
           : `Proforma ${numLabel} enviada a la URL configurada (modo compatible con Google Apps Script). Verifica el registro en tu hoja de cálculo.`,
@@ -617,6 +627,8 @@ export async function sendProformaToWebhook(
 
     return {
       ok: true,
+      sentProforma: payload.proforma,
+      sentDatosJson: payload.Datos_JSON,
       message: isOverwrite
         ? `Proforma ${numLabel} sobrescrita y actualizada en el Sheet PROFORMAS.`
         : `Proforma ${numLabel} enviada y confirmada correctamente.`,
@@ -639,6 +651,8 @@ export async function sendProformaToWebhook(
       return {
         ok: true,
         opaque: true,
+        sentProforma: payload.proforma,
+        sentDatosJson: payload.Datos_JSON,
         message: isOverwrite
           ? `Proforma ${numLabel} sobrescrita en Google Apps Script (modo no-cors).`
           : `Proforma ${numLabel} enviada a Google Apps Script / Webhook (envío en modo no-cors). Revisa tu hoja de cálculo para confirmar la nueva fila.`,

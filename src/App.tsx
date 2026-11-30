@@ -63,6 +63,7 @@ import {
   ClientsImportStrategy,
   CloudSyncConfig,
   CompanyInfo,
+  CustomThemePreset,
   DocumentTranslationOptions,
   EditorTab,
   GoogleSheetsConfig,
@@ -116,13 +117,16 @@ import {
   clearAuthSession,
   clearDraftProforma,
   computeNextConsecutivoFromRecords,
+  DEFAULT_CUSTOM_THEMES,
   deleteProformaFromHistory,
+  loadActiveCustomThemeId,
   loadActiveProformaConfirmed,
   loadAranTemplatesCache,
   loadAuthState,
   loadAutoRefreshMinutes,
   loadClientsImportConfig,
   loadCloudConfig,
+  loadCustomThemes,
   loadDocumentLanguagePrefs,
   loadDraftProforma,
   loadDraftSavedAt,
@@ -141,6 +145,8 @@ import {
   loadSheetShortcutUrls,
   loadTerminosTemplatesCache,
   loadThemeMode,
+  MAX_CUSTOM_THEMES,
+  saveActiveCustomThemeId,
   saveActiveProformaConfirmed,
   saveAranTemplatesCache,
   saveAuthLogin,
@@ -149,6 +155,7 @@ import {
   saveClientsImportConfig,
   saveCloudConfig,
   saveCompanyDefaults,
+  saveCustomThemes,
   saveDocumentLanguagePrefs,
   saveDraftProforma,
   saveFooterLogos,
@@ -395,6 +402,48 @@ function isTextEditingElement(target: EventTarget | null): boolean {
   return false;
 }
 
+function parseHexRgb(hex: string): { r: number; g: number; b: number } | null {
+  const clean = hex.trim().replace(/^#/, '');
+  if (!/^[0-9A-Fa-f]{6}$/.test(clean)) return null;
+  return {
+    r: parseInt(clean.slice(0, 2), 16),
+    g: parseInt(clean.slice(2, 4), 16),
+    b: parseInt(clean.slice(4, 6), 16),
+  };
+}
+
+function getRelativeLuminance(hex: string): number {
+  const rgb = parseHexRgb(hex);
+  if (!rgb) return 0.9;
+  return (0.299 * rgb.r + 0.587 * rgb.g + 0.114 * rgb.b) / 255;
+}
+
+function getContrastForeground(hex: string): string {
+  return getRelativeLuminance(hex) > 0.58 ? '#18181B' : '#FAFAFA';
+}
+
+function getCustomThemeBorderColor(hex: string): string {
+  const rgb = parseHexRgb(hex);
+  if (!rgb) return '#DCDAD3';
+  const isLight = getRelativeLuminance(hex) > 0.55;
+  const shift = isLight ? -28 : 34;
+  const clampChannel = (n: number) => Math.max(0, Math.min(255, n + shift));
+  const toHex = (n: number) => n.toString(16).padStart(2, '0');
+  return `#${toHex(clampChannel(rgb.r))}${toHex(clampChannel(rgb.g))}${toHex(clampChannel(rgb.b))}`;
+}
+
+function pickNewerSeguimiento(
+  localFollowUp?: ProformaFollowUpData,
+  remoteFollowUp?: ProformaFollowUpData
+): ProformaFollowUpData | undefined {
+  if (!localFollowUp && !remoteFollowUp) return undefined;
+  if (!localFollowUp) return remoteFollowUp;
+  if (!remoteFollowUp) return localFollowUp;
+  const localTs = Date.parse(localFollowUp.updatedAt ?? '') || 0;
+  const remoteTs = Date.parse(remoteFollowUp.updatedAt ?? '') || 0;
+  return remoteTs > localTs ? remoteFollowUp : localFollowUp;
+}
+
 export default function App() {
   const [nextConsecutivo, setNextConsecutivoState] = useState<number>(() => {
     const computed = computeNextConsecutivoFromRecords(
@@ -562,6 +611,19 @@ export default function App() {
   );
   const [layoutMode, setLayoutMode] = useState<WorkspaceLayoutMode>('split');
   const [themeMode, setThemeMode] = useState<ThemeMode>(() => loadThemeMode());
+  const [customThemes, setCustomThemes] = useState<CustomThemePreset[]>(() =>
+    loadCustomThemes()
+  );
+  const [activeCustomThemeId, setActiveCustomThemeId] = useState<string>(() =>
+    loadActiveCustomThemeId()
+  );
+  const activeCustomTheme = useMemo(
+    () =>
+      customThemes.find((t) => t.id === activeCustomThemeId) ??
+      customThemes[0] ??
+      DEFAULT_CUSTOM_THEMES[0],
+    [customThemes, activeCustomThemeId]
+  );
   const [autoRefreshMinutes, setAutoRefreshMinutes] =
     useState<AutoRefreshMinutes>(() => loadAutoRefreshMinutes());
   const [isSendingToSheet, setIsSendingToSheet] = useState(false);
@@ -659,6 +721,17 @@ export default function App() {
   const syncHistoryFromSheetRef = useRef<
     ((silent?: boolean) => Promise<void>) | null
   >(null);
+  const recentFollowUpWritesRef = useRef<
+    Record<
+      string,
+      {
+        updatedAt: string;
+        followUp: ProformaFollowUpData;
+        recordedAtMs: number;
+      }
+    >
+  >({});
+  const lastSectionSyncAtRef = useRef<number>(0);
 
   const setSyncedBaselineForProforma = useCallback(
     (data: ProformaData | null) => {
@@ -748,10 +821,61 @@ export default function App() {
     saveActiveProformaConfirmed(true);
   }, []);
 
-  // Aplicar clase .dark en <html> para Modo Oscuro en toda la interfaz de trabajo (sin afectar el documento final/PDF)
+  // Aplicar tema activo en <html> (claro, oscuro, escala de grises o personalizable de 3 colores, sin afectar el documento PDF)
   useEffect(() => {
-    document.documentElement.classList.toggle('dark', themeMode === 'dark');
-  }, [themeMode]);
+    const root = document.documentElement;
+    root.classList.toggle('dark', themeMode === 'dark');
+    root.classList.toggle('theme-grayscale', themeMode === 'grayscale');
+    root.classList.toggle('theme-custom', themeMode === 'custom');
+
+    if (themeMode === 'custom' && activeCustomTheme) {
+      root.style.setProperty(
+        '--olmo-custom-primary',
+        activeCustomTheme.primaryColor
+      );
+      root.style.setProperty(
+        '--olmo-custom-secondary',
+        activeCustomTheme.secondaryColor
+      );
+      root.style.setProperty(
+        '--olmo-custom-bg',
+        activeCustomTheme.backgroundColor
+      );
+      root.style.setProperty(
+        '--olmo-custom-primary-fg',
+        getContrastForeground(activeCustomTheme.primaryColor)
+      );
+      root.style.setProperty(
+        '--olmo-custom-secondary-fg',
+        getContrastForeground(activeCustomTheme.secondaryColor)
+      );
+      root.style.setProperty(
+        '--olmo-custom-bg-fg',
+        getContrastForeground(activeCustomTheme.backgroundColor)
+      );
+      root.style.setProperty(
+        '--olmo-custom-border',
+        getCustomThemeBorderColor(activeCustomTheme.secondaryColor)
+      );
+    } else {
+      root.style.removeProperty('--olmo-custom-primary');
+      root.style.removeProperty('--olmo-custom-secondary');
+      root.style.removeProperty('--olmo-custom-bg');
+      root.style.removeProperty('--olmo-custom-primary-fg');
+      root.style.removeProperty('--olmo-custom-secondary-fg');
+      root.style.removeProperty('--olmo-custom-bg-fg');
+      root.style.removeProperty('--olmo-custom-border');
+    }
+  }, [themeMode, activeCustomTheme]);
+
+  // Exclusividad de acceso: sin login solo se ve Acceso; tras login se oculta Acceso por completo
+  useEffect(() => {
+    if (!authState.isAuthenticated && activeSection !== 'auth') {
+      setActiveSection('auth');
+    } else if (authState.isAuthenticated && activeSection === 'auth') {
+      setActiveSection('history');
+    }
+  }, [authState.isAuthenticated, activeSection]);
 
   // Preconvertir logos externos (principal y pie de página) a DataURL en memoria para exportación PDF sin bloqueos CORS
   useEffect(() => {
@@ -977,11 +1101,21 @@ export default function App() {
   }, []);
 
   const handleSelectSection = useCallback((nextSection: AppSection) => {
-    if (!latestIsAuthenticatedRef.current && nextSection !== 'auth') {
+    if (!latestIsAuthenticatedRef.current) {
       setActiveSection('auth');
       return;
     }
-    setActiveSection(nextSection);
+    const targetSection: AppSection =
+      nextSection === 'auth' ? 'history' : nextSection;
+    setActiveSection(targetSection);
+    if (
+      (targetSection === 'dashboard' || targetSection === 'history') &&
+      latestCloudConfigRef.current.webhookUrl.trim() &&
+      Date.now() - lastSectionSyncAtRef.current > 4000
+    ) {
+      lastSectionSyncAtRef.current = Date.now();
+      void syncHistoryFromSheetRef.current?.(true);
+    }
   }, []);
 
   const handleLoginSuccess = useCallback(
@@ -1526,8 +1660,32 @@ export default function App() {
     overwrite: boolean;
     closeAfterSave: boolean;
   }) => {
-    if (!isProformaConfirmed || !cloudConfig.webhookUrl.trim()) return;
-    const activeData = proforma;
+    if (!latestIsProformaConfirmedRef.current || !cloudConfig.webhookUrl.trim())
+      return;
+    const rawActiveData = latestProformaRef.current;
+    const remoteMatch = latestRemoteHistoryRef.current.find(
+      (r) =>
+        r.id === rawActiveData.id ||
+        r.data?.id === rawActiveData.id ||
+        (rawActiveData.consecutivo > 0 &&
+          !isProformaDraft(r) &&
+          Number(r.consecutivo) === Number(rawActiveData.consecutivo))
+    );
+    const mergedFollowUp = pickNewerSeguimiento(
+      rawActiveData.seguimiento,
+      remoteMatch ? getProformaFollowUpData(remoteMatch) : undefined
+    );
+    const activeData: ProformaData = mergedFollowUp
+      ? { ...rawActiveData, seguimiento: mergedFollowUp }
+      : rawActiveData;
+    if (
+      mergedFollowUp &&
+      (Date.parse(mergedFollowUp.updatedAt ?? '') || 0) >
+        (Date.parse(rawActiveData.seguimiento?.updatedAt ?? '') || 0)
+    ) {
+      patchSeguimientoWithoutUndo(mergedFollowUp);
+    }
+    const activeTotals = computeProformaTotals(activeData);
     const currentLabel = formatProformaNumberLabel(activeData);
     if (autosaveTimerRef.current !== null) {
       window.clearTimeout(autosaveTimerRef.current);
@@ -1542,9 +1700,14 @@ export default function App() {
     }
 
     try {
-      const res = await sendProformaToWebhook(cloudConfig, activeData, totals, {
-        overwrite: true,
-      });
+      const res = await sendProformaToWebhook(
+        cloudConfig,
+        activeData,
+        activeTotals,
+        {
+          overwrite: true,
+        }
+      );
 
       const persistedData: ProformaData = {
         ...activeData,
@@ -1561,10 +1724,14 @@ export default function App() {
         }
       }
 
-      const updatedHistory = saveProformaToHistory(persistedData, totals.total, {
-        syncedToSheet: res.ok ? true : undefined,
-        unsyncedLocal: res.ok ? false : undefined,
-      });
+      const updatedHistory = saveProformaToHistory(
+        persistedData,
+        activeTotals.total,
+        {
+          syncedToSheet: res.ok ? true : undefined,
+          unsyncedLocal: res.ok ? false : undefined,
+        }
+      );
       setHistory(updatedHistory);
       latestHistoryRef.current = updatedHistory;
       const updatedNext = setNextConsecutivo(
@@ -1597,6 +1764,55 @@ export default function App() {
         return;
       }
 
+      if (res.sentDatosJson || res.sentProforma) {
+        const remotePayloadData = res.sentProforma ?? persistedData;
+        const remoteRawJson =
+          res.sentDatosJson ?? JSON.stringify(remotePayloadData);
+        const matchesRemote = (r: SavedProformaRecord) =>
+          r.id === persistedData.id ||
+          r.data?.id === persistedData.id ||
+          (persistedData.consecutivo > 0 &&
+            !isProformaDraft(r) &&
+            Number(r.consecutivo) === Number(persistedData.consecutivo));
+        const hasRemoteMatch =
+          latestRemoteHistoryRef.current.some(matchesRemote);
+        const nextRemoteList = hasRemoteMatch
+          ? latestRemoteHistoryRef.current.map((r) =>
+              matchesRemote(r)
+                ? {
+                    ...r,
+                    savedAt:
+                      remotePayloadData.updatedAt ?? new Date().toISOString(),
+                    data: remotePayloadData,
+                    rawDatosJson: remoteRawJson,
+                    total: activeTotals.total > 0 ? activeTotals.total : r.total,
+                  }
+                : r
+            )
+          : [
+              {
+                id: persistedData.id,
+                consecutivo: persistedData.consecutivo,
+                isDraft: false,
+                savedAt:
+                  remotePayloadData.updatedAt ?? new Date().toISOString(),
+                total: activeTotals.total,
+                data: remotePayloadData,
+                rawDatosJson: remoteRawJson,
+                source: 'sheet' as const,
+                syncedToSheet: true,
+                unsyncedLocal: false,
+              },
+              ...latestRemoteHistoryRef.current,
+            ];
+        latestRemoteHistoryRef.current = nextRemoteList;
+        setRemoteHistory(nextRemoteList);
+        saveRemoteHistoryCache({
+          records: nextRemoteList,
+          syncedAt: new Date().toISOString(),
+        });
+      }
+
       setShowSendToSheetConfirm(false);
       setOverwriteSheetConfirm(null);
       setShowCloseQuoteConfirm(false);
@@ -1609,7 +1825,13 @@ export default function App() {
         hasEditedSinceLoadRef.current = false;
       }
 
-      await syncHistoryFromSheetRef.current?.(true);
+      if (res.opaque) {
+        window.setTimeout(() => {
+          void syncHistoryFromSheetRef.current?.(true);
+        }, 1200);
+      } else {
+        await syncHistoryFromSheetRef.current?.(true);
+      }
 
       if (closeAfterSave) {
         showToast(
@@ -1636,7 +1858,8 @@ export default function App() {
   };
 
   const runSilentSheetAutoBackup = useCallback(async () => {
-    if (!latestIsAuthenticatedRef.current || !latestIsProformaConfirmedRef.current) return;
+    if (!latestIsAuthenticatedRef.current || !latestIsProformaConfirmedRef.current)
+      return;
     const currentCfg = latestCloudConfigRef.current;
     if (!currentCfg.webhookUrl.trim()) return;
     if (
@@ -1650,8 +1873,29 @@ export default function App() {
     const snapshotRaw = latestProformaRef.current;
     if (!snapshotRaw || snapshotRaw.consecutivo <= 0) return;
 
+    const remoteMatch = latestRemoteHistoryRef.current.find(
+      (r) =>
+        r.id === snapshotRaw.id ||
+        r.data?.id === snapshotRaw.id ||
+        (snapshotRaw.consecutivo > 0 &&
+          !isProformaDraft(r) &&
+          Number(r.consecutivo) === Number(snapshotRaw.consecutivo))
+    );
+    const mergedFollowUp = pickNewerSeguimiento(
+      snapshotRaw.seguimiento,
+      remoteMatch ? getProformaFollowUpData(remoteMatch) : undefined
+    );
+    if (
+      mergedFollowUp &&
+      (Date.parse(mergedFollowUp.updatedAt ?? '') || 0) >
+        (Date.parse(snapshotRaw.seguimiento?.updatedAt ?? '') || 0)
+    ) {
+      patchSeguimientoWithoutUndo(mergedFollowUp);
+    }
+
     const snapshotData: ProformaData = {
       ...snapshotRaw,
+      ...(mergedFollowUp ? { seguimiento: mergedFollowUp } : {}),
       isDraft: false,
       draftCode: undefined,
       previousConsecutivo: undefined,
@@ -1698,14 +1942,20 @@ export default function App() {
           )
         );
         setNextConsecutivoState(updatedNext);
-        await syncHistoryFromSheetRef.current?.(true);
+        if (res.opaque) {
+          window.setTimeout(() => {
+            void syncHistoryFromSheetRef.current?.(true);
+          }, 1200);
+        } else {
+          await syncHistoryFromSheetRef.current?.(true);
+        }
       }
     } catch {
       // Respaldo periódico silencioso sin interrumpir la edición
     } finally {
       isAutoBackingUpSheetRef.current = false;
     }
-  }, [setSyncedBaselineForProforma]);
+  }, [patchSeguimientoWithoutUndo, setSyncedBaselineForProforma]);
 
   // Respaldo automático periódico al Google Sheet de PROFORMAS cada 5 minutos mientras haya una proforma activa/confirmada
   useEffect(() => {
@@ -2030,17 +2280,33 @@ export default function App() {
             : record.consecutivo > 0
               ? record.consecutivo
               : 0;
+        const nowIso = new Date().toISOString();
+        const stampedFollowUp: ProformaFollowUpData = {
+          ...nextFollowUp,
+          updatedAt: nowIso,
+        };
         const updatedData: ProformaData = {
           ...baseData,
           consecutivo: resolvedConsec,
           isDraft: false,
           draftCode: undefined,
           previousConsecutivo: undefined,
-          seguimiento: nextFollowUp,
-          updatedAt: new Date().toISOString(),
+          seguimiento: stampedFollowUp,
+          updatedAt: nowIso,
         };
         const updatedTotals = computeProformaTotals(updatedData);
         const serializedJson = JSON.stringify(updatedData);
+
+        recentFollowUpWritesRef.current[recordKey] = {
+          updatedAt: nowIso,
+          followUp: stampedFollowUp,
+          recordedAtMs: Date.now(),
+        };
+        recentFollowUpWritesRef.current[`id:${updatedData.id}`] = {
+          updatedAt: nowIso,
+          followUp: stampedFollowUp,
+          recordedAtMs: Date.now(),
+        };
 
         const matchesRecord = (r: SavedProformaRecord) =>
           r.id === updatedData.id ||
@@ -2053,7 +2319,7 @@ export default function App() {
           matchesRecord(r)
             ? {
                 ...r,
-                savedAt: updatedData.updatedAt,
+                savedAt: nowIso,
                 data: updatedData,
                 rawDatosJson: serializedJson,
                 total: updatedTotals.total > 0 ? updatedTotals.total : r.total,
@@ -2074,10 +2340,10 @@ export default function App() {
             currentActive.id === record.id ||
             (resolvedConsec > 0 && currentActive.consecutivo === resolvedConsec))
         ) {
-          patchSeguimientoWithoutUndo(nextFollowUp);
+          patchSeguimientoWithoutUndo(stampedFollowUp);
           saveDraftProforma({
             ...currentActive,
-            seguimiento: nextFollowUp,
+            seguimiento: stampedFollowUp,
           });
         }
 
@@ -2111,6 +2377,32 @@ export default function App() {
           saveCloudConfig(nextCfg);
 
           if (res.ok) {
+            if (res.sentDatosJson || res.sentProforma) {
+              const remotePayloadData = res.sentProforma ?? updatedData;
+              const remoteRawJson = res.sentDatosJson ?? serializedJson;
+              const refreshedRemoteList = latestRemoteHistoryRef.current.map(
+                (r) =>
+                  matchesRecord(r)
+                    ? {
+                        ...r,
+                        savedAt: nowIso,
+                        data: remotePayloadData,
+                        rawDatosJson: remoteRawJson,
+                        total:
+                          updatedTotals.total > 0
+                            ? updatedTotals.total
+                            : r.total,
+                      }
+                    : r
+              );
+              latestRemoteHistoryRef.current = refreshedRemoteList;
+              setRemoteHistory(refreshedRemoteList);
+              saveRemoteHistoryCache({
+                records: refreshedRemoteList,
+                syncedAt: new Date().toISOString(),
+              });
+            }
+
             const updatedLocalPost = saveProformaToHistory(
               updatedData,
               updatedTotals.total,
@@ -2118,6 +2410,15 @@ export default function App() {
             );
             setHistory(updatedLocalPost);
             latestHistoryRef.current = updatedLocalPost;
+
+            if (res.opaque) {
+              window.setTimeout(() => {
+                void syncHistoryFromSheetRef.current?.(true);
+              }, 1200);
+            } else {
+              await syncHistoryFromSheetRef.current?.(true);
+            }
+
             showToast(
               `Seguimiento de ${formatProformaNumberLabel(updatedData)} guardado en el Sheet PROFORMAS.`
             );
@@ -3016,13 +3317,53 @@ export default function App() {
       try {
         const fetched =
           await fetchRemoteProformasFromAppsScript(currentCloudConfig);
-        const normalized = fetched.map((rec) => ({
-          ...rec,
-          source: 'sheet' as const,
-          syncedToSheet: true,
-          unsyncedLocal: false,
-          data: normalizeProformaClientContact(rec.data),
-        }));
+        const nowMs = Date.now();
+        const normalized = fetched.map((rec) => {
+          const normalizedData = normalizeProformaClientContact(rec.data);
+          const numKey =
+            rec.consecutivo > 0 ? `num:${rec.consecutivo}` : `id:${rec.id}`;
+          const idKey = `id:${normalizedData.id}`;
+          const recentWrite =
+            recentFollowUpWritesRef.current[numKey] ??
+            recentFollowUpWritesRef.current[idKey];
+          const remoteTs =
+            Date.parse(normalizedData.seguimiento?.updatedAt ?? '') || 0;
+          const localRecentTs = recentWrite
+            ? Date.parse(recentWrite.updatedAt) || 0
+            : 0;
+
+          if (
+            recentWrite &&
+            nowMs - recentWrite.recordedAtMs < 20_000 &&
+            localRecentTs > remoteTs
+          ) {
+            const patchedData: ProformaData = {
+              ...normalizedData,
+              seguimiento: recentWrite.followUp,
+            };
+            return {
+              ...rec,
+              source: 'sheet' as const,
+              syncedToSheet: true,
+              unsyncedLocal: false,
+              data: patchedData,
+              rawDatosJson: JSON.stringify(patchedData),
+            };
+          }
+
+          if (recentWrite && (remoteTs >= localRecentTs || nowMs - recentWrite.recordedAtMs >= 20_000)) {
+            delete recentFollowUpWritesRef.current[numKey];
+            delete recentFollowUpWritesRef.current[idKey];
+          }
+
+          return {
+            ...rec,
+            source: 'sheet' as const,
+            syncedToSheet: true,
+            unsyncedLocal: false,
+            data: normalizedData,
+          };
+        });
         const syncedAt = new Date().toISOString();
         latestRemoteHistoryRef.current = normalized;
         setRemoteHistory(normalized);
@@ -3547,6 +3888,79 @@ export default function App() {
     saveThemeMode(next);
   };
 
+  const handleSelectCustomTheme = useCallback((themeId: string) => {
+    setActiveCustomThemeId(themeId);
+    saveActiveCustomThemeId(themeId);
+    setThemeMode('custom');
+    saveThemeMode('custom');
+  }, []);
+
+  const handleSaveCustomTheme = useCallback(
+    (preset: CustomThemePreset) => {
+      const updatedPreset: CustomThemePreset = {
+        ...preset,
+        name: preset.name.trim() || 'Tema personalizado',
+        updatedAt: new Date().toISOString(),
+      };
+      setCustomThemes((prev) => {
+        const exists = prev.some((t) => t.id === updatedPreset.id);
+        const nextList = exists
+          ? prev.map((t) => (t.id === updatedPreset.id ? updatedPreset : t))
+          : [...prev, updatedPreset].slice(0, MAX_CUSTOM_THEMES);
+        return saveCustomThemes(nextList);
+      });
+      setActiveCustomThemeId(updatedPreset.id);
+      saveActiveCustomThemeId(updatedPreset.id);
+      setThemeMode('custom');
+      saveThemeMode('custom');
+    },
+    []
+  );
+
+  const handleCreateCustomTheme = useCallback(
+    (preset: Omit<CustomThemePreset, 'id' | 'updatedAt'>) => {
+      setCustomThemes((prev) => {
+        if (prev.length >= MAX_CUSTOM_THEMES) {
+          showToast(
+            `Solo puedes guardar hasta ${MAX_CUSTOM_THEMES} temas personalizados en este equipo.`,
+            true
+          );
+          return prev;
+        }
+        const created: CustomThemePreset = {
+          ...preset,
+          id: `custom-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          name: preset.name.trim() || `Tema ${prev.length + 1}`,
+          updatedAt: new Date().toISOString(),
+        };
+        const nextList = saveCustomThemes([...prev, created]);
+        setActiveCustomThemeId(created.id);
+        saveActiveCustomThemeId(created.id);
+        setThemeMode('custom');
+        saveThemeMode('custom');
+        showToast(`Tema "${created.name}" guardado en este equipo.`);
+        return nextList;
+      });
+    },
+    [showToast]
+  );
+
+  const handleDeleteCustomTheme = useCallback(
+    (themeId: string) => {
+      setCustomThemes((prev) => {
+        if (prev.length <= 1) return prev;
+        const filtered = prev.filter((t) => t.id !== themeId);
+        const nextList = saveCustomThemes(filtered);
+        if (activeCustomThemeId === themeId && nextList[0]) {
+          setActiveCustomThemeId(nextList[0].id);
+          saveActiveCustomThemeId(nextList[0].id);
+        }
+        return nextList;
+      });
+    },
+    [activeCustomThemeId]
+  );
+
   const handleSaveSheetShortcutUrls = useCallback((next: SheetShortcutUrls) => {
     setSheetShortcutUrls(next);
     saveSheetShortcutUrls(next);
@@ -3887,6 +4301,12 @@ export default function App() {
             stickyHeaderHeight +
             (shouldShowWorkingBar ? stickyWorkingBarHeight : 0)
           }px`,
+          ...(themeMode === 'custom' && activeCustomTheme
+            ? {
+                backgroundColor: activeCustomTheme.backgroundColor,
+                color: getContrastForeground(activeCustomTheme.backgroundColor),
+              }
+            : {}),
         } as CSSProperties
       }
       className="min-h-screen bg-[#F3F2EE] text-zinc-900 transition-colors duration-150 dark:bg-zinc-950 dark:text-zinc-100"
@@ -3924,6 +4344,12 @@ export default function App() {
         isSheetWebhookConnected={isSheetWebhookConnected}
         themeMode={themeMode}
         onChangeThemeMode={handleChangeThemeMode}
+        customThemes={customThemes}
+        activeCustomThemeId={activeCustomThemeId}
+        onSelectCustomTheme={handleSelectCustomTheme}
+        onSaveCustomTheme={handleSaveCustomTheme}
+        onCreateCustomTheme={handleCreateCustomTheme}
+        onDeleteCustomTheme={handleDeleteCustomTheme}
         notificationsEnabled={notificationsEnabled}
         onToggleNotificationsEnabled={handleToggleNotificationsEnabled}
         notifications={appNotifications}
@@ -4197,8 +4623,8 @@ export default function App() {
           </section>
         )}
 
-        {/* Vista principal según autenticación y sección */}
-        {(!authState.isAuthenticated || activeSection === 'auth') && (
+        {/* Vista principal según autenticación y sección (Acceso solo visible antes de iniciar sesión) */}
+        {!authState.isAuthenticated && (
           <AuthView
             mainLogo={mainLogo}
             isAuthenticated={authState.isAuthenticated}
@@ -4403,6 +4829,7 @@ export default function App() {
             records={history}
             remoteRecords={remoteHistory}
             themeMode={themeMode}
+            customPrimaryColor={activeCustomTheme?.primaryColor}
             hasAppsScriptUrl={Boolean(cloudConfig.webhookUrl.trim())}
             isSyncingSheet={isSyncingRemoteHistory}
             savingFollowUpKey={savingFollowUpKey}

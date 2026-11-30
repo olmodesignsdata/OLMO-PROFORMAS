@@ -84,6 +84,65 @@
     animation: olmoUndoFlash 1.8s ease-out 1;
     border-radius: 0.75rem;
   }
+
+  /* Tema Escala de grises (solo en pantalla, sin afectar sticky/fixed ni la impresión PDF) */
+  html.theme-grayscale body {
+    background-color: #efefef;
+    color: #18181b;
+  }
+
+  html.theme-grayscale #app-topbar-header,
+  html.theme-grayscale main,
+  html.theme-grayscale [role="dialog"],
+  html.theme-grayscale [role="status"] {
+    filter: grayscale(100%);
+  }
+
+  /* Tema Personalizable de 3 colores (solo en pantalla, preserva el documento .proforma-sheet) */
+  html.theme-custom body {
+    background-color: var(--olmo-custom-bg, #f3f2ee);
+    color: var(--olmo-custom-bg-fg, #18181b);
+  }
+
+  html.theme-custom #app-topbar-header {
+    background-color: var(--olmo-custom-secondary, #ffffff);
+    border-color: var(--olmo-custom-border, #e3e1da);
+    color: var(--olmo-custom-secondary-fg, #18181b);
+  }
+
+  html.theme-custom #app-topbar-header button,
+  html.theme-custom #app-topbar-header span {
+    border-color: var(--olmo-custom-border, #dcdad3);
+  }
+
+  html.theme-custom main .rounded-xl.bg-white,
+  html.theme-custom main .rounded-2xl.bg-white,
+  html.theme-custom main .rounded-xl.bg-\[\#FAF9F6\],
+  html.theme-custom main .rounded-lg.bg-white,
+  html.theme-custom main .rounded-lg.bg-\[\#FAF9F6\],
+  html.theme-custom [role="dialog"] > div {
+    background-color: var(--olmo-custom-secondary, #ffffff);
+    border-color: var(--olmo-custom-border, #e3e1da);
+    color: var(--olmo-custom-secondary-fg, #18181b);
+  }
+
+  html.theme-custom main :not(.proforma-sheet):not(.proforma-sheet *).bg-\[\#8C5A32\],
+  html.theme-custom #app-topbar-header .bg-\[\#8C5A32\],
+  html.theme-custom [role="dialog"] .bg-\[\#8C5A32\] {
+    background-color: var(--olmo-custom-primary, #8c5a32) !important;
+    border-color: var(--olmo-custom-primary, #8c5a32) !important;
+    color: var(--olmo-custom-primary-fg, #ffffff) !important;
+  }
+
+  html.theme-custom main :not(.proforma-sheet):not(.proforma-sheet *).text-\[\#8C5A32\],
+  html.theme-custom #app-topbar-header .text-\[\#8C5A32\] {
+    color: var(--olmo-custom-primary, #8c5a32) !important;
+  }
+
+  html.theme-custom #app-topbar-header nav button[aria-current="page"],
+  html.theme-custom #app-topbar-header nav button .bg-\[\#8C5A32\] {
+    background-color: var(--olmo-custom-primary, #8c5a32);
+  }
 }
 
 /* Estilos de impresión nativa para respaldo con window.print() */

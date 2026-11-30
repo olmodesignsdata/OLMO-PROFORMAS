@@ -311,5 +311,13 @@ export type EditorTab =
   | 'terminos'
   | 'banco';
 export type WorkspaceLayoutMode = 'split' | 'editor' | 'preview';
-export type ThemeMode = 'light' | 'dark';
+export type ThemeMode = 'light' | 'dark' | 'grayscale' | 'custom';
+export interface CustomThemePreset {
+  id: string;
+  name: string;
+  primaryColor: string;
+  secondaryColor: string;
+  backgroundColor: string;
+  updatedAt?: string;
+}
 export type AutoRefreshMinutes = 5 | 10 | 30;

@@ -207,6 +207,12 @@ export function SeguimientoTable({
   const [newReminderTime, setNewReminderTime] = useState('');
   const [newReminderFrequency, setNewReminderFrequency] =
     useState<ReminderNotifyFrequency>('same_day');
+  const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
+  const [editingNoteText, setEditingNoteText] = useState('');
+  const [editingReminderId, setEditingReminderId] = useState<string | null>(null);
+  const [editingReminderText, setEditingReminderText] = useState('');
+  const [editingReminderDate, setEditingReminderDate] = useState('');
+  const [editingReminderTime, setEditingReminderTime] = useState('');
 
   // Formulario rápido de creación de recordatorio dentro de Notificaciones y Recordatorios
   const [quickRemRecordKey, setQuickRemRecordKey] = useState('');
@@ -377,6 +383,12 @@ export function SeguimientoTable({
     setNewReminderDate('');
     setNewReminderTime('');
     setNewReminderFrequency('same_day');
+    setEditingNoteId(null);
+    setEditingNoteText('');
+    setEditingReminderId(null);
+    setEditingReminderText('');
+    setEditingReminderDate('');
+    setEditingReminderTime('');
   };
 
   const handleStageChange = async (
@@ -412,11 +424,33 @@ export function SeguimientoTable({
     });
   };
 
+  const handleSaveEditedNote = async (
+    rec: SavedProformaRecord,
+    noteId: string
+  ) => {
+    const text = editingNoteText.trim();
+    if (!text) return;
+    const currentFollow = getProformaFollowUpData(rec);
+    setEditingNoteId(null);
+    setEditingNoteText('');
+    await onUpdateFollowUp(rec, {
+      ...currentFollow,
+      notes: currentFollow.notes.map((n) =>
+        n.id === noteId ? { ...n, text } : n
+      ),
+      updatedAt: new Date().toISOString(),
+    });
+  };
+
   const handleDeleteNote = async (
     rec: SavedProformaRecord,
     noteId: string
   ) => {
     const currentFollow = getProformaFollowUpData(rec);
+    if (editingNoteId === noteId) {
+      setEditingNoteId(null);
+      setEditingNoteText('');
+    }
     await onUpdateFollowUp(rec, {
       ...currentFollow,
       notes: currentFollow.notes.filter((n) => n.id !== noteId),
@@ -516,11 +550,39 @@ export function SeguimientoTable({
     });
   };
 
+  const handleSaveEditedReminder = async (
+    rec: SavedProformaRecord,
+    reminderId: string
+  ) => {
+    const text = editingReminderText.trim();
+    const dueDate = editingReminderDate.trim();
+    if (!text || !dueDate) return;
+    const currentFollow = getProformaFollowUpData(rec);
+    setEditingReminderId(null);
+    await onUpdateFollowUp(rec, {
+      ...currentFollow,
+      reminders: currentFollow.reminders.map((rem) =>
+        rem.id === reminderId
+          ? {
+              ...rem,
+              text,
+              dueDate,
+              dueTime: editingReminderTime.trim() || undefined,
+            }
+          : rem
+      ),
+      updatedAt: new Date().toISOString(),
+    });
+  };
+
   const handleDeleteReminder = async (
     rec: SavedProformaRecord,
     reminderId: string
   ) => {
     const currentFollow = getProformaFollowUpData(rec);
+    if (editingReminderId === reminderId) {
+      setEditingReminderId(null);
+    }
     await onUpdateFollowUp(rec, {
       ...currentFollow,
       reminders: currentFollow.reminders.filter((r) => r.id !== reminderId),
@@ -1449,41 +1511,94 @@ export function SeguimientoTable({
                         Sin notas registradas para esta proforma.
                       </div>
                     ) : (
-                      follow.notes.map((note) => (
-                        <div
-                          key={note.id}
-                          className="rounded-lg border border-[#E5E4DF] bg-[#FAF9F6] p-3 text-xs dark:border-zinc-800 dark:bg-zinc-800/50"
-                        >
-                          <div className="flex items-start justify-between gap-2">
-                            <p className="whitespace-pre-wrap text-zinc-800 dark:text-zinc-100">
-                              {note.text}
-                            </p>
-                            <button
-                              type="button"
-                              disabled={isSavingModal}
-                              onClick={() =>
-                                void handleDeleteNote(activeModalRecord, note.id)
-                              }
-                              title="Eliminar nota"
-                              aria-label="Eliminar nota"
-                              className="rounded p-1 text-zinc-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/60 dark:hover:text-red-400 cursor-pointer"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          </div>
-                          <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[10.5px] text-zinc-500 dark:text-zinc-400">
-                            <span className="inline-flex items-center gap-1 tabular-nums">
-                              <Clock className="h-3 w-3" />
-                              {formatDateTimeEs(note.createdAt)}
-                            </span>
-                            {note.stageAtCreation && (
-                              <span className="rounded border border-[#DCDAD3] bg-white px-1.5 py-0.5 text-[10px] font-medium text-zinc-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300">
-                                {note.stageAtCreation}
-                              </span>
+                      follow.notes.map((note) => {
+                        const isEditing = editingNoteId === note.id;
+                        return (
+                          <div
+                            key={note.id}
+                            className="rounded-lg border border-[#E5E4DF] bg-[#FAF9F6] p-3 text-xs dark:border-zinc-800 dark:bg-zinc-800/50"
+                          >
+                            {isEditing ? (
+                              <div className="space-y-2">
+                                <textarea
+                                  rows={2}
+                                  value={editingNoteText}
+                                  onChange={(e) => setEditingNoteText(e.target.value)}
+                                  className="w-full rounded-md border border-[#DCDAD3] bg-white px-2.5 py-1.5 text-xs text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                                />
+                                <div className="flex justify-end gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setEditingNoteId(null);
+                                      setEditingNoteText('');
+                                    }}
+                                    className="rounded border border-[#DCDAD3] bg-white px-2 py-1 text-[11px] font-medium text-zinc-600 hover:bg-zinc-100 cursor-pointer dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300"
+                                  >
+                                    Cancelar
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={!editingNoteText.trim() || isSavingModal}
+                                    onClick={() =>
+                                      void handleSaveEditedNote(activeModalRecord, note.id)
+                                    }
+                                    className="rounded bg-[#8C5A32] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#734827] disabled:opacity-45 cursor-pointer"
+                                  >
+                                    Guardar
+                                  </button>
+                                </div>
+                              </div>
+                            ) : (
+                              <>
+                                <div className="flex items-start justify-between gap-2">
+                                  <p className="whitespace-pre-wrap text-zinc-800 dark:text-zinc-100">
+                                    {note.text}
+                                  </p>
+                                  <div className="flex items-center gap-0.5 shrink-0">
+                                    <button
+                                      type="button"
+                                      disabled={isSavingModal}
+                                      onClick={() => {
+                                        setEditingNoteId(note.id);
+                                        setEditingNoteText(note.text);
+                                      }}
+                                      title="Editar nota"
+                                      aria-label="Editar nota"
+                                      className="rounded p-1 text-zinc-400 hover:bg-zinc-200/70 hover:text-zinc-700 dark:hover:bg-zinc-700 dark:hover:text-zinc-200 cursor-pointer"
+                                    >
+                                      <Edit3 className="h-3.5 w-3.5" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={isSavingModal}
+                                      onClick={() =>
+                                        void handleDeleteNote(activeModalRecord, note.id)
+                                      }
+                                      title="Eliminar nota"
+                                      aria-label="Eliminar nota"
+                                      className="rounded p-1 text-zinc-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/60 dark:hover:text-red-400 cursor-pointer"
+                                    >
+                                      <Trash2 className="h-3.5 w-3.5" />
+                                    </button>
+                                  </div>
+                                </div>
+                                <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[10.5px] text-zinc-500 dark:text-zinc-400">
+                                  <span className="inline-flex items-center gap-1 tabular-nums">
+                                    <Clock className="h-3 w-3" />
+                                    {formatDateTimeEs(note.createdAt)}
+                                  </span>
+                                  {note.stageAtCreation && (
+                                    <span className="rounded border border-[#DCDAD3] bg-white px-1.5 py-0.5 text-[10px] font-medium text-zinc-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300">
+                                      {note.stageAtCreation}
+                                    </span>
+                                  )}
+                                </div>
+                              </>
                             )}
                           </div>
-                        </div>
-                      ))
+                        );
+                      })
                     )}
                   </div>
                 </div>
@@ -1590,6 +1705,7 @@ export function SeguimientoTable({
                     ) : (
                       sortedReminders.map((rem) => {
                         const status = getFollowUpReminderStatus(rem, nowMs);
+                        const isEditingRem = editingReminderId === rem.id;
                         return (
                           <div
                             key={rem.id}
@@ -1603,6 +1719,54 @@ export function SeguimientoTable({
                                     : 'border-[#E5E4DF] bg-white dark:border-zinc-800 dark:bg-zinc-800/60'
                             }`}
                           >
+                            {isEditingRem ? (
+                              <div className="space-y-2">
+                                <input
+                                  type="text"
+                                  value={editingReminderText}
+                                  onChange={(e) => setEditingReminderText(e.target.value)}
+                                  className="w-full rounded-md border border-[#DCDAD3] bg-white px-2.5 py-1.5 text-xs text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                                />
+                                <div className="grid grid-cols-2 gap-2">
+                                  <input
+                                    type="date"
+                                    value={editingReminderDate}
+                                    onChange={(e) => setEditingReminderDate(e.target.value)}
+                                    className="w-full rounded-md border border-[#DCDAD3] bg-white px-2 py-1 text-xs text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                                  />
+                                  <input
+                                    type="time"
+                                    value={editingReminderTime}
+                                    onChange={(e) => setEditingReminderTime(e.target.value)}
+                                    className="w-full rounded-md border border-[#DCDAD3] bg-white px-2 py-1 text-xs text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                                  />
+                                </div>
+                                <div className="flex justify-end gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => setEditingReminderId(null)}
+                                    className="rounded border border-[#DCDAD3] bg-white px-2 py-1 text-[11px] font-medium text-zinc-600 hover:bg-zinc-100 cursor-pointer dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300"
+                                  >
+                                    Cancelar
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={
+                                      !editingReminderText.trim() ||
+                                      !editingReminderDate.trim() ||
+                                      isSavingModal
+                                    }
+                                    onClick={() =>
+                                      void handleSaveEditedReminder(activeModalRecord, rem.id)
+                                    }
+                                    className="rounded bg-[#8C5A32] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#734827] disabled:opacity-45 cursor-pointer"
+                                  >
+                                    Guardar
+                                  </button>
+                                </div>
+                              </div>
+                            ) : (
+                              <>
                             <div className="flex items-start justify-between gap-2">
                               <button
                                 type="button"
@@ -1639,21 +1803,38 @@ export function SeguimientoTable({
                                   {rem.text}
                                 </span>
                               </button>
-                              <button
-                                type="button"
-                                disabled={isSavingModal}
-                                onClick={() =>
-                                  void handleDeleteReminder(
-                                    activeModalRecord,
-                                    rem.id
-                                  )
-                                }
-                                title="Eliminar recordatorio"
-                                aria-label="Eliminar recordatorio"
-                                className="rounded p-1 text-zinc-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/60 dark:hover:text-red-400 cursor-pointer"
-                              >
-                                <Trash2 className="h-3.5 w-3.5" />
-                              </button>
+                              <div className="flex items-center gap-0.5 shrink-0">
+                                <button
+                                  type="button"
+                                  disabled={isSavingModal}
+                                  onClick={() => {
+                                    setEditingReminderId(rem.id);
+                                    setEditingReminderText(rem.text);
+                                    setEditingReminderDate(rem.dueDate);
+                                    setEditingReminderTime(rem.dueTime ?? '');
+                                  }}
+                                  title="Editar recordatorio"
+                                  aria-label="Editar recordatorio"
+                                  className="rounded p-1 text-zinc-400 hover:bg-zinc-200/70 hover:text-zinc-700 dark:hover:bg-zinc-700 dark:hover:text-zinc-200 cursor-pointer"
+                                >
+                                  <Edit3 className="h-3.5 w-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isSavingModal}
+                                  onClick={() =>
+                                    void handleDeleteReminder(
+                                      activeModalRecord,
+                                      rem.id
+                                    )
+                                  }
+                                  title="Eliminar recordatorio"
+                                  aria-label="Eliminar recordatorio"
+                                  className="rounded p-1 text-zinc-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/60 dark:hover:text-red-400 cursor-pointer"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
                             </div>
 
                             <div className="mt-2 flex flex-wrap items-center gap-2 pl-6 text-[10.5px]">
@@ -1707,6 +1888,8 @@ export function SeguimientoTable({
                                 <option value="never">Nunca</option>
                               </select>
                             </div>
+                            </>
+                            )}
                           </div>
                         );
                       })
