@@ -169,13 +169,20 @@ export function loadDraftSavedAt(): string | null {
 }
 
 export function saveDraftProforma(data: ProformaData): string | null {
+  const savedAt = new Date().toISOString();
   try {
-    const savedAt = new Date().toISOString();
     localStorage.setItem(KEYS.DRAFT, JSON.stringify(data));
     localStorage.setItem(KEYS.DRAFT_SAVED_AT, savedAt);
     return savedAt;
   } catch {
-    return null;
+    try {
+      const compactDraft = stripInlineBase64FromProforma(data, 0);
+      localStorage.setItem(KEYS.DRAFT, JSON.stringify(compactDraft));
+      localStorage.setItem(KEYS.DRAFT_SAVED_AT, savedAt);
+      return savedAt;
+    } catch {
+      return null;
+    }
   }
 }
 
@@ -199,29 +206,121 @@ export function loadSavedProformas(): SavedProformaRecord[] {
   }
 }
 
+function stripInlineBase64FromProforma(
+  data: ProformaData,
+  minCharsThreshold = 0
+): ProformaData {
+  let changed = false;
+  const nextItems = (data.items ?? []).map((item) => {
+    const img = item.imagen?.trim() ?? '';
+    if (img.startsWith('data:image/') && img.length > minCharsThreshold) {
+      changed = true;
+      return { ...item, imagen: '' };
+    }
+    return item;
+  });
+
+  const nextRefs = Array.isArray(data.visualReferences)
+    ? data.visualReferences.map((ref) => {
+        const src = ref.imageDataUrl?.trim() ?? '';
+        if (src.startsWith('data:image/') && src.length > minCharsThreshold) {
+          changed = true;
+          return { ...ref, imageDataUrl: '' };
+        }
+        return ref;
+      })
+    : [];
+
+  if (!changed) return data;
+  return {
+    ...data,
+    items: nextItems,
+    visualReferences: nextRefs,
+  };
+}
+
+function sanitizeRecordForLocalHistory(
+  rec: SavedProformaRecord,
+  stripInlineBase64: boolean,
+  minCharsThreshold = 0
+): SavedProformaRecord {
+  const { rawDatosJson, ...rest } = rec;
+  const keepRawJson =
+    typeof rawDatosJson === 'string' && !rawDatosJson.includes('data:image/');
+  return {
+    ...rest,
+    ...(keepRawJson ? { rawDatosJson } : {}),
+    data: stripInlineBase64
+      ? stripInlineBase64FromProforma(rec.data, minCharsThreshold)
+      : rec.data,
+  };
+}
+
 export function saveLocalHistoryList(
   records: SavedProformaRecord[]
 ): SavedProformaRecord[] {
-  const sorted = [...records].sort((a, b) => {
-    if (b.consecutivo !== a.consecutivo) {
-      return b.consecutivo - a.consecutivo;
-    }
-    return String(b.savedAt ?? '').localeCompare(String(a.savedAt ?? ''));
-  });
-  try {
-    localStorage.setItem(KEYS.HISTORY, JSON.stringify(sorted));
-  } catch {
-    // Si la cuota de localStorage se llena por múltiples registros antiguos, conservar los más recientes con todas sus imágenes intactas
-    for (let limit = Math.min(sorted.length - 1, 25); limit >= 1; limit -= 4) {
-      try {
-        localStorage.setItem(KEYS.HISTORY, JSON.stringify(sorted.slice(0, limit)));
-        break;
-      } catch {
-        // continuar reduciendo registros antiguos en caché local
+  const sorted = [...records]
+    .sort((a, b) => {
+      if (b.consecutivo !== a.consecutivo) {
+        return b.consecutivo - a.consecutivo;
       }
+      return String(b.savedAt ?? '').localeCompare(String(a.savedAt ?? ''));
+    })
+    .map((rec, idx) =>
+      sanitizeRecordForLocalHistory(
+        rec,
+        Boolean(rec.syncedToSheet && idx >= 3),
+        80_000
+      )
+    );
+
+  const tryPersist = (list: SavedProformaRecord[]): boolean => {
+    try {
+      localStorage.setItem(KEYS.HISTORY, JSON.stringify(list));
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  let serializedLen = 0;
+  try {
+    const json = JSON.stringify(sorted);
+    serializedLen = json.length;
+    if (serializedLen <= 2_400_000) {
+      localStorage.setItem(KEYS.HISTORY, json);
+      return sorted;
+    }
+  } catch {
+    // fallback below
+  }
+
+  // Limpiar Base64 incrustado en registros sincronizados o antiguos conservando URLs https://...
+  const cleanedSynced = sorted.map((rec, idx) =>
+    sanitizeRecordForLocalHistory(
+      rec,
+      Boolean(rec.syncedToSheet || idx >= 2),
+      0
+    )
+  );
+  if (tryPersist(cleanedSynced)) {
+    return cleanedSynced;
+  }
+
+  // Último respaldo: limpiar todo Base64 en historial local (manteniendo URLs remotas) y limitar cantidad si es necesario
+  const strippedAll = sorted.map((rec) =>
+    sanitizeRecordForLocalHistory(rec, true, 0)
+  );
+  if (tryPersist(strippedAll)) {
+    return strippedAll;
+  }
+
+  for (let limit = Math.min(strippedAll.length - 1, 25); limit >= 1; limit -= 4) {
+    if (tryPersist(strippedAll.slice(0, limit))) {
+      break;
     }
   }
-  return sorted;
+  return strippedAll;
 }
 
 export function saveProformaToHistory(
@@ -667,22 +766,44 @@ export function loadRemoteHistoryCache(): RemoteHistoryCache {
 }
 
 export function saveRemoteHistoryCache(cache: RemoteHistoryCache): void {
-  try {
-    localStorage.setItem(KEYS.REMOTE_HISTORY_CACHE, JSON.stringify(cache));
-  } catch {
-    // Si la cuota local se llena por imágenes incrustadas en caché remota, guardar metadatos ligeros sin afectar el Sheet
-    try {
-      const compactRecords = cache.records.slice(0, 60).map((rec) => {
-        const { rawDatosJson: _drop, ...rest } = rec;
-        return rest;
-      });
-      localStorage.setItem(
-        KEYS.REMOTE_HISTORY_CACHE,
-        JSON.stringify({ ...cache, records: compactRecords })
-      );
-    } catch {
-      // ignore
+  const dedupedRecords: SavedProformaRecord[] = cache.records.map((rec) => {
+    if (
+      typeof rec.rawDatosJson === 'string' &&
+      rec.rawDatosJson.includes('data:image/')
+    ) {
+      const { rawDatosJson: _dropDupBase64, ...rest } = rec;
+      return rest;
     }
+    return rec;
+  });
+
+  try {
+    const serialized = JSON.stringify({ ...cache, records: dedupedRecords });
+    if (serialized.length <= 2_400_000) {
+      localStorage.setItem(KEYS.REMOTE_HISTORY_CACHE, serialized);
+      return;
+    }
+  } catch {
+    // Fallback abajo
+  }
+
+  // Si excede la cuota local, limpiar Base64 inline de la caché remota conservando URLs https://... y sin afectar el Sheet
+  try {
+    const compactRecords: SavedProformaRecord[] = dedupedRecords
+      .slice(0, 80)
+      .map((rec) => {
+        const { rawDatosJson: _drop, ...rest } = rec;
+        return {
+          ...rest,
+          data: stripInlineBase64FromProforma(rec.data, 0),
+        };
+      });
+    localStorage.setItem(
+      KEYS.REMOTE_HISTORY_CACHE,
+      JSON.stringify({ ...cache, records: compactRecords })
+    );
+  } catch {
+    // ignore
   }
 }
 

@@ -541,6 +541,439 @@ function validateHttpUrl(rawUrl: string): URL | string {
   return parsed;
 }
 
+// Cola secuencial global para garantizar que las peticiones POST hacia Google Apps Script
+// se ejecuten una tras otra en orden estricto, evitando pérdidas o colisiones al cambiar rápido de etapa/notas.
+let postSyncQueue: Promise<unknown> = Promise.resolve();
+let activeOrQueuedPostCount = 0;
+
+export function hasPendingPostSync(): boolean {
+  return activeOrQueuedPostCount > 0;
+}
+
+function enqueuePostSync<T>(task: () => Promise<T>): Promise<T> {
+  activeOrQueuedPostCount += 1;
+  const run = postSyncQueue.then(task, task).finally(() => {
+    activeOrQueuedPostCount = Math.max(0, activeOrQueuedPostCount - 1);
+  });
+  postSyncQueue = run.catch(() => undefined);
+  return run;
+}
+
+function isRemoteHttpUrl(val: unknown): val is string {
+  return (
+    typeof val === 'string' &&
+    (val.trim().startsWith('https://') || val.trim().startsWith('http://'))
+  );
+}
+
+const uploadedImageDriveRefCache = new Map<string, string>();
+
+function getBase64CacheKey(dataUrl: string | undefined): string | null {
+  const trimmed = typeof dataUrl === 'string' ? dataUrl.trim() : '';
+  if (!trimmed.startsWith('data:image/')) return null;
+  return `${trimmed.length}:${trimmed.slice(0, 80)}:${trimmed.slice(-40)}`;
+}
+
+function rememberDriveRefMapping(
+  dataUrl: string | undefined,
+  remoteUrl: string
+): void {
+  const key = getBase64CacheKey(dataUrl);
+  if (!key || !isRemoteHttpUrl(remoteUrl)) return;
+  if (uploadedImageDriveRefCache.size >= 250) {
+    const firstKey = uploadedImageDriveRefCache.keys().next().value;
+    if (firstKey) uploadedImageDriveRefCache.delete(firstKey);
+  }
+  uploadedImageDriveRefCache.set(key, remoteUrl.trim());
+}
+
+function applyCachedDriveRefs(proforma: ProformaData): ProformaData {
+  let changed = false;
+  const nextItems = proforma.items.map((item) => {
+    const key = getBase64CacheKey(item.imagen);
+    const cachedUrl = key ? uploadedImageDriveRefCache.get(key) : undefined;
+    if (cachedUrl) {
+      changed = true;
+      return { ...item, imagen: cachedUrl };
+    }
+    return item;
+  });
+
+  const nextRefs = (proforma.visualReferences ?? []).map((ref) => {
+    const key = getBase64CacheKey(ref.imageDataUrl);
+    const cachedUrl = key ? uploadedImageDriveRefCache.get(key) : undefined;
+    if (cachedUrl) {
+      changed = true;
+      return { ...ref, imageDataUrl: cachedUrl };
+    }
+    return ref;
+  });
+
+  return changed
+    ? { ...proforma, items: nextItems, visualReferences: nextRefs }
+    : proforma;
+}
+
+function buildDriveUrlFromId(rawId: unknown): string | undefined {
+  if (typeof rawId !== 'string') return undefined;
+  const cleanId = rawId.trim();
+  if (!cleanId || cleanId.includes('/') || cleanId.includes(' ')) return undefined;
+  if (!/^[a-zA-Z0-9_-]{10,}$/.test(cleanId)) return undefined;
+  return `https://lh3.googleusercontent.com/d/${cleanId}`;
+}
+
+function extractDriveRefFromObject(
+  obj: Record<string, unknown> | null | undefined,
+  urlKeys: string[]
+): string | undefined {
+  if (!obj) return undefined;
+  for (const key of urlKeys) {
+    const candidate = obj[key];
+    if (isRemoteHttpUrl(candidate)) {
+      return candidate.trim();
+    }
+  }
+  const idKeys = ['driveFileId', 'fileId', 'driveId'];
+  for (const idKey of idKeys) {
+    const built = buildDriveUrlFromId(obj[idKey]);
+    if (built) return built;
+  }
+  return undefined;
+}
+
+function parseJsonCandidate(raw: unknown): unknown {
+  if (raw === undefined || raw === null || raw === '') return null;
+  let candidate: unknown = raw;
+  if (typeof candidate === 'string') {
+    const trimmed = candidate.trim();
+    if (!trimmed) return null;
+    try {
+      candidate = JSON.parse(trimmed);
+    } catch {
+      return null;
+    }
+  }
+  if (typeof candidate === 'string') {
+    const trimmedInner = candidate.trim();
+    if (!trimmedInner) return null;
+    try {
+      candidate = JSON.parse(trimmedInner);
+    } catch {
+      return null;
+    }
+  }
+  return candidate;
+}
+
+function parseJsonObjectSafe(raw: unknown): Record<string, unknown> | null {
+  const candidate = parseJsonCandidate(raw);
+  if (candidate && typeof candidate === 'object' && !Array.isArray(candidate)) {
+    return candidate as Record<string, unknown>;
+  }
+  return null;
+}
+
+export function parseImagenesJsonMap(
+  rawImagenesJson: unknown
+): Record<string, unknown> {
+  const obj = parseJsonObjectSafe(rawImagenesJson);
+  return obj ?? {};
+}
+
+function resolveImageEntryFromImagenesMap(entry: unknown): string | undefined {
+  if (typeof entry === 'string') {
+    const trimmed = entry.trim();
+    return trimmed || undefined;
+  }
+  if (entry && typeof entry === 'object' && !Array.isArray(entry)) {
+    const obj = entry as Record<string, unknown>;
+    const urlKeys = [
+      'dataUrl',
+      'base64',
+      'value',
+      'data',
+      'url',
+      'driveUrl',
+      'imageUrl',
+      'src',
+      'imagen',
+      'imageDataUrl',
+    ];
+    for (const key of urlKeys) {
+      const val = obj[key];
+      if (typeof val === 'string' && val.trim()) {
+        return val.trim();
+      }
+    }
+    const idKeys = ['driveFileId', 'fileId', 'driveId', 'id'];
+    for (const idKey of idKeys) {
+      const built = buildDriveUrlFromId(obj[idKey]);
+      if (built) return built;
+    }
+  }
+  return undefined;
+}
+
+function lookupImageEntry(
+  imagesMap: Record<string, unknown>,
+  refId: string
+): unknown {
+  if (Object.prototype.hasOwnProperty.call(imagesMap, refId)) {
+    return imagesMap[refId];
+  }
+  const lower = refId.toLowerCase();
+  const matchedKey = Object.keys(imagesMap).find(
+    (k) => k.trim().toLowerCase() === lower
+  );
+  return matchedKey !== undefined ? imagesMap[matchedKey] : undefined;
+}
+
+export function recombineImagenesRefsRecursive<T>(
+  node: T,
+  imagesMap: Record<string, unknown>
+): T {
+  if (node === null || node === undefined || typeof node !== 'object') {
+    return node;
+  }
+  if (Array.isArray(node)) {
+    let arrChanged = false;
+    const mapped = node.map((item) => {
+      const next = recombineImagenesRefsRecursive(item, imagesMap);
+      if (next !== item) arrChanged = true;
+      return next;
+    });
+    return (arrChanged ? mapped : node) as unknown as T;
+  }
+
+  const obj = node as Record<string, unknown>;
+  if (
+    Object.prototype.hasOwnProperty.call(obj, '__imgRefId') &&
+    (typeof obj.__imgRefId === 'string' || typeof obj.__imgRefId === 'number')
+  ) {
+    const refId = String(obj.__imgRefId).trim();
+    if (refId) {
+      const mapEntry = lookupImageEntry(imagesMap, refId);
+      const resolvedUrl =
+        resolveImageEntryFromImagenesMap(mapEntry) ??
+        resolveImageEntryFromImagenesMap(obj);
+      return (resolvedUrl ?? '') as unknown as T;
+    }
+    return '' as unknown as T;
+  }
+
+  let objChanged = false;
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(obj)) {
+    const nextVal = recombineImagenesRefsRecursive(v, imagesMap);
+    if (nextVal !== v) objChanged = true;
+    out[k] = nextVal;
+  }
+  return (objChanged ? out : node) as unknown as T;
+}
+
+function mergeServerReturnedProforma(
+  rawResponse: unknown,
+  fallback: ProformaData,
+  originalPreCompression?: ProformaData
+): ProformaData | undefined {
+  const rootObj = parseJsonObjectSafe(rawResponse);
+  if (!rootObj) return undefined;
+
+  const rootImagesMap = parseImagenesJsonMap(
+    rootObj.Imagenes_JSON ?? rootObj.imagenesJson ?? rootObj.imagenes_json
+  );
+
+  const rawNested =
+    parseJsonObjectSafe(
+      rootObj.Datos_Completos_JSON ?? rootObj.datosCompletosJson
+    ) ??
+    parseJsonObjectSafe(rootObj.proforma) ??
+    parseJsonObjectSafe(rootObj.Datos_JSON) ??
+    (rootObj.data &&
+    typeof rootObj.data === 'object' &&
+    !Array.isArray(rootObj.data)
+      ? (rootObj.data as Record<string, unknown>)
+      : null);
+
+  const nestedProforma = rawNested
+    ? recombineImagenesRefsRecursive(rawNested, rootImagesMap)
+    : null;
+
+  const srv = nestedProforma ?? recombineImagenesRefsRecursive(rootObj, rootImagesMap);
+  const srvItems = Array.isArray(srv.items)
+    ? (srv.items as Array<Record<string, unknown>>)
+    : Array.isArray(rootObj.items)
+      ? (recombineImagenesRefsRecursive(
+          rootObj.items,
+          rootImagesMap
+        ) as Array<Record<string, unknown>>)
+      : null;
+  const srvRefs = Array.isArray(srv.visualReferences)
+    ? (srv.visualReferences as Array<Record<string, unknown>>)
+    : Array.isArray(rootObj.visualReferences)
+      ? (recombineImagenesRefsRecursive(
+          rootObj.visualReferences,
+          rootImagesMap
+        ) as Array<Record<string, unknown>>)
+      : null;
+
+  const rawUploadedList = Array.isArray(rootObj.uploadedImages)
+    ? rootObj.uploadedImages
+    : Array.isArray(rootObj.files)
+      ? rootObj.files
+      : Array.isArray(rootObj.driveUrls)
+        ? rootObj.driveUrls
+        : null;
+
+  const uploadedEntries: Array<Record<string, unknown>> | null = rawUploadedList
+    ? rawUploadedList.filter(
+        (entry): entry is Record<string, unknown> =>
+          Boolean(entry) && typeof entry === 'object' && !Array.isArray(entry)
+      )
+    : null;
+
+  const singleTopLevelDriveUrl = extractDriveRefFromObject(rootObj, [
+    'driveUrl',
+    'url',
+    'imageUrl',
+  ]);
+
+  const inlineImageSlotsCount =
+    fallback.items.filter(
+      (it) => typeof it.imagen === 'string' && it.imagen.startsWith('data:image/')
+    ).length +
+    (fallback.visualReferences ?? []).filter(
+      (ref) =>
+        typeof ref.imageDataUrl === 'string' &&
+        ref.imageDataUrl.startsWith('data:image/')
+    ).length;
+
+  let changed = false;
+
+  const nextItems = fallback.items.map((item, idx) => {
+    let resolvedUrl: string | undefined;
+
+    if (srvItems) {
+      const match =
+        srvItems.find(
+          (s) => s && typeof s.id === 'string' && s.id === item.id
+        ) ?? srvItems[idx];
+      resolvedUrl = extractDriveRefFromObject(match, [
+        'imagen',
+        'driveUrl',
+        'imageUrl',
+        'url',
+      ]);
+    }
+
+    if (!resolvedUrl && uploadedEntries) {
+      const entryMatch = uploadedEntries.find(
+        (entry) =>
+          (typeof entry.id === 'string' && entry.id === item.id) ||
+          (typeof entry.itemId === 'string' && entry.itemId === item.id)
+      );
+      resolvedUrl = extractDriveRefFromObject(entryMatch, [
+        'driveUrl',
+        'imagen',
+        'imageUrl',
+        'url',
+      ]);
+    }
+
+    if (
+      !resolvedUrl &&
+      singleTopLevelDriveUrl &&
+      inlineImageSlotsCount === 1 &&
+      (item.imagen ?? '').trim().startsWith('data:image/')
+    ) {
+      resolvedUrl = singleTopLevelDriveUrl;
+    }
+
+    if (
+      resolvedUrl &&
+      resolvedUrl !== (item.imagen ?? '').trim()
+    ) {
+      changed = true;
+      rememberDriveRefMapping(item.imagen, resolvedUrl);
+      const origItem = originalPreCompression?.items.find(
+        (orig) => orig.id === item.id
+      );
+      if (origItem) {
+        rememberDriveRefMapping(origItem.imagen, resolvedUrl);
+      }
+      return { ...item, imagen: resolvedUrl };
+    }
+    return item;
+  });
+
+  const nextRefs = (fallback.visualReferences ?? []).map((ref, idx) => {
+    let resolvedUrl: string | undefined;
+
+    if (srvRefs) {
+      const match =
+        srvRefs.find(
+          (s) => s && typeof s.id === 'string' && s.id === ref.id
+        ) ?? srvRefs[idx];
+      resolvedUrl = extractDriveRefFromObject(match, [
+        'imageDataUrl',
+        'driveUrl',
+        'imageUrl',
+        'url',
+        'imagen',
+      ]);
+    }
+
+    if (!resolvedUrl && uploadedEntries) {
+      const entryMatch = uploadedEntries.find(
+        (entry) =>
+          (typeof entry.id === 'string' && entry.id === ref.id) ||
+          (typeof entry.refId === 'string' && entry.refId === ref.id)
+      );
+      resolvedUrl = extractDriveRefFromObject(entryMatch, [
+        'driveUrl',
+        'imageDataUrl',
+        'imageUrl',
+        'url',
+      ]);
+    }
+
+    if (
+      !resolvedUrl &&
+      singleTopLevelDriveUrl &&
+      inlineImageSlotsCount === 1 &&
+      (ref.imageDataUrl ?? '').trim().startsWith('data:image/')
+    ) {
+      resolvedUrl = singleTopLevelDriveUrl;
+    }
+
+    if (
+      resolvedUrl &&
+      resolvedUrl !== (ref.imageDataUrl ?? '').trim()
+    ) {
+      changed = true;
+      rememberDriveRefMapping(ref.imageDataUrl, resolvedUrl);
+      const origRef = originalPreCompression?.visualReferences?.find(
+        (orig) => orig.id === ref.id
+      );
+      if (origRef) {
+        rememberDriveRefMapping(origRef.imageDataUrl, resolvedUrl);
+      }
+      return { ...ref, imageDataUrl: resolvedUrl };
+    }
+    return ref;
+  });
+
+  if (!changed) {
+    return undefined;
+  }
+
+  return {
+    ...fallback,
+    items: nextItems,
+    visualReferences: nextRefs,
+  };
+}
+
 export async function sendProformaToWebhook(
   config: CloudSyncConfig,
   proforma: ProformaData,
@@ -552,6 +985,7 @@ export async function sendProformaToWebhook(
   opaque?: boolean;
   sentProforma?: ProformaData;
   sentDatosJson?: string;
+  serverProforma?: ProformaData;
 }> {
   if (!config.webhookUrl.trim()) {
     return {
@@ -570,76 +1004,30 @@ export async function sendProformaToWebhook(
   }
   const url = validated.toString();
 
-  const prepared = await prepareProformaImagesForSheet(proforma, 46_000);
-  const isOverwrite = Boolean(options?.overwrite);
-  const payload = buildCloudPayload(
-    prepared.proforma,
-    totales,
-    config.secretToken.trim(),
-    { overwrite: isOverwrite }
-  );
-  const serializedPayload = JSON.stringify(payload);
+  return enqueuePostSync(async () => {
+    const withCachedDriveRefs = applyCachedDriveRefs(proforma);
+    const prepared = await prepareProformaImagesForSheet(
+      withCachedDriveRefs,
+      450_000
+    );
+    const isOverwrite = Boolean(options?.overwrite);
+    const payload = buildCloudPayload(
+      prepared.proforma,
+      totales,
+      config.secretToken.trim(),
+      { overwrite: isOverwrite }
+    );
+    const serializedPayload = JSON.stringify(payload);
 
-  // 1. Intento estándar CORS (permite leer JSON de respuesta si el servidor/GAS lo permite)
-  try {
-    const response = await fetch(url, {
-      method: 'POST',
-      mode: 'cors',
-      redirect: 'follow',
-      headers: {
-        'Content-Type': 'text/plain;charset=utf-8',
-      },
-      body: serializedPayload,
-    });
+    // Si la cola ya reemplazó Base64 por URLs cacheadas de Drive, propagarlas como serverProforma
+    const cacheAppliedServerProforma =
+      withCachedDriveRefs !== proforma ? payload.proforma : undefined;
 
-    const numLabel = formatProformaNumberLabel(proforma);
-    if (response.type === 'opaque') {
-      return {
-        ok: true,
-        opaque: true,
-        sentProforma: payload.proforma,
-        sentDatosJson: payload.Datos_JSON,
-        message: isOverwrite
-          ? `Proforma ${numLabel} sobrescrita y enviada al Sheet PROFORMAS.`
-          : `Proforma ${numLabel} enviada a la URL configurada (modo compatible con Google Apps Script). Verifica el registro en tu hoja de cálculo.`,
-      };
-    }
-
-    if (!response.ok) {
-      return {
-        ok: false,
-        message: `El servidor respondió con estado HTTP ${response.status}. Verifica que la Web App esté publicada con acceso "Cualquier usuario".`,
-      };
-    }
-
-    const text = await response.text();
+    // 1. Intento estándar CORS (permite leer JSON de respuesta si el servidor/GAS lo permite)
     try {
-      const parsed = JSON.parse(text);
-      if (parsed && parsed.ok === false) {
-        return {
-          ok: false,
-          message: parsed.error || 'El webhook rechazó el registro.',
-        };
-      }
-    } catch {
-      // Algunos webhooks responden texto plano o vacío con HTTP 200
-    }
-
-    return {
-      ok: true,
-      sentProforma: payload.proforma,
-      sentDatosJson: payload.Datos_JSON,
-      message: isOverwrite
-        ? `Proforma ${numLabel} sobrescrita y actualizada en el Sheet PROFORMAS.`
-        : `Proforma ${numLabel} enviada y confirmada correctamente.`,
-    };
-  } catch {
-    // 2. Respaldo compatible con Google Apps Script Web Apps (/exec) cuando
-    //    la redirección 302 a script.googleusercontent.com bloquea lectura CORS.
-    try {
-      await fetch(url, {
+      const response = await fetch(url, {
         method: 'POST',
-        mode: 'no-cors',
+        mode: 'cors',
         redirect: 'follow',
         headers: {
           'Content-Type': 'text/plain;charset=utf-8',
@@ -648,26 +1036,105 @@ export async function sendProformaToWebhook(
       });
 
       const numLabel = formatProformaNumberLabel(proforma);
+      if (response.type === 'opaque') {
+        return {
+          ok: true,
+          opaque: true,
+          sentProforma: payload.proforma,
+          sentDatosJson: payload.Datos_JSON,
+          ...(cacheAppliedServerProforma
+            ? { serverProforma: cacheAppliedServerProforma }
+            : {}),
+          message: isOverwrite
+            ? `Proforma ${numLabel} sobrescrita y enviada al Sheet PROFORMAS.`
+            : `Proforma ${numLabel} enviada a la URL configurada (modo compatible con Google Apps Script). Verifica el registro en tu hoja de cálculo.`,
+        };
+      }
+
+      if (!response.ok) {
+        return {
+          ok: false,
+          message: `El servidor respondió con estado HTTP ${response.status}. Verifica que la Web App esté publicada con acceso "Cualquier usuario".`,
+        };
+      }
+
+      let serverProforma: ProformaData | undefined = cacheAppliedServerProforma;
+      const text = await response.text();
+      try {
+        const parsed = JSON.parse(text);
+        if (parsed && parsed.ok === false) {
+          return {
+            ok: false,
+            message: parsed.error || 'El webhook rechazó el registro.',
+          };
+        }
+        if (parsed && typeof parsed === 'object') {
+          const mergedFromResp = mergeServerReturnedProforma(
+            parsed,
+            payload.proforma,
+            proforma
+          );
+          if (mergedFromResp) {
+            serverProforma = mergedFromResp;
+          }
+        }
+      } catch {
+        // Algunos webhooks responden texto plano o vacío con HTTP 200
+      }
+
+      const finalProforma = serverProforma ?? payload.proforma;
       return {
         ok: true,
-        opaque: true,
-        sentProforma: payload.proforma,
-        sentDatosJson: payload.Datos_JSON,
+        sentProforma: finalProforma,
+        sentDatosJson: serverProforma
+          ? JSON.stringify(serverProforma)
+          : payload.Datos_JSON,
+        ...(serverProforma ? { serverProforma } : {}),
         message: isOverwrite
-          ? `Proforma ${numLabel} sobrescrita en Google Apps Script (modo no-cors).`
-          : `Proforma ${numLabel} enviada a Google Apps Script / Webhook (envío en modo no-cors). Revisa tu hoja de cálculo para confirmar la nueva fila.`,
+          ? `Proforma ${numLabel} sobrescrita y actualizada en el Sheet PROFORMAS.`
+          : `Proforma ${numLabel} enviada y confirmada correctamente.`,
       };
-    } catch (fallbackErr) {
-      return {
-        ok: false,
-        message:
-          fallbackErr instanceof Error
-            ? `No se pudo enviar la proforma a la URL configurada (${fallbackErr.message}). Verifica tu conexión y que la URL sea correcta.`
-            : 'Error de conexión al enviar la proforma a la URL configurada.',
-      };
+    } catch {
+      // 2. Respaldo compatible con Google Apps Script Web Apps (/exec) cuando
+      //    la redirección 302 a script.googleusercontent.com bloquea lectura CORS.
+      try {
+        await fetch(url, {
+          method: 'POST',
+          mode: 'no-cors',
+          redirect: 'follow',
+          headers: {
+            'Content-Type': 'text/plain;charset=utf-8',
+          },
+          body: serializedPayload,
+        });
+
+        const numLabel = formatProformaNumberLabel(proforma);
+        return {
+          ok: true,
+          opaque: true,
+          sentProforma: payload.proforma,
+          sentDatosJson: payload.Datos_JSON,
+          ...(cacheAppliedServerProforma
+            ? { serverProforma: cacheAppliedServerProforma }
+            : {}),
+          message: isOverwrite
+            ? `Proforma ${numLabel} sobrescrita en Google Apps Script (modo no-cors).`
+            : `Proforma ${numLabel} enviada a Google Apps Script / Webhook (envío en modo no-cors). Revisa tu hoja de cálculo para confirmar la nueva fila.`,
+        };
+      } catch (fallbackErr) {
+        return {
+          ok: false,
+          message:
+            fallbackErr instanceof Error
+              ? `No se pudo enviar la proforma a la URL configurada (${fallbackErr.message}). Verifica tu conexión y que la URL sea correcta.`
+              : 'Error de conexión al enviar la proforma a la URL configurada.',
+        };
+      }
     }
-  }
+  });
 }
+
+export const syncProformaToSheets = sendProformaToWebhook;
 
 export async function deleteProformaFromSheet(
   config: CloudSyncConfig,
@@ -738,67 +1205,69 @@ export async function deleteProformaFromSheet(
     data: record.data,
   });
 
-  try {
-    const response = await fetch(url, {
-      method: 'POST',
-      mode: 'cors',
-      redirect: 'follow',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: serialized,
-    });
-    if (response.type === 'opaque') {
-      return {
-        ok: true,
-        opaque: true,
-        message: `Proforma ${label} eliminada del Sheet PROFORMAS.`,
-      };
-    }
-    if (!response.ok) {
-      return {
-        ok: false,
-        message: `El Apps Script respondió HTTP ${response.status} al eliminar la proforma.`,
-      };
-    }
-    const text = await response.text();
+  return enqueuePostSync(async () => {
     try {
-      const parsed = JSON.parse(text);
-      if (parsed && parsed.ok === false) {
-        return {
-          ok: false,
-          message: parsed.error || 'El Apps Script rechazó la eliminación.',
-        };
-      }
-    } catch {
-      // ignore non-JSON response
-    }
-    return {
-      ok: true,
-      message: `Proforma ${label} eliminada del Sheet PROFORMAS.`,
-    };
-  } catch {
-    try {
-      await fetch(url, {
+      const response = await fetch(url, {
         method: 'POST',
-        mode: 'no-cors',
+        mode: 'cors',
         redirect: 'follow',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: serialized,
       });
+      if (response.type === 'opaque') {
+        return {
+          ok: true,
+          opaque: true,
+          message: `Proforma ${label} eliminada del Sheet PROFORMAS.`,
+        };
+      }
+      if (!response.ok) {
+        return {
+          ok: false,
+          message: `El Apps Script respondió HTTP ${response.status} al eliminar la proforma.`,
+        };
+      }
+      const text = await response.text();
+      try {
+        const parsed = JSON.parse(text);
+        if (parsed && parsed.ok === false) {
+          return {
+            ok: false,
+            message: parsed.error || 'El Apps Script rechazó la eliminación.',
+          };
+        }
+      } catch {
+        // ignore non-JSON response
+      }
       return {
         ok: true,
-        opaque: true,
         message: `Proforma ${label} eliminada del Sheet PROFORMAS.`,
       };
-    } catch (err) {
-      return {
-        ok: false,
-        message:
-          err instanceof Error
-            ? `No se pudo eliminar la proforma del Sheet (${err.message}).`
-            : 'Error de conexión al eliminar la proforma del Sheet.',
-      };
+    } catch {
+      try {
+        await fetch(url, {
+          method: 'POST',
+          mode: 'no-cors',
+          redirect: 'follow',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: serialized,
+        });
+        return {
+          ok: true,
+          opaque: true,
+          message: `Proforma ${label} eliminada del Sheet PROFORMAS.`,
+        };
+      } catch (err) {
+        return {
+          ok: false,
+          message:
+            err instanceof Error
+              ? `No se pudo eliminar la proforma del Sheet (${err.message}).`
+              : 'Error de conexión al eliminar la proforma del Sheet.',
+        };
+      }
     }
-  }
+  });
 }
 
 export async function sendClientToGoogleSheet(
@@ -853,56 +1322,11 @@ export async function sendClientToGoogleSheet(
   };
   const serialized = JSON.stringify(payload);
 
-  try {
-    const response = await fetch(url, {
-      method: 'POST',
-      mode: 'cors',
-      redirect: 'follow',
-      headers: {
-        'Content-Type': 'text/plain;charset=utf-8',
-      },
-      body: serialized,
-    });
-
-    if (response.type === 'opaque') {
-      return {
-        ok: true,
-        opaque: true,
-        message: `Cliente "${client.cliente}" enviado a la pestaña "${payload.sheetName}" en Google Sheets.`,
-      };
-    }
-
-    if (!response.ok) {
-      return {
-        ok: false,
-        message: `Google Apps Script respondió con estado HTTP ${response.status}. Verifica que la Web App tenga acceso "Cualquier usuario".`,
-      };
-    }
-
-    const text = await response.text();
+  return enqueuePostSync(async () => {
     try {
-      const parsed = JSON.parse(text);
-      if (parsed && parsed.ok === false) {
-        return {
-          ok: false,
-          message:
-            parsed.error ||
-            'El Apps Script rechazó el guardado del cliente.',
-        };
-      }
-    } catch {
-      // Respuesta no JSON con HTTP 200
-    }
-
-    return {
-      ok: true,
-      message: `Cliente "${client.cliente}" guardado correctamente en la pestaña "${payload.sheetName}" de Google Sheets.`,
-    };
-  } catch {
-    try {
-      await fetch(url, {
+      const response = await fetch(url, {
         method: 'POST',
-        mode: 'no-cors',
+        mode: 'cors',
         redirect: 'follow',
         headers: {
           'Content-Type': 'text/plain;charset=utf-8',
@@ -910,21 +1334,68 @@ export async function sendClientToGoogleSheet(
         body: serialized,
       });
 
+      if (response.type === 'opaque') {
+        return {
+          ok: true,
+          opaque: true,
+          message: `Cliente "${client.cliente}" enviado a la pestaña "${payload.sheetName}" en Google Sheets.`,
+        };
+      }
+
+      if (!response.ok) {
+        return {
+          ok: false,
+          message: `Google Apps Script respondió con estado HTTP ${response.status}. Verifica que la Web App tenga acceso "Cualquier usuario".`,
+        };
+      }
+
+      const text = await response.text();
+      try {
+        const parsed = JSON.parse(text);
+        if (parsed && parsed.ok === false) {
+          return {
+            ok: false,
+            message:
+              parsed.error ||
+              'El Apps Script rechazó el guardado del cliente.',
+          };
+        }
+      } catch {
+        // Respuesta no JSON con HTTP 200
+      }
+
       return {
         ok: true,
-        opaque: true,
-        message: `Cliente "${client.cliente}" enviado a Google Apps Script (modo no-cors) para la pestaña "${payload.sheetName}".`,
+        message: `Cliente "${client.cliente}" guardado correctamente en la pestaña "${payload.sheetName}" de Google Sheets.`,
       };
-    } catch (fallbackErr) {
-      return {
-        ok: false,
-        message:
-          fallbackErr instanceof Error
-            ? `No se pudo enviar el cliente a Google Sheets (${fallbackErr.message}).`
-            : 'Error de conexión al enviar el cliente a Google Sheets.',
-      };
+    } catch {
+      try {
+        await fetch(url, {
+          method: 'POST',
+          mode: 'no-cors',
+          redirect: 'follow',
+          headers: {
+            'Content-Type': 'text/plain;charset=utf-8',
+          },
+          body: serialized,
+        });
+
+        return {
+          ok: true,
+          opaque: true,
+          message: `Cliente "${client.cliente}" enviado a Google Apps Script (modo no-cors) para la pestaña "${payload.sheetName}".`,
+        };
+      } catch (fallbackErr) {
+        return {
+          ok: false,
+          message:
+            fallbackErr instanceof Error
+              ? `No se pudo enviar el cliente a Google Sheets (${fallbackErr.message}).`
+              : 'Error de conexión al enviar el cliente a Google Sheets.',
+        };
+      }
     }
-  }
+  });
 }
 
 export async function deleteClientFromGoogleSheet(
@@ -979,67 +1450,69 @@ export async function deleteClientFromGoogleSheet(
   };
   const serialized = JSON.stringify(payload);
 
-  try {
-    const response = await fetch(url, {
-      method: 'POST',
-      mode: 'cors',
-      redirect: 'follow',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: serialized,
-    });
-    if (response.type === 'opaque') {
-      return {
-        ok: true,
-        opaque: true,
-        message: `Cliente "${cleanName}" eliminado de la pestaña "${targetSheet}".`,
-      };
-    }
-    if (!response.ok) {
-      return {
-        ok: false,
-        message: `Google Apps Script respondió HTTP ${response.status} al eliminar "${cleanName}".`,
-      };
-    }
-    const text = await response.text();
+  return enqueuePostSync(async () => {
     try {
-      const parsed = JSON.parse(text);
-      if (parsed && parsed.ok === false) {
-        return {
-          ok: false,
-          message: parsed.error || 'El Apps Script rechazó la eliminación del cliente.',
-        };
-      }
-    } catch {
-      // ignore non-JSON
-    }
-    return {
-      ok: true,
-      message: `Cliente "${cleanName}" eliminado correctamente de "${targetSheet}".`,
-    };
-  } catch {
-    try {
-      await fetch(url, {
+      const response = await fetch(url, {
         method: 'POST',
-        mode: 'no-cors',
+        mode: 'cors',
         redirect: 'follow',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: serialized,
       });
+      if (response.type === 'opaque') {
+        return {
+          ok: true,
+          opaque: true,
+          message: `Cliente "${cleanName}" eliminado de la pestaña "${targetSheet}".`,
+        };
+      }
+      if (!response.ok) {
+        return {
+          ok: false,
+          message: `Google Apps Script respondió HTTP ${response.status} al eliminar "${cleanName}".`,
+        };
+      }
+      const text = await response.text();
+      try {
+        const parsed = JSON.parse(text);
+        if (parsed && parsed.ok === false) {
+          return {
+            ok: false,
+            message: parsed.error || 'El Apps Script rechazó la eliminación del cliente.',
+          };
+        }
+      } catch {
+        // ignore non-JSON
+      }
       return {
         ok: true,
-        opaque: true,
-        message: `Cliente "${cleanName}" eliminado de la pestaña "${targetSheet}".`,
+        message: `Cliente "${cleanName}" eliminado correctamente de "${targetSheet}".`,
       };
-    } catch (err) {
-      return {
-        ok: false,
-        message:
-          err instanceof Error
-            ? `No se pudo eliminar el cliente del Sheet (${err.message}).`
-            : 'Error de conexión al eliminar el cliente del Sheet.',
-      };
+    } catch {
+      try {
+        await fetch(url, {
+          method: 'POST',
+          mode: 'no-cors',
+          redirect: 'follow',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: serialized,
+        });
+        return {
+          ok: true,
+          opaque: true,
+          message: `Cliente "${cleanName}" eliminado de la pestaña "${targetSheet}".`,
+        };
+      } catch (err) {
+        return {
+          ok: false,
+          message:
+            err instanceof Error
+              ? `No se pudo eliminar el cliente del Sheet (${err.message}).`
+              : 'Error de conexión al eliminar el cliente del Sheet.',
+        };
+      }
     }
-  }
+  });
 }
 
 function normalizeRowKey(key: string): string {
@@ -1470,30 +1943,49 @@ function hydrateProformaFromPartial(
 }
 
 /**
- * Lee y valida un objeto o cadena JSON (Datos_JSON de Google Sheets o borrador .json exportado)
- * reconstruyendo una ProformaData completa y editable.
+ * Lee y valida un objeto o cadena JSON (Datos_Completos_JSON, Datos_JSON + Imagenes_JSON
+ * de Google Sheets o borrador .json exportado) reconstruyendo una ProformaData completa y editable.
  */
 export function parseProformaFromJsonInput(
   raw: unknown,
-  fallbackConsecutivo = 2800
+  fallbackConsecutivo = 2800,
+  rawImagenes?: unknown
 ): ProformaData | null {
   if (!raw) return null;
   try {
-    let candidate: unknown = typeof raw === 'string' ? JSON.parse(raw) : raw;
-    if (typeof candidate === 'string') {
-      candidate = JSON.parse(candidate);
-    }
-    if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) {
+    const rootParsed = parseJsonCandidate(raw);
+    if (!rootParsed || typeof rootParsed !== 'object' || Array.isArray(rootParsed)) {
       return null;
     }
 
-    const recordObj = candidate as Record<string, unknown>;
+    const rawObj = rootParsed as Record<string, unknown>;
+    const rowImagesMap = parseImagenesJsonMap(
+      rawImagenes ??
+        rawObj.Imagenes_JSON ??
+        rawObj.imagenesJson ??
+        rawObj.imagenes_json
+    );
+
+    let candidateObj: Record<string, unknown> = rawObj;
+    const completosObj = parseJsonObjectSafe(
+      rawObj.Datos_Completos_JSON ?? rawObj.datosCompletosJson
+    );
+    if (completosObj) {
+      candidateObj = completosObj;
+    } else {
+      const datosObj = parseJsonObjectSafe(rawObj.Datos_JSON ?? rawObj.datosJson);
+      candidateObj = recombineImagenesRefsRecursive(
+        datosObj ?? rawObj,
+        rowImagesMap
+      );
+    }
+
     const partial =
-      recordObj.proforma &&
-      typeof recordObj.proforma === 'object' &&
-      !Array.isArray(recordObj.proforma)
-        ? (recordObj.proforma as Partial<ProformaData>)
-        : (recordObj as Partial<ProformaData>);
+      candidateObj.proforma &&
+      typeof candidateObj.proforma === 'object' &&
+      !Array.isArray(candidateObj.proforma)
+        ? (candidateObj.proforma as Partial<ProformaData>)
+        : (candidateObj as Partial<ProformaData>);
 
     const looksLikeProforma =
       typeof partial.consecutivo === 'number' ||
@@ -1542,6 +2034,15 @@ function rowToSavedProformaRecord(
   const draftCodeFromCell = isDraftCell ? rawConsecutivoOriginal : undefined;
   const consecutivoNum = isDraftCell ? 0 : Math.floor(parseLooseNumber(rawConsecutivo, 0));
 
+  const rawDatosCompletosJson = pickRowValue(lookup, [
+    'Datos_Completos_JSON',
+    'DatosCompletosJSON',
+    'Datos Completos JSON',
+    'Datos_Completos',
+    'DatosCompletos',
+    'Complete_JSON',
+  ]);
+
   const rawDatosJson = pickRowValue(lookup, [
     'Datos_JSON',
     'DatosJSON',
@@ -1552,28 +2053,73 @@ function rowToSavedProformaRecord(
     'Payload',
   ]);
 
+  const rawImagenesJson = pickRowValue(lookup, [
+    'Imagenes_JSON',
+    'ImagenesJSON',
+    'Imagenes Json',
+    'Imágenes_JSON',
+    'Images_JSON',
+    'ImagesJSON',
+    'Imagenes',
+    'Imágenes',
+  ]);
+
+  const imagesMap = parseImagenesJsonMap(rawImagenesJson);
+
   let parsedJsonObj: Partial<ProformaData> | null = null;
   let normalizedRawDatosJson: string | undefined;
-  if (rawDatosJson) {
-    try {
-      let candidate: unknown =
-        typeof rawDatosJson === 'string'
-          ? JSON.parse(rawDatosJson)
-          : rawDatosJson;
-      if (typeof candidate === 'string') {
-        candidate = JSON.parse(candidate);
+
+  // a) Si el registro incluye Datos_Completos_JSON, usarlo directamente
+  if (rawDatosCompletosJson) {
+    const completeCandidate = parseJsonCandidate(rawDatosCompletosJson);
+    if (
+      completeCandidate &&
+      typeof completeCandidate === 'object' &&
+      !Array.isArray(completeCandidate)
+    ) {
+      const recombinedComplete =
+        Object.keys(imagesMap).length > 0
+          ? recombineImagenesRefsRecursive(
+              completeCandidate as Record<string, unknown>,
+              imagesMap
+            )
+          : (completeCandidate as Record<string, unknown>);
+      if (
+        recombinedComplete.proforma &&
+        typeof recombinedComplete.proforma === 'object' &&
+        !Array.isArray(recombinedComplete.proforma)
+      ) {
+        parsedJsonObj = recombinedComplete.proforma as Partial<ProformaData>;
+      } else {
+        parsedJsonObj = recombinedComplete as Partial<ProformaData>;
       }
+      normalizedRawDatosJson =
+        recombinedComplete === completeCandidate &&
+        typeof rawDatosCompletosJson === 'string'
+          ? rawDatosCompletosJson
+          : JSON.stringify(recombinedComplete);
+    }
+  }
+
+  // b) De lo contrario, parsear Datos_JSON e Imagenes_JSON y recombinar recursivamente { "__imgRefId": id }
+  if (!parsedJsonObj && rawDatosJson) {
+    try {
+      const candidate = parseJsonCandidate(rawDatosJson);
       if (candidate && typeof candidate === 'object' && !Array.isArray(candidate)) {
-        const recordObj = candidate as Record<string, unknown>;
-        if (recordObj.proforma && typeof recordObj.proforma === 'object') {
-          parsedJsonObj = recordObj.proforma as Partial<ProformaData>;
+        const recombinedCandidate = recombineImagenesRefsRecursive(
+          candidate as Record<string, unknown>,
+          imagesMap
+        );
+        if (
+          recombinedCandidate.proforma &&
+          typeof recombinedCandidate.proforma === 'object' &&
+          !Array.isArray(recombinedCandidate.proforma)
+        ) {
+          parsedJsonObj = recombinedCandidate.proforma as Partial<ProformaData>;
         } else {
-          parsedJsonObj = recordObj as Partial<ProformaData>;
+          parsedJsonObj = recombinedCandidate as Partial<ProformaData>;
         }
-        normalizedRawDatosJson =
-          typeof rawDatosJson === 'string'
-            ? rawDatosJson
-            : JSON.stringify(rawDatosJson);
+        normalizedRawDatosJson = JSON.stringify(recombinedCandidate);
       }
     } catch {
       parsedJsonObj = null;

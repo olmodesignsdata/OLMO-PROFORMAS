@@ -90,6 +90,7 @@ import {
   fetchClientsFromAppsScript,
   fetchEspecificacionesYTerminosFromAppsScript,
   fetchRemoteProformasFromAppsScript,
+  hasPendingPostSync,
   parseProformaFromJsonInput,
   sendClientToGoogleSheet,
   sendProformaToWebhook,
@@ -444,6 +445,55 @@ function pickNewerSeguimiento(
   return remoteTs > localTs ? remoteFollowUp : localFollowUp;
 }
 
+function applyServerDriveImageUrls(
+  local: ProformaData,
+  server?: ProformaData
+): ProformaData {
+  if (!server) return local;
+  const isHttp = (val?: string) =>
+    typeof val === 'string' &&
+    (val.trim().startsWith('https://') || val.trim().startsWith('http://'));
+
+  let changed = false;
+  const nextItems = local.items.map((item, idx) => {
+    const match =
+      server.items.find((s) => s.id === item.id) ?? server.items[idx];
+    const srvImg = match?.imagen?.trim();
+    const curImg = item.imagen?.trim() ?? '';
+    if (
+      srvImg &&
+      isHttp(srvImg) &&
+      curImg.startsWith('data:image/') &&
+      srvImg !== curImg
+    ) {
+      changed = true;
+      return { ...item, imagen: srvImg };
+    }
+    return item;
+  });
+
+  const nextRefs = (local.visualReferences ?? []).map((ref, idx) => {
+    const srvList = server.visualReferences ?? [];
+    const match = srvList.find((s) => s.id === ref.id) ?? srvList[idx];
+    const srvUrl = match?.imageDataUrl?.trim();
+    const curUrl = ref.imageDataUrl?.trim() ?? '';
+    if (
+      srvUrl &&
+      isHttp(srvUrl) &&
+      curUrl.startsWith('data:image/') &&
+      srvUrl !== curUrl
+    ) {
+      changed = true;
+      return { ...ref, imageDataUrl: srvUrl };
+    }
+    return ref;
+  });
+
+  return changed
+    ? { ...local, items: nextItems, visualReferences: nextRefs }
+    : local;
+}
+
 export default function App() {
   const [nextConsecutivo, setNextConsecutivoState] = useState<number>(() => {
     const computed = computeNextConsecutivoFromRecords(
@@ -465,6 +515,7 @@ export default function App() {
     redoCount,
     updateProforma,
     patchSeguimientoWithoutUndo,
+    patchImagesFromServerWithoutUndo,
     resetProforma,
     undo,
     redo,
@@ -1449,8 +1500,12 @@ export default function App() {
         saveCloudConfig(nextCfg);
 
         if (res.ok) {
-          const syncedHistory = saveProformaToHistory(
+          const finalTargetData = applyServerDriveImageUrls(
             targetData,
+            res.serverProforma
+          );
+          const syncedHistory = saveProformaToHistory(
+            finalTargetData,
             currentTotals.total,
             { syncedToSheet: true, unsyncedLocal: false }
           );
@@ -1458,17 +1513,75 @@ export default function App() {
           latestHistoryRef.current = syncedHistory;
           if (
             latestIsProformaConfirmedRef.current &&
-            latestProformaRef.current.id === targetData.id
+            latestProformaRef.current.id === finalTargetData.id
           ) {
-            setSyncedBaselineForProforma(targetData);
+            if (res.serverProforma) {
+              patchImagesFromServerWithoutUndo(res.serverProforma);
+              saveDraftProforma(
+                applyServerDriveImageUrls(
+                  latestProformaRef.current,
+                  res.serverProforma
+                )
+              );
+            }
+            setSyncedBaselineForProforma(finalTargetData);
           }
-          await syncHistoryFromSheetRef.current?.(true);
+          if (res.serverProforma || res.sentProforma || res.sentDatosJson) {
+            const remoteData = res.serverProforma
+              ? finalTargetData
+              : res.sentProforma ?? finalTargetData;
+            const remoteJson = res.serverProforma
+              ? JSON.stringify(finalTargetData)
+              : res.sentDatosJson ?? JSON.stringify(remoteData);
+            const matchesRemote = (r: SavedProformaRecord) =>
+              r.id === finalTargetData.id ||
+              r.data?.id === finalTargetData.id ||
+              (finalTargetData.consecutivo > 0 &&
+                !isProformaDraft(r) &&
+                Number(r.consecutivo) === Number(finalTargetData.consecutivo));
+            const nextRemote = latestRemoteHistoryRef.current.some(matchesRemote)
+              ? latestRemoteHistoryRef.current.map((r) =>
+                  matchesRemote(r)
+                    ? {
+                        ...r,
+                        savedAt: remoteData.updatedAt ?? new Date().toISOString(),
+                        data: remoteData,
+                        rawDatosJson: remoteJson,
+                        total: currentTotals.total > 0 ? currentTotals.total : r.total,
+                      }
+                    : r
+                )
+              : [
+                  {
+                    id: finalTargetData.id,
+                    consecutivo: finalTargetData.consecutivo,
+                    isDraft: false,
+                    savedAt: remoteData.updatedAt ?? new Date().toISOString(),
+                    data: remoteData,
+                    rawDatosJson: remoteJson,
+                    total: currentTotals.total,
+                    source: 'sheet' as const,
+                    syncedToSheet: true,
+                    unsyncedLocal: false,
+                  },
+                  ...latestRemoteHistoryRef.current,
+                ];
+            latestRemoteHistoryRef.current = nextRemote;
+            setRemoteHistory(nextRemote);
+            saveRemoteHistoryCache({
+              records: nextRemote,
+              syncedAt: new Date().toISOString(),
+            });
+          }
+          if (!hasPendingPostSync()) {
+            await syncHistoryFromSheetRef.current?.(true);
+          }
         }
       } catch {
         // Si falla la red momentáneamente, queda guardada localmente hasta el siguiente respaldo
       }
     },
-    [setSyncedBaselineForProforma]
+    [patchImagesFromServerWithoutUndo, setSyncedBaselineForProforma]
   );
 
   const executeNewProforma = async () => {
@@ -1709,12 +1822,19 @@ export default function App() {
         }
       );
 
-      const persistedData: ProformaData = {
-        ...activeData,
-        isDraft: false,
-        draftCode: undefined,
-        previousConsecutivo: undefined,
-      };
+      const persistedData: ProformaData = applyServerDriveImageUrls(
+        {
+          ...activeData,
+          isDraft: false,
+          draftCode: undefined,
+          previousConsecutivo: undefined,
+        },
+        res.ok ? res.serverProforma : undefined
+      );
+
+      if (res.ok && res.serverProforma && !closeAfterSave) {
+        patchImagesFromServerWithoutUndo(res.serverProforma);
+      }
 
       if (!closeAfterSave) {
         const savedAt = saveDraftProforma(persistedData);
@@ -1825,12 +1945,16 @@ export default function App() {
         hasEditedSinceLoadRef.current = false;
       }
 
-      if (res.opaque) {
-        window.setTimeout(() => {
-          void syncHistoryFromSheetRef.current?.(true);
-        }, 1200);
-      } else {
-        await syncHistoryFromSheetRef.current?.(true);
+      if (!hasPendingPostSync()) {
+        if (res.opaque) {
+          window.setTimeout(() => {
+            if (!hasPendingPostSync()) {
+              void syncHistoryFromSheetRef.current?.(true);
+            }
+          }, 1200);
+        } else {
+          await syncHistoryFromSheetRef.current?.(true);
+        }
       }
 
       if (closeAfterSave) {
@@ -1924,9 +2048,26 @@ export default function App() {
       saveCloudConfig(nextCfg);
 
       if (res.ok) {
-        setSyncedBaselineForProforma(snapshotData);
-        const updatedHistory = saveProformaToHistory(
+        const finalSnapshotData = applyServerDriveImageUrls(
           snapshotData,
+          res.serverProforma
+        );
+        if (
+          res.serverProforma &&
+          latestIsProformaConfirmedRef.current &&
+          latestProformaRef.current.id === finalSnapshotData.id
+        ) {
+          patchImagesFromServerWithoutUndo(res.serverProforma);
+          saveDraftProforma(
+            applyServerDriveImageUrls(
+              latestProformaRef.current,
+              res.serverProforma
+            )
+          );
+        }
+        setSyncedBaselineForProforma(finalSnapshotData);
+        const updatedHistory = saveProformaToHistory(
+          finalSnapshotData,
           snapshotTotals.total,
           {
             syncedToSheet: true,
@@ -1942,12 +2083,16 @@ export default function App() {
           )
         );
         setNextConsecutivoState(updatedNext);
-        if (res.opaque) {
-          window.setTimeout(() => {
-            void syncHistoryFromSheetRef.current?.(true);
-          }, 1200);
-        } else {
-          await syncHistoryFromSheetRef.current?.(true);
+        if (!hasPendingPostSync()) {
+          if (res.opaque) {
+            window.setTimeout(() => {
+              if (!hasPendingPostSync()) {
+                void syncHistoryFromSheetRef.current?.(true);
+              }
+            }, 1200);
+          } else {
+            await syncHistoryFromSheetRef.current?.(true);
+          }
         }
       }
     } catch {
@@ -1955,7 +2100,11 @@ export default function App() {
     } finally {
       isAutoBackingUpSheetRef.current = false;
     }
-  }, [patchSeguimientoWithoutUndo, setSyncedBaselineForProforma]);
+  }, [
+    patchImagesFromServerWithoutUndo,
+    patchSeguimientoWithoutUndo,
+    setSyncedBaselineForProforma,
+  ]);
 
   // Respaldo automático periódico al Google Sheet de PROFORMAS cada 5 minutos mientras haya una proforma activa/confirmada
   useEffect(() => {
@@ -2377,15 +2526,68 @@ export default function App() {
           saveCloudConfig(nextCfg);
 
           if (res.ok) {
-            if (res.sentDatosJson || res.sentProforma) {
-              const remotePayloadData = res.sentProforma ?? updatedData;
-              const remoteRawJson = res.sentDatosJson ?? serializedJson;
+            const latestRecentWrite =
+              recentFollowUpWritesRef.current[recordKey] ??
+              recentFollowUpWritesRef.current[`id:${updatedData.id}`];
+            const newerFollowUp = pickNewerSeguimiento(
+              stampedFollowUp,
+              latestRecentWrite?.followUp
+            );
+            const mergedUpdatedData: ProformaData =
+              newerFollowUp &&
+              (Date.parse(newerFollowUp.updatedAt ?? '') || 0) >
+                (Date.parse(nowIso) || 0)
+                ? {
+                    ...updatedData,
+                    seguimiento: newerFollowUp,
+                    updatedAt: newerFollowUp.updatedAt ?? updatedData.updatedAt,
+                  }
+                : updatedData;
+
+            const finalFollowUpData = applyServerDriveImageUrls(
+              mergedUpdatedData,
+              res.serverProforma
+            );
+
+            if (res.serverProforma) {
+              const activeAfterPost = latestProformaRef.current;
+              if (
+                latestIsProformaConfirmedRef.current &&
+                (activeAfterPost.id === finalFollowUpData.id ||
+                  activeAfterPost.id === record.id ||
+                  (resolvedConsec > 0 &&
+                    activeAfterPost.consecutivo === resolvedConsec))
+              ) {
+                patchImagesFromServerWithoutUndo(res.serverProforma);
+                saveDraftProforma(
+                  applyServerDriveImageUrls(activeAfterPost, res.serverProforma)
+                );
+              }
+            }
+
+            if (res.sentDatosJson || res.sentProforma || res.serverProforma) {
+              const baseRemotePayload = res.serverProforma
+                ? finalFollowUpData
+                : res.sentProforma ?? finalFollowUpData;
+              const remotePayloadData: ProformaData =
+                finalFollowUpData.seguimiento &&
+                (Date.parse(finalFollowUpData.seguimiento.updatedAt ?? '') || 0) >
+                  (Date.parse(baseRemotePayload.seguimiento?.updatedAt ?? '') || 0)
+                  ? {
+                      ...baseRemotePayload,
+                      seguimiento: finalFollowUpData.seguimiento,
+                    }
+                  : baseRemotePayload;
+              const remoteRawJson =
+                remotePayloadData !== res.sentProforma || res.serverProforma
+                  ? JSON.stringify(remotePayloadData)
+                  : res.sentDatosJson ?? serializedJson;
               const refreshedRemoteList = latestRemoteHistoryRef.current.map(
                 (r) =>
                   matchesRecord(r)
                     ? {
                         ...r,
-                        savedAt: nowIso,
+                        savedAt: remotePayloadData.seguimiento?.updatedAt ?? nowIso,
                         data: remotePayloadData,
                         rawDatosJson: remoteRawJson,
                         total:
@@ -2404,23 +2606,27 @@ export default function App() {
             }
 
             const updatedLocalPost = saveProformaToHistory(
-              updatedData,
+              finalFollowUpData,
               updatedTotals.total,
               { syncedToSheet: true, unsyncedLocal: false }
             );
             setHistory(updatedLocalPost);
             latestHistoryRef.current = updatedLocalPost;
 
-            if (res.opaque) {
-              window.setTimeout(() => {
-                void syncHistoryFromSheetRef.current?.(true);
-              }, 1200);
-            } else {
-              await syncHistoryFromSheetRef.current?.(true);
+            if (!hasPendingPostSync()) {
+              if (res.opaque) {
+                window.setTimeout(() => {
+                  if (!hasPendingPostSync()) {
+                    void syncHistoryFromSheetRef.current?.(true);
+                  }
+                }, 1200);
+              } else {
+                await syncHistoryFromSheetRef.current?.(true);
+              }
             }
 
             showToast(
-              `Seguimiento de ${formatProformaNumberLabel(updatedData)} guardado en el Sheet PROFORMAS.`
+              `Seguimiento de ${formatProformaNumberLabel(finalFollowUpData)} guardado en el Sheet PROFORMAS.`
             );
           } else {
             showToast(
@@ -2446,6 +2652,7 @@ export default function App() {
     },
     [
       lastRemoteHistorySyncAt,
+      patchImagesFromServerWithoutUndo,
       patchSeguimientoWithoutUndo,
       showToast,
     ]

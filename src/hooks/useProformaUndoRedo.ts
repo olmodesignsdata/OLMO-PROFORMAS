@@ -267,6 +267,7 @@ export interface ProformaUndoRedoState {
   patchSeguimientoWithoutUndo: (
     seguimiento: ProformaFollowUpData | undefined
   ) => void;
+  patchImagesFromServerWithoutUndo: (serverProforma: ProformaData) => void;
   resetProforma: (next: ProformaData) => void;
   undo: () => UndoRedoResult | null;
   redo: () => UndoRedoResult | null;
@@ -394,6 +395,77 @@ export function useProformaUndoRedo(
     []
   );
 
+  const patchImagesFromServerWithoutUndo = useCallback(
+    (serverProforma: ProformaData) => {
+      const isHttp = (val?: string) =>
+        typeof val === 'string' &&
+        (val.trim().startsWith('https://') || val.trim().startsWith('http://'));
+
+      const applyUrls = (entry: ProformaData): ProformaData => {
+        let changed = false;
+        const nextItems = entry.items.map((item, idx) => {
+          const match =
+            serverProforma.items.find((s) => s.id === item.id) ??
+            serverProforma.items[idx];
+          const srvImg = match?.imagen?.trim();
+          const curImg = item.imagen?.trim() ?? '';
+          if (
+            srvImg &&
+            isHttp(srvImg) &&
+            curImg.startsWith('data:image/') &&
+            srvImg !== curImg
+          ) {
+            changed = true;
+            return { ...item, imagen: srvImg };
+          }
+          return item;
+        });
+
+        const nextRefs = (entry.visualReferences ?? []).map((ref, idx) => {
+          const srvList = serverProforma.visualReferences ?? [];
+          const match = srvList.find((s) => s.id === ref.id) ?? srvList[idx];
+          const srvUrl = match?.imageDataUrl?.trim();
+          const curUrl = ref.imageDataUrl?.trim() ?? '';
+          if (
+            srvUrl &&
+            isHttp(srvUrl) &&
+            curUrl.startsWith('data:image/') &&
+            srvUrl !== curUrl
+          ) {
+            changed = true;
+            return { ...ref, imageDataUrl: srvUrl };
+          }
+          return ref;
+        });
+
+        return changed
+          ? { ...entry, items: nextItems, visualReferences: nextRefs }
+          : entry;
+      };
+
+      setState((current) => {
+        const nextPresent = applyUrls(current.present);
+        const nextPast = current.past.map(applyUrls);
+        const nextFuture = current.future.map(applyUrls);
+        if (
+          nextPresent === current.present &&
+          nextPast.every((p, i) => p === current.past[i]) &&
+          nextFuture.every((f, i) => f === current.future[i])
+        ) {
+          return current;
+        }
+        const nextState = {
+          past: nextPast,
+          present: nextPresent,
+          future: nextFuture,
+        };
+        stateRef.current = nextState;
+        return nextState;
+      });
+    },
+    []
+  );
+
   return {
     proforma: state.present,
     canUndo: state.past.length > 0,
@@ -402,6 +474,7 @@ export function useProformaUndoRedo(
     redoCount: state.future.length,
     updateProforma,
     patchSeguimientoWithoutUndo,
+    patchImagesFromServerWithoutUndo,
     resetProforma,
     undo,
     redo,

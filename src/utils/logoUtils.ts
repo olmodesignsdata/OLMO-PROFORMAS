@@ -463,12 +463,13 @@ export async function processProductImageFile(file: File): Promise<LogoAsset> {
   const naturalW = img.naturalWidth || 400;
   const naturalH = img.naturalHeight || 300;
 
-  const maxDim = 760;
-  const scale = Math.min(1, maxDim / Math.max(naturalW, naturalH));
+  const maxWidth = 800;
+  const maxHeight = 1200;
+  const scale = Math.min(1, maxWidth / naturalW, maxHeight / naturalH);
   const targetW = Math.max(1, Math.round(naturalW * scale));
   const targetH = Math.max(1, Math.round(naturalH * scale));
 
-  if (scale === 1 && rawDataUrl.length < 48_000) {
+  if (scale === 1 && rawDataUrl.length < 24_000) {
     return {
       id,
       name: cleanName,
@@ -497,30 +498,19 @@ export async function processProductImageFile(file: File): Promise<LogoAsset> {
     file.type === 'image/webp' ||
     /\.(png|webp)$/i.test(file.name);
 
-  if (!isPngOrWebp) {
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fillRect(0, 0, targetW, targetH);
+  if (isPngOrWebp) {
+    ctx.clearRect(0, 0, targetW, targetH);
     ctx.drawImage(img, 0, 0, targetW, targetH);
-    return {
-      id,
-      name: cleanName,
-      dataUrl: canvas.toDataURL('image/jpeg', 0.8),
-      width: targetW,
-      height: targetH,
-    };
-  }
-
-  ctx.clearRect(0, 0, targetW, targetH);
-  ctx.drawImage(img, 0, 0, targetW, targetH);
-  const pngCandidate = canvas.toDataURL('image/png');
-  if (pngCandidate.length <= 75_000) {
-    return {
-      id,
-      name: cleanName,
-      dataUrl: pngCandidate,
-      width: targetW,
-      height: targetH,
-    };
+    const pngCandidate = canvas.toDataURL('image/png');
+    if (pngCandidate.length <= 24_000) {
+      return {
+        id,
+        name: cleanName,
+        dataUrl: pngCandidate,
+        width: targetW,
+        height: targetH,
+      };
+    }
   }
 
   ctx.fillStyle = '#FFFFFF';
@@ -529,7 +519,7 @@ export async function processProductImageFile(file: File): Promise<LogoAsset> {
   return {
     id,
     name: cleanName,
-    dataUrl: canvas.toDataURL('image/jpeg', 0.8),
+    dataUrl: canvas.toDataURL('image/jpeg', 0.65),
     width: targetW,
     height: targetH,
   };
@@ -624,12 +614,12 @@ export async function prepareProformaImagesForSheet(
   }
 
   const tiers: Array<{ maxDim: number; quality: number }> = [
-    { maxDim: 600, quality: 0.76 },
-    { maxDim: 460, quality: 0.68 },
-    { maxDim: 350, quality: 0.58 },
-    { maxDim: 260, quality: 0.5 },
-    { maxDim: 190, quality: 0.42 },
-    { maxDim: 140, quality: 0.34 },
+    { maxDim: 800, quality: 0.65 },
+    { maxDim: 600, quality: 0.62 },
+    { maxDim: 460, quality: 0.56 },
+    { maxDim: 350, quality: 0.5 },
+    { maxDim: 260, quality: 0.44 },
+    { maxDim: 190, quality: 0.36 },
   ];
 
   let compressed = false;
@@ -738,7 +728,18 @@ async function fetchImageBlobWithTimeout(
     if (!resp.ok) return null;
     const blob = await resp.blob();
     if (blob.size <= 0) return null;
-    if (blob.type && !blob.type.startsWith('image/')) return null;
+    const lowerType = blob.type.toLowerCase();
+    if (
+      lowerType &&
+      !lowerType.startsWith('image/') &&
+      (lowerType.startsWith('text/') ||
+        lowerType.includes('json') ||
+        lowerType.includes('html') ||
+        lowerType.includes('xml') ||
+        lowerType.includes('javascript'))
+    ) {
+      return null;
+    }
     return blob;
   } catch {
     return null;
@@ -902,9 +903,9 @@ function encodeCanvasForStorage(
 ): string {
   if (preferPng) {
     const png = canvas.toDataURL('image/png');
-    if (png.length <= 240_000) return png;
+    if (png.length <= 60_000) return png;
   }
-  return canvas.toDataURL('image/jpeg', 0.86);
+  return canvas.toDataURL('image/jpeg', 0.65);
 }
 
 /**
@@ -920,7 +921,7 @@ export async function rotateImageSrc90(
 
   const naturalW = Math.max(1, img.naturalWidth || 400);
   const naturalH = Math.max(1, img.naturalHeight || 300);
-  const maxDim = 900;
+  const maxDim = 800;
   const scale = Math.min(1, maxDim / Math.max(naturalW, naturalH));
   const drawW = Math.max(1, Math.round(naturalW * scale));
   const drawH = Math.max(1, Math.round(naturalH * scale));
@@ -980,7 +981,7 @@ export async function cropImageSrc(
   const sw = Math.max(2, Math.min(rotatedW - sx, Math.round((cropPct.w / 100) * rotatedW)));
   const sh = Math.max(2, Math.min(rotatedH - sy, Math.round((cropPct.h / 100) * rotatedH)));
 
-  const maxDim = 900;
+  const maxDim = 800;
   const scale = Math.min(1, maxDim / Math.max(sw, sh));
   const outW = Math.max(1, Math.round(sw * scale));
   const outH = Math.max(1, Math.round(sh * scale));

@@ -39,6 +39,21 @@ import {
 import { getConnectionButtonClasses } from '../utils/connectionStyles';
 import { PdfIcon } from './PdfIcon';
 
+const ELEGANT_PALETTE_SWATCHES: Array<{ name: string; hex: string }> = [
+  { name: 'Azul Marino', hex: '#1E3A5F' },
+  { name: 'Azul Pizarra', hex: '#355C7D' },
+  { name: 'Verde Bosque', hex: '#264D3B' },
+  { name: 'Verde Salvia', hex: '#496A58' },
+  { name: 'Madera Nogal', hex: '#543829' },
+  { name: 'Madera Roble', hex: '#7B563B' },
+  { name: 'Terracota OLMO', hex: '#8C5A32' },
+  { name: 'Terracota Arcilla', hex: '#A8583B' },
+  { name: 'Grafito Medio', hex: '#4A4E57' },
+  { name: 'Grafito Oscuro', hex: '#343840' },
+  { name: 'Carbón', hex: '#22252A' },
+  { name: 'Carbón Profundo', hex: '#141619' },
+];
+
 interface TopBarProps {
   activeSection: AppSection;
   onSelectSection: (section: AppSection) => void;
@@ -140,6 +155,9 @@ export function TopBar({
   const [draftBackgroundColor, setDraftBackgroundColor] = useState(
     activeCustomPreset?.backgroundColor ?? '#F3F2EE'
   );
+  const [activeColorSlot, setActiveColorSlot] = useState<
+    'primary' | 'secondary' | 'background'
+  >('primary');
   const notifPanelRef = useRef<HTMLDivElement | null>(null);
   const fileMenuRef = useRef<HTMLDivElement | null>(null);
   const jsonImportInputRef = useRef<HTMLInputElement | null>(null);
@@ -1104,12 +1122,122 @@ export function TopBar({
                           className="w-full rounded border border-[#DCDAD3] bg-white px-2 py-1 text-[11px] text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
                         />
 
+                        <div className="space-y-1.5 rounded-md border border-[#DCDAD3] bg-white p-1.5 dark:border-zinc-700 dark:bg-zinc-900">
+                          <div className="flex items-center justify-between gap-1 text-[10px]">
+                            <span className="font-semibold text-zinc-600 dark:text-zinc-300">
+                              Paleta rápida:
+                            </span>
+                            <div className="inline-flex items-center gap-0.5 rounded bg-[#FAF9F6] p-0.5 dark:bg-zinc-800">
+                              {(
+                                [
+                                  { id: 'primary', label: 'Primario' },
+                                  { id: 'secondary', label: 'Tarjetas' },
+                                  { id: 'background', label: 'Fondo' },
+                                ] as const
+                              ).map((slot) => (
+                                <button
+                                  key={slot.id}
+                                  type="button"
+                                  onClick={() => setActiveColorSlot(slot.id)}
+                                  className={`rounded px-1.5 py-0.5 text-[9.5px] font-semibold transition-colors cursor-pointer ${
+                                    activeColorSlot === slot.id
+                                      ? 'bg-zinc-900 text-white dark:bg-[#C68B59] dark:text-zinc-950'
+                                      : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
+                                  }`}
+                                >
+                                  {slot.label}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+
+                          <div
+                            role="group"
+                            aria-label="Paleta de 12 colores predefinidos"
+                            className="grid grid-cols-6 gap-1.5"
+                          >
+                            {ELEGANT_PALETTE_SWATCHES.map((swatch) => {
+                              const currentSlotColor =
+                                activeColorSlot === 'primary'
+                                  ? draftPrimaryColor
+                                  : activeColorSlot === 'secondary'
+                                    ? draftSecondaryColor
+                                    : draftBackgroundColor;
+                              const isSelected =
+                                currentSlotColor.toUpperCase() ===
+                                swatch.hex.toUpperCase();
+                              return (
+                                <button
+                                  key={swatch.hex}
+                                  type="button"
+                                  title={`${swatch.name} (${swatch.hex})`}
+                                  aria-label={`Seleccionar ${swatch.name}`}
+                                  aria-pressed={isSelected}
+                                  onClick={() => {
+                                    const nextPrimary =
+                                      activeColorSlot === 'primary'
+                                        ? swatch.hex
+                                        : draftPrimaryColor;
+                                    const nextSecondary =
+                                      activeColorSlot === 'secondary'
+                                        ? swatch.hex
+                                        : draftSecondaryColor;
+                                    const nextBg =
+                                      activeColorSlot === 'background'
+                                        ? swatch.hex
+                                        : draftBackgroundColor;
+                                    if (activeColorSlot === 'primary') {
+                                      setDraftPrimaryColor(swatch.hex);
+                                    } else if (activeColorSlot === 'secondary') {
+                                      setDraftSecondaryColor(swatch.hex);
+                                    } else {
+                                      setDraftBackgroundColor(swatch.hex);
+                                    }
+                                    if (activeCustomPreset) {
+                                      onSaveCustomTheme({
+                                        ...activeCustomPreset,
+                                        name:
+                                          draftThemeName.trim() ||
+                                          activeCustomPreset.name,
+                                        primaryColor: nextPrimary,
+                                        secondaryColor: nextSecondary,
+                                        backgroundColor: nextBg,
+                                      });
+                                    }
+                                  }}
+                                  style={{ backgroundColor: swatch.hex }}
+                                  className={`relative flex h-6 w-full items-center justify-center rounded border transition-transform hover:scale-105 cursor-pointer ${
+                                    isSelected
+                                      ? 'border-zinc-900 ring-2 ring-[#8C5A32] ring-offset-1 dark:border-white dark:ring-[#C68B59]'
+                                      : 'border-black/20 dark:border-white/15'
+                                  }`}
+                                >
+                                  {isSelected && (
+                                    <Check
+                                      className="h-3 w-3 text-white drop-shadow-[0_1px_1px_rgba(0,0,0,0.85)]"
+                                      aria-hidden="true"
+                                    />
+                                  )}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+
                         <div className="grid grid-cols-3 gap-1.5 text-[10px] text-zinc-600 dark:text-zinc-300">
-                          <label className="flex flex-col items-center gap-1 rounded border border-[#DCDAD3] bg-white p-1 cursor-pointer dark:border-zinc-700 dark:bg-zinc-900">
+                          <label
+                            onClick={() => setActiveColorSlot('primary')}
+                            className={`flex flex-col items-center gap-1 rounded border bg-white p-1 cursor-pointer dark:bg-zinc-900 ${
+                              activeColorSlot === 'primary'
+                                ? 'border-[#8C5A32] dark:border-[#C68B59]'
+                                : 'border-[#DCDAD3] dark:border-zinc-700'
+                            }`}
+                          >
                             <span className="font-semibold">Primario</span>
                             <input
                               type="color"
                               value={draftPrimaryColor}
+                              onFocus={() => setActiveColorSlot('primary')}
                               onChange={(e) => {
                                 const nextColor = e.target.value;
                                 setDraftPrimaryColor(nextColor);
@@ -1126,11 +1254,19 @@ export function TopBar({
                               className="h-5 w-full cursor-pointer rounded border-0 bg-transparent p-0"
                             />
                           </label>
-                          <label className="flex flex-col items-center gap-1 rounded border border-[#DCDAD3] bg-white p-1 cursor-pointer dark:border-zinc-700 dark:bg-zinc-900">
+                          <label
+                            onClick={() => setActiveColorSlot('secondary')}
+                            className={`flex flex-col items-center gap-1 rounded border bg-white p-1 cursor-pointer dark:bg-zinc-900 ${
+                              activeColorSlot === 'secondary'
+                                ? 'border-[#8C5A32] dark:border-[#C68B59]'
+                                : 'border-[#DCDAD3] dark:border-zinc-700'
+                            }`}
+                          >
                             <span className="font-semibold">Tarjetas</span>
                             <input
                               type="color"
                               value={draftSecondaryColor}
+                              onFocus={() => setActiveColorSlot('secondary')}
                               onChange={(e) => {
                                 const nextColor = e.target.value;
                                 setDraftSecondaryColor(nextColor);
@@ -1147,11 +1283,19 @@ export function TopBar({
                               className="h-5 w-full cursor-pointer rounded border-0 bg-transparent p-0"
                             />
                           </label>
-                          <label className="flex flex-col items-center gap-1 rounded border border-[#DCDAD3] bg-white p-1 cursor-pointer dark:border-zinc-700 dark:bg-zinc-900">
+                          <label
+                            onClick={() => setActiveColorSlot('background')}
+                            className={`flex flex-col items-center gap-1 rounded border bg-white p-1 cursor-pointer dark:bg-zinc-900 ${
+                              activeColorSlot === 'background'
+                                ? 'border-[#8C5A32] dark:border-[#C68B59]'
+                                : 'border-[#DCDAD3] dark:border-zinc-700'
+                            }`}
+                          >
                             <span className="font-semibold">Fondo</span>
                             <input
                               type="color"
                               value={draftBackgroundColor}
+                              onFocus={() => setActiveColorSlot('background')}
                               onChange={(e) => {
                                 const nextColor = e.target.value;
                                 setDraftBackgroundColor(nextColor);
