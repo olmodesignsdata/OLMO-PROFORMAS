@@ -1,5 +1,9 @@
 import * as XLSX from 'xlsx';
 import { ProductLineItem } from '../types/proforma';
+import {
+  ExcelImagesExtractionResult,
+  extractImagesFromExcelBuffer,
+} from './excelImagesImport';
 
 export const DEFAULT_IMPORT_SHEET_NAME = 'EXPORTACION';
 export const DEFAULT_CLIENTS_SHEET_NAME = 'CLIENTES';
@@ -597,6 +601,7 @@ export interface LoadedExcelWorkbook {
   workbook: XLSX.WorkBook;
   sheetNames: string[];
   defaultSheet: string;
+  extractedImages?: ExcelImagesExtractionResult;
 }
 
 export function isSpreadsheetExcelFile(file: File): boolean {
@@ -660,11 +665,23 @@ export async function readExcelWorkbookFile(
 
   const defaultSheet = priorityMatch || preferredMatch || sheetNames[0];
 
+  let extractedImages: ExcelImagesExtractionResult | undefined;
+  if (
+    file.name.toLowerCase().endsWith('.xlsx') &&
+    sheetNames.some((name) => normalizeSheetName(name) === 'imagenes')
+  ) {
+    extractedImages = await extractImagesFromExcelBuffer(
+      buffer,
+      workbook
+    ).catch(() => undefined);
+  }
+
   return {
     fileName: file.name,
     workbook,
     sheetNames,
     defaultSheet,
+    extractedImages,
   };
 }
 

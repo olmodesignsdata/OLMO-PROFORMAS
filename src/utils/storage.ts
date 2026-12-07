@@ -225,7 +225,7 @@ function stripInlineBase64FromProforma(
         const src = ref.imageDataUrl?.trim() ?? '';
         if (src.startsWith('data:image/') && src.length > minCharsThreshold) {
           changed = true;
-          return { ...ref, imageDataUrl: '' };
+          return { ...ref, imageDataUrl: '', missingImage: true };
         }
         return ref;
       })

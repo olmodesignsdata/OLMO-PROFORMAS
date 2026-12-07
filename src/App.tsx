@@ -102,6 +102,7 @@ import {
   formatMoney,
   formatProformaNumberLabel,
   isProformaDraft,
+  isVisualReferenceActive,
 } from './utils/formatters';
 import {
   ClientImportRow,
@@ -342,8 +343,8 @@ function hasProformaUserContent(current: ProformaData): boolean {
     return true;
   }
 
-  const hasVisualRefs = (current.visualReferences ?? []).some(
-    (ref) => ref.imageDataUrl.trim() || ref.caption.trim()
+  const hasVisualRefs = (current.visualReferences ?? []).some((ref) =>
+    isVisualReferenceActive(ref)
   );
   if (hasVisualRefs) return true;
 
@@ -484,7 +485,7 @@ function applyServerDriveImageUrls(
       srvUrl !== curUrl
     ) {
       changed = true;
-      return { ...ref, imageDataUrl: srvUrl };
+      return { ...ref, imageDataUrl: srvUrl, missingImage: undefined };
     }
     return ref;
   });

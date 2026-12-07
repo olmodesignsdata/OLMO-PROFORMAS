@@ -13,6 +13,7 @@ import {
   ReminderNotifyFrequency,
   SavedProformaRecord,
   TerminoTemplate,
+  VisualReferenceItem,
 } from '../types/proforma';
 import {
   computeProformaTotals,
@@ -604,7 +605,7 @@ function applyCachedDriveRefs(proforma: ProformaData): ProformaData {
     const cachedUrl = key ? uploadedImageDriveRefCache.get(key) : undefined;
     if (cachedUrl) {
       changed = true;
-      return { ...ref, imageDataUrl: cachedUrl };
+      return { ...ref, imageDataUrl: cachedUrl, missingImage: undefined };
     }
     return ref;
   });
@@ -958,7 +959,7 @@ function mergeServerReturnedProforma(
       if (origRef) {
         rememberDriveRefMapping(origRef.imageDataUrl, resolvedUrl);
       }
-      return { ...ref, imageDataUrl: resolvedUrl };
+      return { ...ref, imageDataUrl: resolvedUrl, missingImage: undefined };
     }
     return ref;
   });
@@ -1859,51 +1860,104 @@ function hydrateProformaFromPartial(
     items,
     visualReferences: Array.isArray(partial.visualReferences)
       ? partial.visualReferences
-          .filter((r) => r && typeof r.imageDataUrl === 'string')
-          .map((r, idx) => ({
-            id: r.id || `vref-sheet-${consecutivo}-${idx}`,
-            slotIndex: typeof r.slotIndex === 'number' ? r.slotIndex : idx,
-            imageDataUrl: String(r.imageDataUrl ?? ''),
-            name: typeof r.name === 'string' ? r.name : undefined,
-            caption: String(r.caption ?? ''),
-            size:
-              r.size === 'small' || r.size === 'medium' || r.size === 'large'
-                ? r.size
-                : undefined,
-            rotation:
-              r.rotation === 0 ||
-              r.rotation === 90 ||
-              r.rotation === 180 ||
-              r.rotation === 270
-                ? r.rotation
-                : undefined,
-            customWidthPct:
+          .filter((r): r is VisualReferenceItem => Boolean(r && typeof r === 'object'))
+          .map((r, idx) => {
+            const rawRecord = r as unknown as Record<string, unknown>;
+            const rawSrc =
+              typeof r.imageDataUrl === 'string'
+                ? r.imageDataUrl
+                : typeof rawRecord.imageSrc === 'string'
+                  ? rawRecord.imageSrc
+                  : typeof rawRecord.imageData === 'string'
+                    ? rawRecord.imageData
+                    : typeof rawRecord.url === 'string'
+                      ? rawRecord.url
+                      : '';
+            const cleanSrc = String(rawSrc ?? '').trim();
+            const caption = String(r.caption ?? '');
+            const name = typeof r.name === 'string' ? r.name : undefined;
+            const width =
+              typeof r.width === 'number' &&
+              Number.isFinite(r.width) &&
+              r.width > 0
+                ? Math.round(r.width)
+                : undefined;
+            const height =
+              typeof r.height === 'number' &&
+              Number.isFinite(r.height) &&
+              r.height > 0
+                ? Math.round(r.height)
+                : undefined;
+            const customWidthPct =
               typeof r.customWidthPct === 'number' &&
               Number.isFinite(r.customWidthPct)
                 ? r.customWidthPct
-                : undefined,
-            customHeightPx:
+                : undefined;
+            const customHeightPx =
               typeof r.customHeightPx === 'number' &&
               Number.isFinite(r.customHeightPx)
                 ? r.customHeightPx
-                : undefined,
-            fitMode:
-              r.fitMode === 'contain' || r.fitMode === 'cover'
-                ? r.fitMode
-                : undefined,
-            cropZoom:
-              typeof r.cropZoom === 'number' && Number.isFinite(r.cropZoom)
-                ? r.cropZoom
-                : undefined,
-            cropX:
-              typeof r.cropX === 'number' && Number.isFinite(r.cropX)
-                ? r.cropX
-                : undefined,
-            cropY:
-              typeof r.cropY === 'number' && Number.isFinite(r.cropY)
-                ? r.cropY
-                : undefined,
-          }))
+                : undefined;
+            const hasMeta = Boolean(
+              r.missingImage ||
+                caption.trim() ||
+                name?.trim() ||
+                width ||
+                height ||
+                customWidthPct !== undefined ||
+                customHeightPx !== undefined
+            );
+            const missingImage = Boolean(r.missingImage) || (!cleanSrc && hasMeta);
+
+            return {
+              id: r.id || `vref-sheet-${consecutivo}-${idx}`,
+              slotIndex: typeof r.slotIndex === 'number' ? r.slotIndex : idx,
+              imageDataUrl: cleanSrc,
+              name,
+              caption,
+              size:
+                r.size === 'small' || r.size === 'medium' || r.size === 'large'
+                  ? r.size
+                  : undefined,
+              width,
+              height,
+              missingImage: missingImage ? true : undefined,
+              rotation:
+                r.rotation === 0 ||
+                r.rotation === 90 ||
+                r.rotation === 180 ||
+                r.rotation === 270
+                  ? r.rotation
+                  : undefined,
+              customWidthPct,
+              customHeightPx,
+              fitMode:
+                r.fitMode === 'contain' || r.fitMode === 'cover'
+                  ? r.fitMode
+                  : undefined,
+              cropZoom:
+                typeof r.cropZoom === 'number' && Number.isFinite(r.cropZoom)
+                  ? r.cropZoom
+                  : undefined,
+              cropX:
+                typeof r.cropX === 'number' && Number.isFinite(r.cropX)
+                  ? r.cropX
+                  : undefined,
+              cropY:
+                typeof r.cropY === 'number' && Number.isFinite(r.cropY)
+                  ? r.cropY
+                  : undefined,
+            };
+          })
+          .filter(
+            (ref) =>
+              Boolean(ref.imageDataUrl) ||
+              Boolean(ref.missingImage) ||
+              Boolean(ref.caption.trim()) ||
+              Boolean(ref.name?.trim()) ||
+              Boolean(ref.width) ||
+              Boolean(ref.height)
+          )
       : [],
     taxRate:
       typeof partial.taxRate === 'number' && Number.isFinite(partial.taxRate)

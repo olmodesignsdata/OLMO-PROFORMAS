@@ -77,15 +77,18 @@ import {
   getCurrencyCode,
   getVisualReferenceBoxHeightPx,
   getVisualReferenceWidthPct,
+  isVisualReferenceActive,
   normalizeSpreadsheetParagraphs,
   normalizeVisualReferenceSize,
 } from '../utils/formatters';
+import { extractImagesFromExcelFile } from '../utils/excelImagesImport';
 import {
   DEFAULT_IMPORT_SHEET_NAME,
   fetchAndParseGoogleSheetProducts,
   GoogleSheetsImportResult,
   isSpreadsheetExcelFile,
   LoadedExcelWorkbook,
+  normalizeSheetName,
   parseUploadedSpreadsheetFile,
   parseWorkbookSheetByName,
   readExcelWorkbookFile,
@@ -101,7 +104,10 @@ import { ClientDraftPayload } from './ClientsView';
 import { GoogleSheetShortcutButton } from './GoogleSheetShortcutButton';
 import { ResilientImage } from './ResilientImage';
 import { VisualRefImageEditorModal } from './VisualRefImageEditorModal';
-import { VisualRefImageFrame } from './VisualRefImageFrame';
+import {
+  VisualRefImageFrame,
+  VisualRefMissingPlaceholder,
+} from './VisualRefImageFrame';
 
 interface EditorPanelProps {
   data: ProformaData;
@@ -276,6 +282,19 @@ export function EditorPanel({
     null
   );
   const [selectedExcelSheet, setSelectedExcelSheet] = useState('');
+  const [excelImagesStrategy, setExcelImagesStrategy] = useState<
+    'replace' | 'append'
+  >('replace');
+  const [
+    includeExcelImagesOnProductImport,
+    setIncludeExcelImagesOnProductImport,
+  ] = useState(true);
+  const [excelVisualImportLoading, setExcelVisualImportLoading] =
+    useState(false);
+  const [excelVisualImportStatus, setExcelVisualImportStatus] = useState<{
+    text: string;
+    isError?: boolean;
+  } | null>(null);
   const [savedBanner, setSavedBanner] = useState<string | null>(null);
   const [visualRefError, setVisualRefError] = useState<string | null>(null);
   const [productSearchQuery, setProductSearchQuery] = useState('');
@@ -336,6 +355,7 @@ export function EditorPanel({
 
   const mainLogoInputRef = useRef<HTMLInputElement | null>(null);
   const spreadsheetFileInputRef = useRef<HTMLInputElement | null>(null);
+  const visualRefsExcelInputRef = useRef<HTMLInputElement | null>(null);
   const footerLogoInputRefs = useRef<Array<HTMLInputElement | null>>([
     null,
     null,
@@ -788,6 +808,40 @@ export function EditorPanel({
     }
   };
 
+  const applyExtractedExcelImagesToProforma = (
+    incomingImages: VisualReferenceItem[],
+    mode: 'replace' | 'append'
+  ): number => {
+    if (!Array.isArray(incomingImages) || incomingImages.length === 0) {
+      return 0;
+    }
+
+    const clonedIncoming = incomingImages.map((img, idx) => ({
+      ...img,
+      id: `vref-xlsx-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+    }));
+
+    setShowStarterVisualRefs(true);
+    setVisualRefError(null);
+    onChange((prev) => {
+      const existingActive =
+        mode === 'append'
+          ? (prev.visualReferences ?? []).filter((r) =>
+              isVisualReferenceActive(r)
+            )
+          : [];
+      const merged = [...existingActive, ...clonedIncoming].map((item, idx) => ({
+        ...item,
+        slotIndex: idx,
+      }));
+      return {
+        ...prev,
+        visualReferences: merged,
+      };
+    });
+    return clonedIncoming.length;
+  };
+
   const handleSpreadsheetFileUpload = async (
     e: ChangeEvent<HTMLInputElement>
   ) => {
@@ -803,10 +857,15 @@ export function EditorPanel({
         const loaded = await readExcelWorkbookFile(file, targetSheetName);
         setLoadedExcel(loaded);
         setSelectedExcelSheet(loaded.defaultSheet);
+        const imgsCount = loaded.extractedImages?.images.length ?? 0;
+        const imgNote =
+          loaded.extractedImages?.sheetFound && imgsCount > 0
+            ? ` También se detectaron ${imgsCount} imagen(es) en la hoja "${loaded.extractedImages.sheetName}".`
+            : '';
         setSheetsStatus({
           text: `Archivo "${loaded.fileName}" cargado (${loaded.sheetNames.length} ${
             loaded.sheetNames.length === 1 ? 'hoja' : 'hojas'
-          }). Hoja preseleccionada: "${loaded.defaultSheet}". Puedes cambiar la hoja en el desplegable y hacer clic en "Importar hoja".`,
+          }). Hoja preseleccionada: "${loaded.defaultSheet}". Puedes cambiar la hoja en el desplegable y hacer clic en "Importar hoja".${imgNote}`,
         });
       } else {
         setLoadedExcel(null);
@@ -834,10 +893,44 @@ export function EditorPanel({
     }
   };
 
+  const handleImportOnlyExcelImagesFromLoaded = () => {
+    if (!loadedExcel?.extractedImages) return;
+    const imgs = loadedExcel.extractedImages.images;
+    if (imgs.length === 0) {
+      setSheetsStatus({
+        text:
+          loadedExcel.extractedImages.warning ||
+          'No se encontraron imágenes incrustadas en la hoja "IMAGENES".',
+        isError: true,
+      });
+      return;
+    }
+    const count = applyExtractedExcelImagesToProforma(
+      imgs,
+      excelImagesStrategy
+    );
+    const modeLabel =
+      excelImagesStrategy === 'append' ? 'añadida(s)' : 'importada(s) (reemplazando existentes)';
+    setSheetsStatus({
+      text: `Hoja "${loadedExcel.extractedImages.sheetName}": ${count} imagen(es) ${modeLabel} en Referencias Visuales.${
+        loadedExcel.extractedImages.warning
+          ? ` (${loadedExcel.extractedImages.warning})`
+          : ''
+      }`,
+    });
+    flashBanner(`${count} referencia(s) visual(es) importada(s) desde Excel.`);
+  };
+
   const handleImportSelectedExcelSheet = () => {
     if (!loadedExcel) return;
     const sheetToRead = selectedExcelSheet || loadedExcel.defaultSheet;
     setSheetsStatus(null);
+
+    if (normalizeSheetName(sheetToRead) === 'imagenes') {
+      handleImportOnlyExcelImagesFromLoaded();
+      return;
+    }
+
     try {
       const result = parseWorkbookSheetByName(
         loadedExcel.workbook,
@@ -849,6 +942,25 @@ export function EditorPanel({
         'import',
         `Archivo "${loadedExcel.fileName}"`
       );
+
+      const extracted = loadedExcel.extractedImages;
+      if (
+        includeExcelImagesOnProductImport &&
+        extracted &&
+        extracted.images.length > 0
+      ) {
+        const imgCount = applyExtractedExcelImagesToProforma(
+          extracted.images,
+          excelImagesStrategy
+        );
+        const modeDesc =
+          excelImagesStrategy === 'append'
+            ? 'añadidas a las existentes'
+            : 'reemplazando las existentes';
+        setSheetsStatus((prev) => ({
+          text: `${prev?.text ?? ''} + ${imgCount} imagen(es) de la hoja "${extracted.sheetName}" (${modeDesc}).`,
+        }));
+      }
     } catch (err) {
       setSheetsStatus({
         text:
@@ -1263,6 +1375,9 @@ export function EditorPanel({
       upsertVisualRefPatch(refId, {
         imageDataUrl: processed.dataUrl,
         name: processed.name,
+        width: processed.width,
+        height: processed.height,
+        missingImage: false,
       });
       setVisualRefUrlInputs((prev) => ({ ...prev, [refId]: '' }));
     } catch (err) {
@@ -1276,6 +1391,61 @@ export function EditorPanel({
     }
   };
 
+  const handleImportVisualRefsFromExcelFile = async (
+    e: ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setExcelVisualImportLoading(true);
+    setExcelVisualImportStatus(null);
+    setVisualRefError(null);
+    try {
+      const extracted = await extractImagesFromExcelFile(file);
+      if (!extracted.sheetFound) {
+        setExcelVisualImportStatus({
+          text: `El archivo "${file.name}" no contiene una hoja llamada "IMAGENES".`,
+          isError: true,
+        });
+        return;
+      }
+      if (extracted.images.length === 0) {
+        setExcelVisualImportStatus({
+          text:
+            extracted.warning ||
+            `La hoja "${extracted.sheetName}" de "${file.name}" no contiene imágenes incrustadas.`,
+          isError: true,
+        });
+        return;
+      }
+      const count = applyExtractedExcelImagesToProforma(
+        extracted.images,
+        excelImagesStrategy
+      );
+      const modeDesc =
+        excelImagesStrategy === 'append'
+          ? 'añadida(s) al final de las existentes'
+          : 'importada(s) reemplazando las existentes';
+      setExcelVisualImportStatus({
+        text: `"${file.name}" (hoja "${extracted.sheetName}"): ${count} imagen(es) ${modeDesc}.${
+          extracted.warning ? ` ${extracted.warning}` : ''
+        }`,
+      });
+      flashBanner(`${count} imagen(es) importada(s) desde hoja IMAGENES.`);
+    } catch (err) {
+      setExcelVisualImportStatus({
+        text:
+          err instanceof Error
+            ? err.message
+            : 'No se pudo procesar el archivo .xlsx.',
+        isError: true,
+      });
+    } finally {
+      setExcelVisualImportLoading(false);
+    }
+  };
+
   const handleLoadVisualRefUrl = async (refId: string, slotPos: number) => {
     const rawUrl = visualRefUrlInputs[refId] ?? '';
     setVisualRefError(null);
@@ -1286,6 +1456,7 @@ export function EditorPanel({
       upsertVisualRefPatch(refId, {
         imageDataUrl: resolved.url,
         name: resolved.name,
+        missingImage: false,
       });
       setVisualRefUrlInputs((prev) => ({ ...prev, [refId]: resolved.url }));
       flashBanner(
@@ -1353,6 +1524,9 @@ export function EditorPanel({
     upsertVisualRefPatch(refId, {
       imageDataUrl: '',
       name: '',
+      width: undefined,
+      height: undefined,
+      missingImage: undefined,
       rotation: 0,
       fitMode: 'contain',
       cropZoom: 1,
@@ -1676,7 +1850,7 @@ export function EditorPanel({
     Boolean(aranScriptUrl.trim()) && aranLastStatus !== 'error';
 
   const activeVisualRefsCount = (data.visualReferences ?? []).filter((r) =>
-    r.imageDataUrl.trim()
+    isVisualReferenceActive(r)
   ).length;
 
   const tabs: Array<{ id: EditorTab; label: string }> = [
@@ -3029,6 +3203,87 @@ export function EditorPanel({
                             <span>Importar hoja</span>
                           </button>
                         </div>
+
+                        {loadedExcel.extractedImages?.sheetFound && (
+                          <div className="rounded border border-[#DCDAD3] bg-white p-2.5 space-y-2 dark:border-zinc-700 dark:bg-zinc-900">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="text-[11px] font-semibold text-zinc-800 dark:text-zinc-200">
+                                Hoja "{loadedExcel.extractedImages.sheetName}":{" "}
+                                {loadedExcel.extractedImages.images.length}{" "}
+                                imagen(es) encontrada(s)
+                              </span>
+                              {loadedExcel.extractedImages.images.length > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={handleImportOnlyExcelImagesFromLoaded}
+                                  className="inline-flex items-center gap-1 rounded border border-[#DCDAD3] bg-[#FAF9F6] px-2.5 py-1 text-[11px] font-semibold text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700 cursor-pointer"
+                                >
+                                  <ImagePlus className="h-3 w-3 text-[#8C5A32] dark:text-amber-400" />
+                                  <span>Importar solo imágenes</span>
+                                </button>
+                              )}
+                            </div>
+
+                            {loadedExcel.extractedImages.images.length > 0 ? (
+                              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                                <div className="flex flex-wrap items-center gap-3">
+                                  <label className="inline-flex items-center gap-1 cursor-pointer">
+                                    <input
+                                      type="radio"
+                                      name="excel-images-strategy-products"
+                                      checked={excelImagesStrategy === 'replace'}
+                                      onChange={() =>
+                                        setExcelImagesStrategy('replace')
+                                      }
+                                      className="accent-[#8C5A32]"
+                                    />
+                                    <span className="text-zinc-700 dark:text-zinc-300">
+                                      Reemplazar existentes
+                                    </span>
+                                  </label>
+                                  <label className="inline-flex items-center gap-1 cursor-pointer">
+                                    <input
+                                      type="radio"
+                                      name="excel-images-strategy-products"
+                                      checked={excelImagesStrategy === 'append'}
+                                      onChange={() =>
+                                        setExcelImagesStrategy('append')
+                                      }
+                                      className="accent-[#8C5A32]"
+                                    />
+                                    <span className="text-zinc-700 dark:text-zinc-300">
+                                      Añadir a existentes
+                                    </span>
+                                  </label>
+                                </div>
+                                {normalizeSheetName(selectedExcelSheet) !==
+                                  'imagenes' && (
+                                  <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                                    <input
+                                      type="checkbox"
+                                      checked={
+                                        includeExcelImagesOnProductImport
+                                      }
+                                      onChange={(e) =>
+                                        setIncludeExcelImagesOnProductImport(
+                                          e.target.checked
+                                        )
+                                      }
+                                      className="accent-[#8C5A32]"
+                                    />
+                                    <span className="text-zinc-600 dark:text-zinc-400">
+                                      Incluir al importar hoja
+                                    </span>
+                                  </label>
+                                )}
+                              </div>
+                            ) : loadedExcel.extractedImages.warning ? (
+                              <p className="text-[11px] text-amber-700 dark:text-amber-300">
+                                {loadedExcel.extractedImages.warning}
+                              </p>
+                            ) : null}
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
@@ -3885,6 +4140,85 @@ export function EditorPanel({
               </div>
             )}
 
+            <input
+              ref={visualRefsExcelInputRef}
+              type="file"
+              accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+              onChange={(e) => {
+                void handleImportVisualRefsFromExcelFile(e);
+              }}
+              className="hidden"
+              aria-label="Importar imágenes desde hoja IMAGENES de Excel (.xlsx)"
+            />
+
+            <div className="rounded-lg border border-[#E5E4DF] bg-[#FAF9F6] px-3 py-2.5 dark:border-zinc-800 dark:bg-zinc-800/40">
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
+                <div className="min-w-0 flex-1">
+                  <div className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">
+                    Importación masiva desde Excel (.xlsx · hoja "IMAGENES")
+                  </div>
+                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                    Extrae todas las imágenes incrustadas en la hoja "IMAGENES" junto con su texto cercano y tamaño inicial.
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                  <div className="inline-flex items-center gap-2 rounded border border-[#DCDAD3] bg-white px-2 py-1 text-[11px] dark:border-zinc-700 dark:bg-zinc-900">
+                    <label className="inline-flex items-center gap-1 cursor-pointer">
+                      <input
+                        type="radio"
+                        name="visual-refs-excel-strategy"
+                        checked={excelImagesStrategy === 'replace'}
+                        onChange={() => setExcelImagesStrategy('replace')}
+                        className="accent-[#8C5A32]"
+                      />
+                      <span className="font-medium text-zinc-700 dark:text-zinc-300">
+                        Reemplazar existentes
+                      </span>
+                    </label>
+                    <label className="inline-flex items-center gap-1 cursor-pointer">
+                      <input
+                        type="radio"
+                        name="visual-refs-excel-strategy"
+                        checked={excelImagesStrategy === 'append'}
+                        onChange={() => setExcelImagesStrategy('append')}
+                        className="accent-[#8C5A32]"
+                      />
+                      <span className="font-medium text-zinc-700 dark:text-zinc-300">
+                        Añadir a existentes
+                      </span>
+                    </label>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={excelVisualImportLoading}
+                    onClick={() => visualRefsExcelInputRef.current?.click()}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-[#DCDAD3] bg-white px-3 py-1.5 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800 whitespace-nowrap cursor-pointer"
+                  >
+                    {excelVisualImportLoading ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <FileSpreadsheet className="h-3.5 w-3.5 text-[#8C5A32] dark:text-amber-400" />
+                    )}
+                    <span>Importar .xlsx</span>
+                  </button>
+                </div>
+              </div>
+
+              {excelVisualImportStatus && (
+                <p
+                  className={`mt-2 rounded border px-2.5 py-1.5 text-[11px] ${
+                    excelVisualImportStatus.isError
+                      ? 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200'
+                      : 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200'
+                  }`}
+                >
+                  {excelVisualImportStatus.text}
+                </p>
+              )}
+            </div>
+
             {editorVisualRefs.length === 0 ? (
               <div className="rounded-lg border border-dashed border-[#DCDAD3] bg-[#FAF9F6] px-4 py-8 text-center dark:border-zinc-700 dark:bg-zinc-800/40">
                 <p className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
@@ -4178,7 +4512,12 @@ export function EditorPanel({
                       </div>
 
                       <div
-                        className={`relative mb-2 flex items-center justify-center overflow-hidden rounded border border-[#E5E4DF] bg-white p-1.5 dark:border-zinc-700 ${
+                        className={`relative mb-2 flex items-center justify-center overflow-hidden rounded border border-[#E5E4DF] ${
+                          entry.missingImage ||
+                          (!hasImage && isVisualReferenceActive(entry))
+                            ? 'bg-[#e5e7eb] p-1'
+                            : 'bg-white p-1.5'
+                        } dark:border-zinc-700 ${
                           currentSize === 'large'
                             ? 'h-40'
                             : currentSize === 'small'
@@ -4186,7 +4525,7 @@ export function EditorPanel({
                               : 'h-24'
                         }`}
                       >
-                        {hasImage ? (
+                        {hasImage && !entry.missingImage ? (
                           <>
                             <VisualRefImageFrame
                               item={entry}
@@ -4194,11 +4533,6 @@ export function EditorPanel({
                                 entry.caption.trim() ||
                                 entry.name ||
                                 `Referencia ${idx + 1}`
-                              }
-                              fallback={
-                                <span className="text-[11px] text-amber-700">
-                                  No se pudo previsualizar este enlace
-                                </span>
                               }
                             />
                             <button
@@ -4211,6 +4545,8 @@ export function EditorPanel({
                               <Maximize2 className="h-3 w-3" />
                             </button>
                           </>
+                        ) : entry.missingImage || isVisualReferenceActive(entry) ? (
+                          <VisualRefMissingPlaceholder item={entry} />
                         ) : (
                           <span className="text-[11px] text-zinc-400">
                             Sin imagen cargada

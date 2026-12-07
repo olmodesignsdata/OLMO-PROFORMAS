@@ -303,6 +303,31 @@ export function normalizeVisualReferenceSize(
   return 'medium';
 }
 
+export function isVisualReferenceActive(
+  ref?: {
+    imageDataUrl?: string;
+    missingImage?: boolean;
+    caption?: string;
+    name?: string;
+    width?: number;
+    height?: number;
+    customWidthPct?: number;
+    customHeightPx?: number;
+  } | null
+): boolean {
+  if (!ref) return false;
+  return Boolean(
+    ref.imageDataUrl?.trim() ||
+      ref.missingImage ||
+      ref.caption?.trim() ||
+      ref.name?.trim() ||
+      (typeof ref.width === 'number' && Number.isFinite(ref.width) && ref.width > 0) ||
+      (typeof ref.height === 'number' && Number.isFinite(ref.height) && ref.height > 0) ||
+      (typeof ref.customWidthPct === 'number' && Number.isFinite(ref.customWidthPct)) ||
+      (typeof ref.customHeightPx === 'number' && Number.isFinite(ref.customHeightPx))
+  );
+}
+
 export function normalizeVisualReferenceFitMode(
   fitMode?: string
 ): VisualReferenceFitMode {

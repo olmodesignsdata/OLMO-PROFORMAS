@@ -37,7 +37,7 @@ function readFileAsDataUrl(file: File): Promise<string> {
   });
 }
 
-function loadImageElement(src: string): Promise<HTMLImageElement> {
+export function loadImageElement(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => resolve(img);

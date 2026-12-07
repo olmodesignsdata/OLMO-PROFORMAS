@@ -38,6 +38,9 @@ export interface VisualReferenceItem {
   name?: string;
   caption: string;
   size?: VisualReferenceSize;
+  width?: number;
+  height?: number;
+  missingImage?: boolean;
   rotation?: number;
   customWidthPct?: number;
   customHeightPx?: number;

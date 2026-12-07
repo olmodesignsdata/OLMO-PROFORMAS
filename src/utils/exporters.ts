@@ -26,6 +26,7 @@ import {
   getVisualReferenceBoxHeightPx,
   getVisualReferenceWidthPct,
   isProformaDraft,
+  isVisualReferenceActive,
   normalizeSpreadsheetParagraphs,
   normalizeVisualReferenceFitMode,
   packVisualReferenceRows,
@@ -318,13 +319,14 @@ export async function generateProformaPDF(
   const gridGapMm = 5;
   const imgPadMm = 3;
   const loadedVisualRefs = [...(data.visualReferences ?? [])]
-    .filter((ref) => Boolean(ref.imageDataUrl?.trim()))
+    .filter((ref) => isVisualReferenceActive(ref))
     .sort((a, b) => a.slotIndex - b.slotIndex);
   const packedVisualSourceRows = packVisualReferenceRows(loadedVisualRefs);
 
   interface PreparedPdfVisualRef {
     item: VisualReferenceItem;
-    raster: RasterizedPdfLogo;
+    raster: RasterizedPdfLogo | null;
+    fallbackLabel: string;
     caption: string;
     cardW: number;
     imgBoxH: number;
@@ -337,50 +339,50 @@ export async function generateProformaPDF(
       0
     );
     const usableW = contentWidth - gridGapMm * Math.max(0, row.length - 1);
-    const preparedRow = (
-      await Promise.all(
-        row.map(async (ref) => {
-          const rawPct = getVisualReferenceWidthPct(ref);
-          const effectivePct =
-            totalRowPct > 100 ? (rawPct / totalRowPct) * 100 : rawPct;
-          const cardW = Math.max(30, (usableW * effectivePct) / 100);
-          const imgBoxH = Math.max(
-            24,
-            Math.min(
-              105,
-              Math.round(getVisualReferenceBoxHeightPx(ref) * (50 / 204) * 10) /
-                10
-            )
-          );
-          const targetAspectRatio = Math.max(
-            0.3,
-            (cardW - imgPadMm * 2) / imgBoxH
-          );
-          const raster = await rasterizeVisualRefForPdf({
-            src: ref.imageDataUrl,
-            rotation: ref.rotation,
-            fitMode: normalizeVisualReferenceFitMode(ref.fitMode),
-            cropZoom: ref.cropZoom,
-            cropX: ref.cropX,
-            cropY: ref.cropY,
-            targetAspectRatio,
-          });
-          if (!raster) {
-            if (!ref.imageDataUrl.trim().startsWith('data:')) {
-              skippedExternalImages++;
-            }
-            return null;
-          }
-          return {
-            item: ref,
-            raster,
-            caption: ref.caption.trim(),
-            cardW,
-            imgBoxH,
-          };
-        })
-      )
-    ).filter((entry): entry is PreparedPdfVisualRef => entry !== null);
+    const preparedRow = await Promise.all(
+      row.map(async (ref) => {
+        const rawPct = getVisualReferenceWidthPct(ref);
+        const effectivePct =
+          totalRowPct > 100 ? (rawPct / totalRowPct) * 100 : rawPct;
+        const cardW = Math.max(30, (usableW * effectivePct) / 100);
+        const imgBoxH = Math.max(
+          24,
+          Math.min(
+            105,
+            Math.round(getVisualReferenceBoxHeightPx(ref) * (50 / 204) * 10) /
+              10
+          )
+        );
+        const targetAspectRatio = Math.max(
+          0.3,
+          (cardW - imgPadMm * 2) / imgBoxH
+        );
+        const rawSrc = ref.imageDataUrl?.trim() ?? '';
+        const raster =
+          rawSrc && !ref.missingImage
+            ? await rasterizeVisualRefForPdf({
+                src: rawSrc,
+                rotation: ref.rotation,
+                fitMode: normalizeVisualReferenceFitMode(ref.fitMode),
+                cropZoom: ref.cropZoom,
+                cropX: ref.cropX,
+                cropY: ref.cropY,
+                targetAspectRatio,
+              })
+            : null;
+        if (!raster && rawSrc && !rawSrc.startsWith('data:')) {
+          skippedExternalImages++;
+        }
+        return {
+          item: ref,
+          raster,
+          fallbackLabel: (ref.caption.trim() || ref.name?.trim() || '').trim(),
+          caption: ref.caption.trim(),
+          cardW,
+          imgBoxH,
+        };
+      })
+    );
 
     if (preparedRow.length > 0) {
       preparedVisualRows.push(preparedRow);
@@ -966,33 +968,83 @@ export async function generateProformaPDF(
         doc.setLineWidth(0.3);
         doc.rect(cursorX, y, cardW, card.cardH, 'FD');
 
-        doc.setFillColor(...subtleBg);
-        doc.rect(
-          cursorX + 0.15,
-          y + 0.15,
-          cardW - 0.3,
-          card.imgAreaH - 0.15,
-          'F'
-        );
+        if (card.entry.raster) {
+          doc.setFillColor(...subtleBg);
+          doc.rect(
+            cursorX + 0.15,
+            y + 0.15,
+            cardW - 0.3,
+            card.imgAreaH - 0.15,
+            'F'
+          );
 
-        const fitted = fitLogoInBox(
-          card.entry.raster.width,
-          card.entry.raster.height,
-          cardW - imgPadMm * 2,
-          imgBoxH
-        );
-        const drawX = cursorX + (cardW - fitted.w) / 2;
-        const drawY = y + (card.imgAreaH - fitted.h) / 2;
-        doc.addImage(
-          card.entry.raster.dataUrl,
-          'PNG',
-          drawX,
-          drawY,
-          fitted.w,
-          fitted.h,
-          undefined,
-          'FAST'
-        );
+          const fitted = fitLogoInBox(
+            card.entry.raster.width,
+            card.entry.raster.height,
+            cardW - imgPadMm * 2,
+            imgBoxH
+          );
+          const drawX = cursorX + (cardW - fitted.w) / 2;
+          const drawY = y + (card.imgAreaH - fitted.h) / 2;
+          doc.addImage(
+            card.entry.raster.dataUrl,
+            'PNG',
+            drawX,
+            drawY,
+            fitted.w,
+            fitted.h,
+            undefined,
+            'FAST'
+          );
+        } else {
+          // Neutral gray placeholder (#e5e7eb) preserving exact card dimensions and text
+          doc.setFillColor(229, 231, 235);
+          doc.setDrawColor(156, 163, 175);
+          doc.setLineWidth(0.25);
+          doc.rect(
+            cursorX + 1.5,
+            y + 1.5,
+            cardW - 3,
+            card.imgAreaH - 3,
+            'FD'
+          );
+
+          const centerX = cursorX + cardW / 2;
+          let textY = y + card.imgAreaH / 2 - 2;
+          if (card.entry.fallbackLabel) {
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(8);
+            doc.setTextColor(55, 65, 81);
+            const labelLines = doc
+              .splitTextToSize(card.entry.fallbackLabel, cardW - 8)
+              .slice(0, 2);
+            doc.text(labelLines, centerX, textY - (labelLines.length - 1) * 1.8, {
+              align: 'center',
+            });
+            textY += labelLines.length * 3.5 + 1.5;
+          }
+
+          doc.setFont('helvetica', 'normal');
+          doc.setFontSize(7.4);
+          doc.setTextColor(107, 114, 128);
+          const noticeText = isEnglish
+            ? 'Image not available on this device'
+            : 'Imagen no disponible en este equipo';
+          const noticeLines = doc.splitTextToSize(noticeText, cardW - 8);
+          doc.text(noticeLines, centerX, textY, { align: 'center' });
+
+          const w = card.entry.item.width;
+          const h = card.entry.item.height;
+          if (typeof w === 'number' && w > 0 && typeof h === 'number' && h > 0) {
+            doc.setFontSize(6.6);
+            doc.text(
+              `${w} x ${h} px`,
+              centerX,
+              textY + noticeLines.length * 3.2 + 1.5,
+              { align: 'center' }
+            );
+          }
+        }
 
         if (card.captionLines.length > 0) {
           doc.setDrawColor(...lightBorder);

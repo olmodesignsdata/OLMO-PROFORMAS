@@ -40,6 +40,7 @@ import {
   getVisualReferenceBoxHeightPx,
   getVisualReferenceWidthPct,
   isProformaDraft,
+  isVisualReferenceActive,
   normalizeSpreadsheetParagraphs,
   normalizeVisualReferenceSize,
   packVisualReferenceRows,
@@ -232,7 +233,7 @@ export function ProformaPreview({
   const companyHeaderLines = getCompanyHeaderLines(viewData.company);
 
   const loadedVisualRefs = [...(viewData.visualReferences ?? [])]
-    .filter((ref) => Boolean(ref.imageDataUrl?.trim()))
+    .filter((ref) => isVisualReferenceActive(ref))
     .sort((a, b) => a.slotIndex - b.slotIndex);
 
   const packedVisualRows = packVisualReferenceRows(loadedVisualRefs);
@@ -1110,13 +1111,18 @@ export function ProformaPreview({
 
                           <div
                             style={{ height: `${boxHeightPx}px` }}
-                            className="relative flex items-center justify-center overflow-hidden bg-[#FAF9F6] p-3"
+                            className={`relative flex items-center justify-center overflow-hidden ${
+                              !ref.imageDataUrl?.trim() || ref.missingImage
+                                ? 'bg-[#e5e7eb] p-2'
+                                : 'bg-[#FAF9F6] p-3'
+                            }`}
                           >
                             <VisualRefImageFrame
                               item={ref}
                               alt={
                                 cleanCaption || ref.name || 'Referencia visual'
                               }
+                              isEnglish={isEnglish}
                             />
                             {isInteractive && onUpdateVisualReference && (
                               <button

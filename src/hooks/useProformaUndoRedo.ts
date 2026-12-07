@@ -433,7 +433,7 @@ export function useProformaUndoRedo(
             srvUrl !== curUrl
           ) {
             changed = true;
-            return { ...ref, imageDataUrl: srvUrl };
+            return { ...ref, imageDataUrl: srvUrl, missingImage: undefined };
           }
           return ref;
         });
