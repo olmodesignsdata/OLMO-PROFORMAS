@@ -954,7 +954,7 @@ export function ProformaPreview({
                 return (
                   <div
                     key={`refs-row-${pageIdx}-${rowIdx}`}
-                    className="flex flex-wrap items-start gap-4 overflow-hidden"
+                    className="flex flex-nowrap items-start gap-4 overflow-hidden"
                   >
                     {row.map((ref) => {
                       const cleanCaption = ref.caption.trim();
@@ -966,7 +966,7 @@ export function ProformaPreview({
                           : rawPct;
                       const gapDeductionPx =
                         row.length > 1
-                          ? (16 * (row.length - 1) * effectivePct) / 100
+                          ? (16 * (row.length - 1) * effectivePct) / 100 + 0.5
                           : 0;
                       const widthStyle =
                         row.length === 1 && effectivePct >= 99.5

@@ -100,6 +100,10 @@ import {
   resolveAndValidateImageUrl,
   rotateImageSrc90,
 } from '../utils/logoUtils';
+import {
+  loadRemoteHistoryCache,
+  loadSavedProformas,
+} from '../utils/storage';
 import { ClientDraftPayload } from './ClientsView';
 import { GoogleSheetShortcutButton } from './GoogleSheetShortcutButton';
 import { ResilientImage } from './ResilientImage';
@@ -816,20 +820,93 @@ export function EditorPanel({
       return 0;
     }
 
-    const clonedIncoming = incomingImages.map((img, idx) => ({
-      ...img,
-      id: `vref-xlsx-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
-    }));
-
     setShowStarterVisualRefs(true);
     setVisualRefError(null);
     onChange((prev) => {
-      const existingActive =
-        mode === 'append'
-          ? (prev.visualReferences ?? []).filter((r) =>
-              isVisualReferenceActive(r)
-            )
-          : [];
+      const currentActive = (prev.visualReferences ?? []).filter((r) =>
+        isVisualReferenceActive(r)
+      );
+
+      let priorRefsForRestore: VisualReferenceItem[] = currentActive;
+      if (priorRefsForRestore.length === 0) {
+        const localRec = loadSavedProformas().find(
+          (rec) =>
+            rec.id === prev.id ||
+            (prev.consecutivo > 0 && rec.consecutivo === prev.consecutivo)
+        );
+        const remoteRec = loadRemoteHistoryCache().records.find(
+          (rec) =>
+            rec.id === prev.id ||
+            (prev.consecutivo > 0 && rec.consecutivo === prev.consecutivo)
+        );
+        const historicRefs =
+          localRec?.data?.visualReferences ??
+          remoteRec?.data?.visualReferences ??
+          [];
+        priorRefsForRestore = historicRefs.filter((r) =>
+          isVisualReferenceActive(r)
+        );
+      }
+
+      const normLabel = (val?: string) =>
+        String(val ?? '')
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .trim()
+          .toLowerCase();
+
+      const resolveIncomingWithHistory = (
+        img: VisualReferenceItem,
+        idx: number
+      ): VisualReferenceItem => {
+        const baseId = `vref-xlsx-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`;
+        if (priorRefsForRestore.length > 0) {
+          const imgCaption = normLabel(img.caption);
+          const imgName = normLabel(img.name);
+          const byText =
+            imgCaption || (imgName && !/^imagen\s+\d+$/.test(imgName))
+              ? priorRefsForRestore.find((p) => {
+                  const pCap = normLabel(p.caption);
+                  const pName = normLabel(p.name);
+                  return (
+                    (imgCaption && pCap && imgCaption === pCap) ||
+                    (imgName && pName && imgName === pName)
+                  );
+                })
+              : undefined;
+          const match =
+            byText ??
+            priorRefsForRestore.find((p) => p.slotIndex === idx) ??
+            priorRefsForRestore[idx];
+
+          if (match) {
+            return {
+              ...img,
+              id: baseId,
+              size: match.size ?? img.size ?? 'small',
+              ...(match.customWidthPct !== undefined
+                ? { customWidthPct: match.customWidthPct }
+                : {}),
+              ...(match.customHeightPx !== undefined
+                ? { customHeightPx: match.customHeightPx }
+                : {}),
+            };
+          }
+        }
+
+        return {
+          ...img,
+          id: baseId,
+          size: img.size ?? 'small',
+        };
+      };
+
+      const existingActive = mode === 'append' ? currentActive : [];
+      const baseIndex = existingActive.length;
+      const clonedIncoming = incomingImages.map((img, idx) =>
+        resolveIncomingWithHistory(img, baseIndex + idx)
+      );
+
       const merged = [...existingActive, ...clonedIncoming].map((item, idx) => ({
         ...item,
         slotIndex: idx,
@@ -839,7 +916,7 @@ export function EditorPanel({
         visualReferences: merged,
       };
     });
-    return clonedIncoming.length;
+    return incomingImages.length;
   };
 
   const handleSpreadsheetFileUpload = async (
@@ -4105,32 +4182,34 @@ export function EditorPanel({
             data-undo-target="section-referencias"
             className={`space-y-4 scroll-mt-36 ${undoFlashClass('section-referencias')}`}
           >
-            <div className="flex flex-wrap items-start justify-between gap-2.5">
-              <div className="min-w-0 flex-1">
+            <div className="space-y-2.5">
+              <div>
                 <h2 className="font-display text-sm font-semibold text-zinc-900 dark:text-zinc-100">
                   Referencias Visuales
                 </h2>
-                <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+                <p className="mt-0.5 text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
                   Agrega tantos espacios de imagen como necesites desde tu PC o URL. Elige el tamaño por espacio (<strong className="font-medium text-zinc-700 dark:text-zinc-300">Pequeño</strong> hasta 3/fila, <strong className="font-medium text-zinc-700 dark:text-zinc-300">Mediano</strong> hasta 2/fila o <strong className="font-medium text-zinc-700 dark:text-zinc-300">Grande</strong> 1/fila) y arrastra para reordenar dentro del área de impresión.
                 </p>
               </div>
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="rounded border border-[#DCDAD3] bg-[#FAF9F6] px-2 py-1 font-mono text-[11px] font-medium text-zinc-600 tabular-nums dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
                   {activeVisualRefsCount} cargada(s) · {editorVisualRefs.length} espacio(s)
                 </span>
-                {renderClearSectionButton(
-                  'referencias',
-                  'Referencias Visuales',
-                  'Se limpiarán todas las imágenes, enlaces y espacios agregados en Referencias Visuales.'
-                )}
-                <button
-                  type="button"
-                  onClick={handleAddVisualRefSlot}
-                  className="inline-flex items-center gap-1.5 rounded-md bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200 whitespace-nowrap cursor-pointer"
-                >
-                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Agregar espacio</span>
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  {renderClearSectionButton(
+                    'referencias',
+                    'Referencias Visuales',
+                    'Se limpiarán todas las imágenes, enlaces y espacios agregados en Referencias Visuales.'
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleAddVisualRefSlot}
+                    className="inline-flex items-center gap-1.5 rounded-md bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200 whitespace-nowrap cursor-pointer"
+                  >
+                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Agregar espacio</span>
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -4151,64 +4230,62 @@ export function EditorPanel({
               aria-label="Importar imágenes desde hoja IMAGENES de Excel (.xlsx)"
             />
 
-            <div className="rounded-lg border border-[#E5E4DF] bg-[#FAF9F6] px-3 py-2.5 dark:border-zinc-800 dark:bg-zinc-800/40">
-              <div className="flex flex-wrap items-center justify-between gap-2.5">
-                <div className="min-w-0 flex-1">
-                  <div className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">
-                    Importación masiva desde Excel (.xlsx · hoja "IMAGENES")
-                  </div>
-                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                    Extrae todas las imágenes incrustadas en la hoja "IMAGENES" junto con su texto cercano y tamaño inicial.
-                  </p>
+            <div className="rounded-lg border border-[#E5E4DF] bg-[#FAF9F6] px-3 py-2.5 space-y-2.5 dark:border-zinc-800 dark:bg-zinc-800/40">
+              <div>
+                <div className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">
+                  Importación masiva desde Excel (.xlsx · hoja "IMAGENES")
+                </div>
+                <p className="mt-0.5 text-[11px] leading-relaxed text-zinc-500 dark:text-zinc-400">
+                  Extrae todas las imágenes incrustadas en la hoja "IMAGENES" junto con su texto cercano y tamaño inicial (Pequeño por defecto para mostrar hasta 3 por fila).
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="inline-flex flex-wrap items-center gap-2.5 rounded border border-[#DCDAD3] bg-white px-2.5 py-1 text-[11px] dark:border-zinc-700 dark:bg-zinc-900">
+                  <label className="inline-flex items-center gap-1 cursor-pointer">
+                    <input
+                      type="radio"
+                      name="visual-refs-excel-strategy"
+                      checked={excelImagesStrategy === 'replace'}
+                      onChange={() => setExcelImagesStrategy('replace')}
+                      className="accent-[#8C5A32]"
+                    />
+                    <span className="font-medium text-zinc-700 dark:text-zinc-300">
+                      Reemplazar existentes
+                    </span>
+                  </label>
+                  <label className="inline-flex items-center gap-1 cursor-pointer">
+                    <input
+                      type="radio"
+                      name="visual-refs-excel-strategy"
+                      checked={excelImagesStrategy === 'append'}
+                      onChange={() => setExcelImagesStrategy('append')}
+                      className="accent-[#8C5A32]"
+                    />
+                    <span className="font-medium text-zinc-700 dark:text-zinc-300">
+                      Añadir a existentes
+                    </span>
+                  </label>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-                  <div className="inline-flex items-center gap-2 rounded border border-[#DCDAD3] bg-white px-2 py-1 text-[11px] dark:border-zinc-700 dark:bg-zinc-900">
-                    <label className="inline-flex items-center gap-1 cursor-pointer">
-                      <input
-                        type="radio"
-                        name="visual-refs-excel-strategy"
-                        checked={excelImagesStrategy === 'replace'}
-                        onChange={() => setExcelImagesStrategy('replace')}
-                        className="accent-[#8C5A32]"
-                      />
-                      <span className="font-medium text-zinc-700 dark:text-zinc-300">
-                        Reemplazar existentes
-                      </span>
-                    </label>
-                    <label className="inline-flex items-center gap-1 cursor-pointer">
-                      <input
-                        type="radio"
-                        name="visual-refs-excel-strategy"
-                        checked={excelImagesStrategy === 'append'}
-                        onChange={() => setExcelImagesStrategy('append')}
-                        className="accent-[#8C5A32]"
-                      />
-                      <span className="font-medium text-zinc-700 dark:text-zinc-300">
-                        Añadir a existentes
-                      </span>
-                    </label>
-                  </div>
-
-                  <button
-                    type="button"
-                    disabled={excelVisualImportLoading}
-                    onClick={() => visualRefsExcelInputRef.current?.click()}
-                    className="inline-flex items-center gap-1.5 rounded-md border border-[#DCDAD3] bg-white px-3 py-1.5 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800 whitespace-nowrap cursor-pointer"
-                  >
-                    {excelVisualImportLoading ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    ) : (
-                      <FileSpreadsheet className="h-3.5 w-3.5 text-[#8C5A32] dark:text-amber-400" />
-                    )}
-                    <span>Importar .xlsx</span>
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  disabled={excelVisualImportLoading}
+                  onClick={() => visualRefsExcelInputRef.current?.click()}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-[#DCDAD3] bg-white px-3 py-1.5 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800 whitespace-nowrap cursor-pointer"
+                >
+                  {excelVisualImportLoading ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <FileSpreadsheet className="h-3.5 w-3.5 text-[#8C5A32] dark:text-amber-400" />
+                  )}
+                  <span>Importar .xlsx</span>
+                </button>
               </div>
 
               {excelVisualImportStatus && (
                 <p
-                  className={`mt-2 rounded border px-2.5 py-1.5 text-[11px] ${
+                  className={`rounded border px-2.5 py-1.5 text-[11px] ${
                     excelVisualImportStatus.isError
                       ? 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200'
                       : 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200'
@@ -4234,7 +4311,7 @@ export function EditorPanel({
                 </button>
               </div>
             ) : (
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-6">
                 {editorVisualRefs.map((entry, idx) => {
                   const hasImage = Boolean(entry.imageDataUrl?.trim());
                   const slotErr = visualRefSlotErrors[entry.id];
@@ -4290,10 +4367,12 @@ export function EditorPanel({
                         setDraggedVisualRefId(null);
                         setDragOverVisualRefId(null);
                       }}
-                      className={`flex flex-col justify-between overflow-hidden rounded-md border bg-[#FAF9F6] p-3 scroll-mt-36 transition-all dark:bg-zinc-800/50 ${
+                      className={`flex min-w-0 flex-col justify-between overflow-hidden rounded-md border bg-[#FAF9F6] p-2.5 scroll-mt-36 transition-all dark:bg-zinc-800/50 ${
                         currentSize === 'large' || effectiveWidthPct > 60
-                          ? 'sm:col-span-2'
-                          : ''
+                          ? 'sm:col-span-6'
+                          : currentSize === 'medium' || effectiveWidthPct > 38
+                            ? 'sm:col-span-3'
+                            : 'sm:col-span-2'
                       } ${
                         isDragTarget
                           ? 'border-[#8C5A32] ring-2 ring-[#8C5A32]/30 dark:border-amber-400 dark:ring-amber-400/30'
@@ -4317,8 +4396,8 @@ export function EditorPanel({
                         aria-label={`Subir imagen de referencia ${idx + 1}`}
                       />
 
-                      <div className="mb-2 flex items-center justify-between gap-2 text-[11px]">
-                        <div className="flex items-center gap-1.5 min-w-0">
+                      <div className="mb-2 flex flex-wrap items-center justify-between gap-1 text-[11px]">
+                        <div className="flex items-center gap-1 min-w-0">
                           <span
                             draggable
                             onDragStart={(e) => {
@@ -4346,7 +4425,7 @@ export function EditorPanel({
                           </span>
                         </div>
 
-                        <div className="flex items-center gap-1 shrink-0">
+                        <div className="flex items-center gap-0.5 shrink-0">
                           <button
                             type="button"
                             onClick={() => moveVisualRefByStep(entry.id, -1)}
@@ -4367,12 +4446,12 @@ export function EditorPanel({
                           >
                             <ArrowDown className="h-3 w-3" />
                           </button>
-                          {hasImage && (
+                          {(hasImage || entry.missingImage) && (
                             <button
                               type="button"
                               onClick={() => handleClearVisualRefImage(entry.id)}
                               title={`Quitar imagen del espacio ${idx + 1}`}
-                              className="rounded px-1.5 py-0.5 text-[10px] font-medium text-zinc-500 hover:bg-amber-50 hover:text-amber-800 dark:text-zinc-400 dark:hover:bg-amber-950/60 dark:hover:text-amber-300 cursor-pointer"
+                              className="rounded px-1 py-0.5 text-[10px] font-medium text-zinc-500 hover:bg-amber-50 hover:text-amber-800 dark:text-zinc-400 dark:hover:bg-amber-950/60 dark:hover:text-amber-300 cursor-pointer"
                             >
                               Limpiar
                             </button>
@@ -4390,15 +4469,15 @@ export function EditorPanel({
                       </div>
 
                       {/* Selector de tamaño / distribución + redimensionado manual dentro del área de impresión */}
-                      <div className="mb-2 space-y-1.5 rounded border border-[#E5E4DF] bg-white/80 p-2 dark:border-zinc-700/80 dark:bg-zinc-900/60">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-[10.5px] font-medium text-zinc-500 dark:text-zinc-400">
+                      <div className="mb-2 space-y-1.5 rounded border border-[#E5E4DF] bg-white/80 p-1.5 dark:border-zinc-700/80 dark:bg-zinc-900/60">
+                        <div className="flex flex-wrap items-center justify-between gap-1">
+                          <span className="text-[10px] font-medium text-zinc-500 dark:text-zinc-400">
                             Tamaño:
                           </span>
                           <div
                             role="group"
                             aria-label={`Tamaño de impresión para espacio ${idx + 1}`}
-                            className="inline-flex rounded border border-[#DCDAD3] bg-white p-0.5 dark:border-zinc-700 dark:bg-zinc-900"
+                            className="inline-flex flex-wrap rounded border border-[#DCDAD3] bg-white p-0.5 dark:border-zinc-700 dark:bg-zinc-900"
                           >
                             {(
                               [
@@ -4429,7 +4508,7 @@ export function EditorPanel({
                                   onClick={() =>
                                     handleVisualRefSizeChange(entry.id, opt.value)
                                   }
-                                  className={`rounded px-2 py-0.5 text-[10.5px] font-medium transition-colors cursor-pointer ${
+                                  className={`rounded px-1.5 py-0.5 text-[10px] font-medium transition-colors cursor-pointer ${
                                     selected
                                       ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
                                       : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'

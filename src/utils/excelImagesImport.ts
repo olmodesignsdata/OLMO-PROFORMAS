@@ -821,14 +821,7 @@ export async function extractImagesFromExcelBuffer(
     const resolvedHeight =
       anchor.anchorHeightPx > 24 ? anchor.anchorHeightPx : processed.height;
 
-    const colSpan = Math.max(0, anchor.toCol - anchor.fromCol);
-    const inferredSize: VisualReferenceSize =
-      hintedSize ??
-      (resolvedWidth >= 460 || colSpan >= 7
-        ? 'large'
-        : resolvedWidth > 0 && resolvedWidth <= 210
-          ? 'small'
-          : 'medium');
+    const inferredSize: VisualReferenceSize = hintedSize ?? 'small';
 
     const slotIdx = images.length;
     const baseName = caption

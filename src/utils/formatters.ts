@@ -297,8 +297,23 @@ export function getCompanyFooterText(company: CompanyInfo): string {
 export function normalizeVisualReferenceSize(
   size?: string
 ): VisualReferenceSize {
-  if (size === 'small' || size === 'large' || size === 'medium') {
-    return size;
+  const clean = String(size ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .toLowerCase();
+  if (
+    clean === 'small' ||
+    clean === 'pequeno' ||
+    clean === 'pequena' ||
+    clean === 'chico' ||
+    clean === 'chica' ||
+    clean === 'p'
+  ) {
+    return 'small';
+  }
+  if (clean === 'large' || clean === 'grande' || clean === 'g') {
+    return 'large';
   }
   return 'medium';
 }

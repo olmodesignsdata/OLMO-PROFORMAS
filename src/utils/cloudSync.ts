@@ -18,6 +18,7 @@ import {
 import {
   computeProformaTotals,
   formatProformaNumberLabel,
+  normalizeVisualReferenceSize,
 } from './formatters';
 import { ClientImportRow } from './googleSheets';
 import { prepareProformaImagesForSheet } from './logoUtils';
@@ -1898,16 +1899,28 @@ function hydrateProformaFromPartial(
               Number.isFinite(r.customHeightPx)
                 ? r.customHeightPx
                 : undefined;
-            const hasMeta = Boolean(
-              r.missingImage ||
-                caption.trim() ||
-                name?.trim() ||
-                width ||
-                height ||
-                customWidthPct !== undefined ||
-                customHeightPx !== undefined
-            );
-            const missingImage = Boolean(r.missingImage) || (!cleanSrc && hasMeta);
+            const rawSize =
+              typeof r.size === 'string' && r.size.trim()
+                ? r.size
+                : typeof rawRecord.tamano === 'string' && rawRecord.tamano.trim()
+                  ? rawRecord.tamano
+                  : typeof rawRecord.containerSize === 'string' &&
+                      rawRecord.containerSize.trim()
+                    ? rawRecord.containerSize
+                    : typeof rawRecord.cardSize === 'string' &&
+                        rawRecord.cardSize.trim()
+                      ? rawRecord.cardSize
+                      : undefined;
+            const resolvedSize = rawSize
+              ? normalizeVisualReferenceSize(rawSize)
+              : customWidthPct !== undefined
+                ? customWidthPct <= 38
+                  ? 'small'
+                  : customWidthPct >= 65
+                    ? 'large'
+                    : 'medium'
+                : undefined;
+            const missingImage = Boolean(r.missingImage) || !cleanSrc;
 
             return {
               id: r.id || `vref-sheet-${consecutivo}-${idx}`,
@@ -1915,10 +1928,7 @@ function hydrateProformaFromPartial(
               imageDataUrl: cleanSrc,
               name,
               caption,
-              size:
-                r.size === 'small' || r.size === 'medium' || r.size === 'large'
-                  ? r.size
-                  : undefined,
+              size: resolvedSize,
               width,
               height,
               missingImage: missingImage ? true : undefined,
@@ -1949,15 +1959,6 @@ function hydrateProformaFromPartial(
                   : undefined,
             };
           })
-          .filter(
-            (ref) =>
-              Boolean(ref.imageDataUrl) ||
-              Boolean(ref.missingImage) ||
-              Boolean(ref.caption.trim()) ||
-              Boolean(ref.name?.trim()) ||
-              Boolean(ref.width) ||
-              Boolean(ref.height)
-          )
       : [],
     taxRate:
       typeof partial.taxRate === 'number' && Number.isFinite(partial.taxRate)
