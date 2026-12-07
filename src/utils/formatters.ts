@@ -318,6 +318,15 @@ export function normalizeVisualReferenceSize(
   return 'medium';
 }
 
+export function visualReferenceSizeToPreset(
+  size?: VisualReferenceSize
+): 'P' | 'M' | 'G' {
+  const normalized = normalizeVisualReferenceSize(size);
+  if (normalized === 'small') return 'P';
+  if (normalized === 'large') return 'G';
+  return 'M';
+}
+
 export function isVisualReferenceActive(
   ref?: {
     imageDataUrl?: string;

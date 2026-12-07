@@ -19,9 +19,9 @@ import {
   computeProformaTotals,
   formatProformaNumberLabel,
   normalizeVisualReferenceSize,
+  visualReferenceSizeToPreset,
 } from './formatters';
 import { ClientImportRow } from './googleSheets';
-import { prepareProformaImagesForSheet } from './logoUtils';
 
 /**
  * ============================================================================
@@ -489,6 +489,162 @@ export interface CloudSyncPayload {
   totales: ComputedTotals;
 }
 
+const MAX_SHEET_DATOS_JSON_CHARS = 46_000;
+
+function isLightweightImageRef(val: unknown): val is string {
+  if (typeof val !== 'string') return false;
+  const trimmed = val.trim();
+  if (!trimmed) return false;
+  const lower = trimmed.toLowerCase();
+  if (lower.startsWith('data:') || lower.includes(';base64,')) return false;
+  if (!(lower.startsWith('https://') || lower.startsWith('http://'))) return false;
+  return trimmed.length <= 400;
+}
+
+export function sanitizeProformaForSheetDatosJson(
+  proforma: ProformaData,
+  maxChars = MAX_SHEET_DATOS_JSON_CHARS
+): ProformaData {
+  const buildBase = (keepShortRemoteImageRefs: boolean): ProformaData => {
+    const cleanItems: ProductLineItem[] = (proforma.items ?? []).map((item) => {
+      const keepImg = keepShortRemoteImageRefs && isLightweightImageRef(item.imagen);
+      return {
+        id: item.id,
+        producto: item.producto,
+        descripcion: item.descripcion,
+        cantidad: item.cantidad,
+        unidad: item.unidad,
+        valor: item.valor,
+        ...(typeof item.valorUnitario === 'number' &&
+        Number.isFinite(item.valorUnitario)
+          ? { valorUnitario: item.valorUnitario }
+          : {}),
+        ...(keepImg ? { imagen: item.imagen!.trim() } : {}),
+      };
+    });
+
+    const cleanRefs: VisualReferenceItem[] = Array.isArray(
+      proforma.visualReferences
+    )
+      ? proforma.visualReferences.map((ref, idx) => {
+          const normalizedSize = normalizeVisualReferenceSize(
+            ref.size ?? ref.sizePreset
+          );
+          const sizePreset = visualReferenceSizeToPreset(normalizedSize);
+          const trimmedSrc = (ref.imageDataUrl ?? '').trim();
+          const keepUrl =
+            keepShortRemoteImageRefs && isLightweightImageRef(trimmedSrc);
+          const hasAnySourceOrPlaceholder = Boolean(
+            trimmedSrc || ref.missingImage
+          );
+
+          return {
+            id: ref.id,
+            slotIndex: typeof ref.slotIndex === 'number' ? ref.slotIndex : idx,
+            imageDataUrl: keepUrl ? trimmedSrc : '',
+            ...(ref.name?.trim() ? { name: ref.name.trim().slice(0, 120) } : {}),
+            caption: ref.caption ?? '',
+            size: normalizedSize,
+            sizePreset,
+            ...(typeof ref.width === 'number' &&
+            Number.isFinite(ref.width) &&
+            ref.width > 0
+              ? { width: Math.round(ref.width) }
+              : {}),
+            ...(typeof ref.height === 'number' &&
+            Number.isFinite(ref.height) &&
+            ref.height > 0
+              ? { height: Math.round(ref.height) }
+              : {}),
+            ...(typeof ref.customWidthPct === 'number' &&
+            Number.isFinite(ref.customWidthPct)
+              ? { customWidthPct: ref.customWidthPct }
+              : {}),
+            ...(typeof ref.customHeightPx === 'number' &&
+            Number.isFinite(ref.customHeightPx)
+              ? { customHeightPx: ref.customHeightPx }
+              : {}),
+            ...(typeof ref.rotation === 'number' && ref.rotation !== 0
+              ? { rotation: ref.rotation }
+              : {}),
+            ...(ref.fitMode && ref.fitMode !== 'contain'
+              ? { fitMode: ref.fitMode }
+              : {}),
+            ...(typeof ref.cropZoom === 'number' && ref.cropZoom !== 1
+              ? { cropZoom: ref.cropZoom }
+              : {}),
+            ...(typeof ref.cropX === 'number' && ref.cropX !== 50
+              ? { cropX: ref.cropX }
+              : {}),
+            ...(typeof ref.cropY === 'number' && ref.cropY !== 50
+              ? { cropY: ref.cropY }
+              : {}),
+            ...(!keepUrl && hasAnySourceOrPlaceholder
+              ? { missingImage: true }
+              : {}),
+          };
+        })
+      : [];
+
+    const cleanAdditionalLogos = keepShortRemoteImageRefs
+      ? (proforma.additionalLogos ?? []).filter((logo) =>
+          isLightweightImageRef(logo?.dataUrl)
+        )
+      : undefined;
+
+    return {
+      ...proforma,
+      ...(cleanAdditionalLogos && cleanAdditionalLogos.length > 0
+        ? { additionalLogos: cleanAdditionalLogos }
+        : { additionalLogos: undefined }),
+      items: cleanItems,
+      visualReferences: cleanRefs,
+    };
+  };
+
+  let candidate = buildBase(true);
+  if (JSON.stringify(candidate).length <= maxChars) {
+    return candidate;
+  }
+
+  // Nivel 1: eliminar incluso URLs remotas de imagen si el registro sigue pesado
+  candidate = buildBase(false);
+  if (JSON.stringify(candidate).length <= maxChars) {
+    return candidate;
+  }
+
+  // Nivel 2: compactar historial antiguo de notas de seguimiento conservando siempre todas las líneas de productos
+  if (candidate.seguimiento) {
+    candidate = {
+      ...candidate,
+      seguimiento: {
+        ...candidate.seguimiento,
+        notes: (candidate.seguimiento.notes ?? []).slice(-10),
+        reminders: (candidate.seguimiento.reminders ?? []).filter(
+          (r) => !r.completed
+        ),
+      },
+    };
+    if (JSON.stringify(candidate).length <= maxChars) {
+      return candidate;
+    }
+  }
+
+  // Nivel 3: reducir espacios en términos/especificaciones si el texto supera 46,000 caracteres sin tocar items
+  candidate = {
+    ...candidate,
+    terminosCondiciones: candidate.terminosCondiciones
+      .replace(/[ \t]{2,}/g, ' ')
+      .trim(),
+    specBlocks: (candidate.specBlocks ?? []).map((b) => ({
+      ...b,
+      contenido: b.contenido.replace(/[ \t]{2,}/g, ' ').trim(),
+    })),
+  };
+
+  return candidate;
+}
+
 export function buildCloudPayload(
   proforma: ProformaData,
   totales: ComputedTotals,
@@ -498,13 +654,13 @@ export function buildCloudPayload(
   void options;
   const consecutivoNum = Math.max(1, Math.floor(Number(proforma.consecutivo) || 0));
 
-  const cleanProforma: ProformaData = {
+  const cleanProforma: ProformaData = sanitizeProformaForSheetDatosJson({
     ...proforma,
     consecutivo: consecutivoNum,
     isDraft: false,
     draftCode: undefined,
     previousConsecutivo: undefined,
-  };
+  });
 
   return {
     entity: 'proforma',
@@ -643,6 +799,251 @@ function extractDriveRefFromObject(
   return undefined;
 }
 
+function skipJsonWhitespace(text: string, idx: number): number {
+  let i = idx;
+  while (i < text.length && /\s/.test(text[i])) i += 1;
+  return i;
+}
+
+function scanJsonValueEnd(text: string, startIdx: number): number {
+  const i = skipJsonWhitespace(text, startIdx);
+  if (i >= text.length) return -1;
+  const ch = text[i];
+
+  if (ch === '"') {
+    let escaped = false;
+    for (let k = i + 1; k < text.length; k += 1) {
+      const c = text[k];
+      if (escaped) {
+        escaped = false;
+      } else if (c === '\\') {
+        escaped = true;
+      } else if (c === '"') {
+        return k + 1;
+      }
+    }
+    return -1;
+  }
+
+  if (ch === '{' || ch === '[') {
+    let depth = 0;
+    let inString = false;
+    let escaped = false;
+    for (let k = i; k < text.length; k += 1) {
+      const c = text[k];
+      if (inString) {
+        if (escaped) {
+          escaped = false;
+        } else if (c === '\\') {
+          escaped = true;
+        } else if (c === '"') {
+          inString = false;
+        }
+      } else if (c === '"') {
+        inString = true;
+      } else if (c === '{' || c === '[') {
+        depth += 1;
+      } else if (c === '}' || c === ']') {
+        depth -= 1;
+        if (depth === 0) return k + 1;
+      }
+    }
+    return -1;
+  }
+
+  let k = i;
+  while (k < text.length && !/[,}\]\s]/.test(text[k])) {
+    k += 1;
+  }
+  return k > i ? k : -1;
+}
+
+function stripHeavyBase64Fields(obj: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...obj };
+  if (
+    typeof out.imagen === 'string' &&
+    (out.imagen.startsWith('data:') || out.imagen.includes(';base64,'))
+  ) {
+    delete out.imagen;
+  }
+  if (
+    typeof out.imageDataUrl === 'string' &&
+    (out.imageDataUrl.startsWith('data:') || out.imageDataUrl.includes(';base64,'))
+  ) {
+    out.imageDataUrl = '';
+    out.missingImage = true;
+  }
+  return out;
+}
+
+function scanTopLevelObjectEntries(
+  text: string,
+  openBraceIdx: number
+): {
+  complete: Record<string, unknown>;
+  truncatedKey?: string;
+  truncatedValueStartIdx?: number;
+} {
+  const complete: Record<string, unknown> = {};
+  let pos = skipJsonWhitespace(text, openBraceIdx + 1);
+
+  while (pos < text.length) {
+    if (text[pos] === '}') break;
+    if (text[pos] === ',') {
+      pos = skipJsonWhitespace(text, pos + 1);
+      continue;
+    }
+    if (text[pos] !== '"') break;
+
+    const keyEnd = scanJsonValueEnd(text, pos);
+    if (keyEnd === -1) break;
+    let key = '';
+    try {
+      key = String(JSON.parse(text.slice(pos, keyEnd)));
+    } catch {
+      break;
+    }
+
+    pos = skipJsonWhitespace(text, keyEnd);
+    if (text[pos] !== ':') break;
+    const valStart = skipJsonWhitespace(text, pos + 1);
+    if (valStart >= text.length) break;
+
+    const valEnd = scanJsonValueEnd(text, valStart);
+    if (valEnd === -1) {
+      return {
+        complete,
+        truncatedKey: key,
+        truncatedValueStartIdx: valStart,
+      };
+    }
+
+    try {
+      const parsedVal = JSON.parse(text.slice(valStart, valEnd));
+      complete[key] = parsedVal;
+    } catch {
+      // ignore unparseable value
+    }
+
+    pos = skipJsonWhitespace(text, valEnd);
+  }
+
+  return { complete };
+}
+
+function recoverTruncatedArrayElements(
+  text: string,
+  openBracketIdx: number,
+  stripImageData: boolean
+): Array<Record<string, unknown>> {
+  const results: Array<Record<string, unknown>> = [];
+  let pos = skipJsonWhitespace(text, openBracketIdx + 1);
+
+  while (pos < text.length) {
+    if (text[pos] === ']') break;
+    if (text[pos] === ',') {
+      pos = skipJsonWhitespace(text, pos + 1);
+      continue;
+    }
+    if (text[pos] !== '{') break;
+
+    const objEnd = scanJsonValueEnd(text, pos);
+    if (objEnd === -1) {
+      const partialScan = scanTopLevelObjectEntries(text, pos);
+      const partialObj = stripImageData
+        ? stripHeavyBase64Fields(partialScan.complete)
+        : partialScan.complete;
+      if (Object.keys(partialObj).length > 0) {
+        results.push(partialObj);
+      }
+      break;
+    }
+
+    try {
+      const parsed = JSON.parse(text.slice(pos, objEnd));
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        results.push(
+          stripImageData
+            ? stripHeavyBase64Fields(parsed as Record<string, unknown>)
+            : (parsed as Record<string, unknown>)
+        );
+      }
+    } catch {
+      // skip invalid element
+    }
+
+    pos = skipJsonWhitespace(text, objEnd);
+  }
+
+  return results;
+}
+
+/**
+ * Recupera campos completos (incluyendo todas las líneas de productos y metadatos
+ * de espacios visuales) cuando una celda Datos_JSON previa en Google Sheets fue
+ * truncada a 50,000 caracteres debido a imágenes Base64 antiguas.
+ */
+function tryRecoverTruncatedProformaJson(
+  rawText: string
+): Record<string, unknown> | null {
+  const trimmed = rawText.trim();
+  if (!trimmed.startsWith('{')) return null;
+
+  const { complete, truncatedKey, truncatedValueStartIdx } =
+    scanTopLevelObjectEntries(trimmed, 0);
+
+  if (
+    truncatedKey === 'items' &&
+    truncatedValueStartIdx !== undefined &&
+    trimmed[truncatedValueStartIdx] === '['
+  ) {
+    const recoveredItems = recoverTruncatedArrayElements(
+      trimmed,
+      truncatedValueStartIdx,
+      true
+    );
+    if (recoveredItems.length > 0) {
+      complete.items = recoveredItems;
+    }
+  } else if (
+    truncatedKey === 'visualReferences' &&
+    truncatedValueStartIdx !== undefined &&
+    trimmed[truncatedValueStartIdx] === '['
+  ) {
+    const recoveredRefs = recoverTruncatedArrayElements(
+      trimmed,
+      truncatedValueStartIdx,
+      true
+    );
+    if (recoveredRefs.length > 0) {
+      complete.visualReferences = recoveredRefs;
+    }
+  }
+
+  if (Array.isArray(complete.items)) {
+    complete.items = complete.items.map((it) =>
+      it && typeof it === 'object' && !Array.isArray(it)
+        ? stripHeavyBase64Fields(it as Record<string, unknown>)
+        : it
+    );
+  }
+
+  if (Array.isArray(complete.visualReferences)) {
+    complete.visualReferences = complete.visualReferences.map((r) =>
+      r && typeof r === 'object' && !Array.isArray(r)
+        ? stripHeavyBase64Fields(r as Record<string, unknown>)
+        : r
+    );
+  }
+
+  const hasUsefulProformaData =
+    typeof complete.consecutivo === 'number' ||
+    Array.isArray(complete.items) ||
+    Boolean(complete.clientProject && typeof complete.clientProject === 'object');
+
+  return hasUsefulProformaData ? complete : null;
+}
+
 function parseJsonCandidate(raw: unknown): unknown {
   if (raw === undefined || raw === null || raw === '') return null;
   let candidate: unknown = raw;
@@ -652,7 +1053,8 @@ function parseJsonCandidate(raw: unknown): unknown {
     try {
       candidate = JSON.parse(trimmed);
     } catch {
-      return null;
+      const recovered = tryRecoverTruncatedProformaJson(trimmed);
+      return recovered;
     }
   }
   if (typeof candidate === 'string') {
@@ -661,7 +1063,7 @@ function parseJsonCandidate(raw: unknown): unknown {
     try {
       candidate = JSON.parse(trimmedInner);
     } catch {
-      return null;
+      return tryRecoverTruncatedProformaJson(trimmedInner);
     }
   }
   return candidate;
@@ -1008,13 +1410,9 @@ export async function sendProformaToWebhook(
 
   return enqueuePostSync(async () => {
     const withCachedDriveRefs = applyCachedDriveRefs(proforma);
-    const prepared = await prepareProformaImagesForSheet(
-      withCachedDriveRefs,
-      450_000
-    );
     const isOverwrite = Boolean(options?.overwrite);
     const payload = buildCloudPayload(
-      prepared.proforma,
+      withCachedDriveRefs,
       totales,
       config.secretToken.trim(),
       { overwrite: isOverwrite }
@@ -1023,7 +1421,7 @@ export async function sendProformaToWebhook(
 
     // Si la cola ya reemplazó Base64 por URLs cacheadas de Drive, propagarlas como serverProforma
     const cacheAppliedServerProforma =
-      withCachedDriveRefs !== proforma ? payload.proforma : undefined;
+      withCachedDriveRefs !== proforma ? withCachedDriveRefs : undefined;
 
     // 1. Intento estándar CORS (permite leer JSON de respuesta si el servidor/GAS lo permite)
     try {
@@ -1864,7 +2262,7 @@ function hydrateProformaFromPartial(
           .filter((r): r is VisualReferenceItem => Boolean(r && typeof r === 'object'))
           .map((r, idx) => {
             const rawRecord = r as unknown as Record<string, unknown>;
-            const rawSrc =
+            const rawSrcCandidate =
               typeof r.imageDataUrl === 'string'
                 ? r.imageDataUrl
                 : typeof rawRecord.imageSrc === 'string'
@@ -1874,7 +2272,11 @@ function hydrateProformaFromPartial(
                     : typeof rawRecord.url === 'string'
                       ? rawRecord.url
                       : '';
-            const cleanSrc = String(rawSrc ?? '').trim();
+            const trimmedRawSrc = String(rawSrcCandidate ?? '').trim();
+            const isBrokenDataUrl =
+              trimmedRawSrc.toLowerCase().startsWith('data:image/') &&
+              (!trimmedRawSrc.includes(',') || trimmedRawSrc.length < 32);
+            const cleanSrc = isBrokenDataUrl ? '' : trimmedRawSrc;
             const caption = String(r.caption ?? '');
             const name = typeof r.name === 'string' ? r.name : undefined;
             const width =
@@ -1902,15 +2304,21 @@ function hydrateProformaFromPartial(
             const rawSize =
               typeof r.size === 'string' && r.size.trim()
                 ? r.size
-                : typeof rawRecord.tamano === 'string' && rawRecord.tamano.trim()
-                  ? rawRecord.tamano
-                  : typeof rawRecord.containerSize === 'string' &&
-                      rawRecord.containerSize.trim()
-                    ? rawRecord.containerSize
-                    : typeof rawRecord.cardSize === 'string' &&
-                        rawRecord.cardSize.trim()
-                      ? rawRecord.cardSize
-                      : undefined;
+                : typeof r.sizePreset === 'string' && r.sizePreset.trim()
+                  ? r.sizePreset
+                  : typeof rawRecord.sizePreset === 'string' &&
+                      rawRecord.sizePreset.trim()
+                    ? rawRecord.sizePreset
+                    : typeof rawRecord.tamano === 'string' &&
+                        rawRecord.tamano.trim()
+                      ? rawRecord.tamano
+                      : typeof rawRecord.containerSize === 'string' &&
+                          rawRecord.containerSize.trim()
+                        ? rawRecord.containerSize
+                        : typeof rawRecord.cardSize === 'string' &&
+                            rawRecord.cardSize.trim()
+                          ? rawRecord.cardSize
+                          : undefined;
             const resolvedSize = rawSize
               ? normalizeVisualReferenceSize(rawSize)
               : customWidthPct !== undefined
@@ -1929,6 +2337,9 @@ function hydrateProformaFromPartial(
               name,
               caption,
               size: resolvedSize,
+              sizePreset: resolvedSize
+                ? visualReferenceSizeToPreset(resolvedSize)
+                : undefined,
               width,
               height,
               missingImage: missingImage ? true : undefined,

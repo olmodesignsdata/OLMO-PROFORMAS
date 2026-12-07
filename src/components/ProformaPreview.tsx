@@ -1,6 +1,5 @@
 import {
   AlertTriangle,
-  Columns3,
   GripVertical,
   Languages,
   RotateCcw,
@@ -27,7 +26,6 @@ import {
   VisualReferenceSize,
 } from '../types/proforma';
 import {
-  adjustTableColumnWidth,
   clampVisualReferenceHeightPx,
   clampVisualReferenceWidthPct,
   EditableTableColumnKey,
@@ -46,7 +44,6 @@ import {
   normalizeVisualReferenceSize,
   packVisualReferenceRows,
   resolveTableColumnWidths,
-  TABLE_EDITABLE_TOTAL_PCT,
 } from '../utils/formatters';
 import {
   DEFAULT_DOCUMENT_TRANSLATION_OPTIONS,
@@ -89,38 +86,6 @@ interface ProformaPreviewProps {
   onChangeTranslationOptions?: (next: DocumentTranslationOptions) => void;
 }
 
-const COLUMN_LABELS_BY_TYPE: Record<
-  ProformaType,
-  Partial<Record<EditableTableColumnKey, string>>
-> = {
-  mobiliario: {
-    productoPct: 'Producto',
-    descripcionPct: 'Descripción',
-    cantidadPct: 'Cantidad',
-    valorPct: 'Valor',
-  },
-  puertas: {
-    productoPct: 'Producto',
-    descripcionPct: 'Descripción del producto',
-    cantidadPct: 'Cantidad',
-    valorPct: 'Valor',
-  },
-  griferia: {
-    productoPct: 'Código producto',
-    imagenPct: 'Imagen',
-    descripcionPct: 'Descripción',
-    cantidadPct: 'Cantidad',
-    valorPct: 'Valor',
-  },
-  cielos_pisos: {
-    productoPct: 'Espacio',
-    descripcionPct: 'Acabado',
-    cantidadPct: 'Cantidad (m²)',
-    valorUnitarioPct: 'Valor unitario',
-    valorPct: 'Valor',
-  },
-};
-
 export function ProformaPreview({
   data,
   totals,
@@ -142,7 +107,6 @@ export function ProformaPreview({
   const [activePageId, setActivePageId] = useState<string>(`${idPrefix}proforma-page-1`);
   const [draggedRefId, setDraggedRefId] = useState<string | null>(null);
   const [dragOverRefId, setDragOverRefId] = useState<string | null>(null);
-  const [showColumnAdjuster, setShowColumnAdjuster] = useState(false);
   const [resizingRefId, setResizingRefId] = useState<string | null>(null);
   const [resizingColKey, setResizingColKey] = useState<EditableTableColumnKey | null>(null);
 
@@ -280,7 +244,6 @@ export function ProformaPreview({
     proformaType,
     viewData.tableColumnWidthsByType
   );
-  const editableColumnKeys = getEditableTableColumnKeys(proformaType);
   const hasCustomColWidths = Boolean(
     viewData.tableColumnWidthsByType?.[proformaType] &&
       Object.keys(viewData.tableColumnWidthsByType[proformaType] ?? {}).length > 0
@@ -2040,22 +2003,6 @@ export function ProformaPreview({
                 </div>
               )}
 
-              {onChangeTableColumnWidths && (
-                <button
-                  type="button"
-                  onClick={() => setShowColumnAdjuster((v) => !v)}
-                  title="Ajustar manualmente los anchos de las columnas de la tabla de productos"
-                  className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    showColumnAdjuster
-                      ? 'border-[#8C5A32] bg-[#FAF6F1] text-zinc-900 dark:border-[#C68B59] dark:bg-zinc-800 dark:text-zinc-100'
-                      : 'border-[#E5E4DF] bg-[#FAF9F6] text-zinc-700 hover:bg-zinc-100 hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700'
-                  }`}
-                >
-                  <Columns3 className="h-3.5 w-3.5 text-[#8C5A32] dark:text-[#D59B69]" aria-hidden="true" />
-                  <span>Columnas</span>
-                </button>
-              )}
-
               <PreviewZoomControls
                 zoom={zoom / 100}
                 defaultZoom={1}
@@ -2067,76 +2014,6 @@ export function ProformaPreview({
               />
             </div>
           </div>
-
-          {showColumnAdjuster && onChangeTableColumnWidths && (
-            <div className="no-print mb-4 rounded-xl border border-[#E3E1DA] bg-white px-4 py-3 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#ECEAE3] pb-2 dark:border-zinc-800">
-                <div>
-                  <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
-                    Anchos de columnas ({proformaType})
-                  </span>
-                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                    Ajusta la proporción de cada columna; se guarda en la proforma y se refleja en Vista Previa y PDF.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => onChangeTableColumnWidths(proformaType, {})}
-                  className="inline-flex items-center gap-1 rounded border border-[#DCDAD3] bg-[#FAF9F6] px-2.5 py-1 text-[11px] font-medium text-zinc-700 hover:bg-zinc-100 hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
-                >
-                  <RotateCcw className="h-3 w-3" aria-hidden="true" />
-                  <span>Restablecer</span>
-                </button>
-              </div>
-
-              <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
-                {editableColumnKeys.map((colKey) => {
-                  const minPct = getColumnMinWidthPct(colKey);
-                  const otherMinSum = editableColumnKeys
-                    .filter((k) => k !== colKey)
-                    .reduce((acc, k) => acc + getColumnMinWidthPct(k), 0);
-                  const maxPct = TABLE_EDITABLE_TOTAL_PCT - otherMinSum;
-                  const val = colWidths[colKey];
-                  const label =
-                    COLUMN_LABELS_BY_TYPE[proformaType]?.[colKey] ?? colKey;
-
-                  return (
-                    <div
-                      key={colKey}
-                      className="rounded-md border border-[#ECEAE3] bg-[#FAF9F6] px-2.5 py-2 dark:border-zinc-800 dark:bg-zinc-950/60"
-                    >
-                      <div className="mb-1 flex items-center justify-between gap-2 text-[11px]">
-                        <span className="truncate font-medium text-zinc-700 dark:text-zinc-300">
-                          {label}
-                        </span>
-                        <span className="font-mono font-semibold text-zinc-900 tabular-nums dark:text-zinc-100">
-                          {Math.round(val)}%
-                        </span>
-                      </div>
-                      <input
-                        type="range"
-                        min={minPct}
-                        max={maxPct}
-                        step={1}
-                        value={val}
-                        aria-label={`Ancho de columna ${label}`}
-                        onChange={(e) => {
-                          const updated = adjustTableColumnWidth(
-                            proformaType,
-                            data.tableColumnWidthsByType,
-                            colKey,
-                            Number(e.target.value)
-                          );
-                          onChangeTableColumnWidths(proformaType, updated);
-                        }}
-                        className="w-full accent-[#8C5A32]"
-                      />
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
 
           {totals.total <= 0 && (
             <div

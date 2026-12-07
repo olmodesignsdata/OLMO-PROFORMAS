@@ -2953,8 +2953,48 @@ export default function App() {
         : record.consecutivo > 0
           ? record.consecutivo
           : 0;
+    const localMatch = latestHistoryRef.current.find(
+      (r) =>
+        r.id === rawCandidate.id ||
+        r.data?.id === rawCandidate.id ||
+        (resolvedConsec > 0 &&
+          !isProformaDraft(r) &&
+          Number(r.consecutivo) === resolvedConsec)
+    );
+    const hydratedCandidate: ProformaData = localMatch
+      ? {
+          ...rawCandidate,
+          items: rawCandidate.items.map((it, itemIdx) => {
+            if (it.imagen?.trim()) return it;
+            const localIt =
+              localMatch.data.items.find((l) => l.id === it.id) ??
+              localMatch.data.items[itemIdx];
+            return localIt?.imagen?.trim() ? { ...it, imagen: localIt.imagen } : it;
+          }),
+          visualReferences: (rawCandidate.visualReferences ?? []).map(
+            (ref, refIdx) => {
+              if (ref.imageDataUrl?.trim() && !ref.missingImage) return ref;
+              const localRef =
+                (localMatch.data.visualReferences ?? []).find(
+                  (l) => l.id === ref.id
+                ) ??
+                (localMatch.data.visualReferences ?? []).find(
+                  (l) => l.slotIndex === ref.slotIndex
+                ) ??
+                (localMatch.data.visualReferences ?? [])[refIdx];
+              return localRef?.imageDataUrl?.trim() && !localRef.missingImage
+                ? {
+                    ...ref,
+                    imageDataUrl: localRef.imageDataUrl,
+                    missingImage: undefined,
+                  }
+                : ref;
+            }
+          ),
+        }
+      : rawCandidate;
     const candidateData: ProformaData = {
-      ...rawCandidate,
+      ...hydratedCandidate,
       consecutivo: resolvedConsec,
       isDraft: false,
       draftCode: undefined,

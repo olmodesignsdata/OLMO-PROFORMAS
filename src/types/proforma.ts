@@ -29,6 +29,7 @@ export interface ProductLineItem {
 }
 
 export type VisualReferenceSize = 'small' | 'medium' | 'large';
+export type VisualReferenceSizePreset = 'P' | 'M' | 'G';
 export type VisualReferenceFitMode = 'contain' | 'cover';
 
 export interface VisualReferenceItem {
@@ -38,6 +39,7 @@ export interface VisualReferenceItem {
   name?: string;
   caption: string;
   size?: VisualReferenceSize;
+  sizePreset?: VisualReferenceSizePreset;
   width?: number;
   height?: number;
   missingImage?: boolean;

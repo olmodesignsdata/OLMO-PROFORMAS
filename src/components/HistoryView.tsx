@@ -171,11 +171,12 @@ export function mergeProformaHistoryRecords(
 
     let winner: SavedProformaRecord = merged[idxs[0]];
     let hasLocal = winner.source === 'local' || winner.source === 'both';
-
+    let localSourceCandidate: SavedProformaRecord | undefined;
     for (let i = 0; i < idxs.length; i++) {
       const candidate = merged[idxs[i]];
       if (candidate.source === 'local' || candidate.source === 'both') {
         hasLocal = true;
+        localSourceCandidate = candidate;
       }
       const candIsDraft = isProformaDraft(candidate) || candidate.consecutivo <= 0;
       const winIsDraft = isProformaDraft(winner) || winner.consecutivo <= 0;
@@ -199,8 +200,47 @@ export function mergeProformaHistoryRecords(
       winner = entry;
     }
 
+    let mergedWinnerData = winner.data;
+    if (localSourceCandidate) {
+      const localData = localSourceCandidate.data;
+      const restoredItems = mergedWinnerData.items.map((it, itemIdx) => {
+        if (it.imagen?.trim()) return it;
+        const localIt =
+          localData.items.find((l) => l.id === it.id) ?? localData.items[itemIdx];
+        if (localIt?.imagen?.trim()) {
+          return { ...it, imagen: localIt.imagen };
+        }
+        return it;
+      });
+      const restoredRefs = (mergedWinnerData.visualReferences ?? []).map(
+        (ref, refIdx) => {
+          if (ref.imageDataUrl?.trim() && !ref.missingImage) return ref;
+          const localRef =
+            (localData.visualReferences ?? []).find((l) => l.id === ref.id) ??
+            (localData.visualReferences ?? []).find(
+              (l) => l.slotIndex === ref.slotIndex
+            ) ??
+            (localData.visualReferences ?? [])[refIdx];
+          if (localRef?.imageDataUrl?.trim() && !localRef.missingImage) {
+            return {
+              ...ref,
+              imageDataUrl: localRef.imageDataUrl,
+              missingImage: undefined,
+            };
+          }
+          return ref;
+        }
+      );
+      mergedWinnerData = {
+        ...mergedWinnerData,
+        items: restoredItems,
+        visualReferences: restoredRefs,
+      };
+    }
+
     merged[idxs[0]] = {
       ...winner,
+      data: mergedWinnerData,
       source: hasLocal ? 'both' : 'sheet',
     };
     for (let d = idxs.length - 1; d >= 1; d--) {

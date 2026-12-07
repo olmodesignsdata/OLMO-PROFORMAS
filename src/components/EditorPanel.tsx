@@ -13,7 +13,6 @@ import {
   ChevronsUpDown,
   Columns2,
   Copy,
-  Crop,
   Eraser,
   FileSpreadsheet,
   GripVertical,
@@ -22,12 +21,11 @@ import {
   Link2,
   Loader2,
   PanelLeft,
+  Pencil,
   Plus,
   RefreshCw,
   RotateCcw,
-  RotateCw,
   Search,
-  SlidersHorizontal,
   Trash2,
   Upload,
   UserPlus,
@@ -95,7 +93,6 @@ import {
   ACCEPTED_LOGO_INPUT,
   processProductImageFile,
   resolveAndValidateImageUrl,
-  rotateImageSrc90,
 } from '../utils/logoUtils';
 import {
   loadRemoteHistoryCache,
@@ -425,8 +422,6 @@ export function EditorPanel({
   );
   const [editingVisualRefModal, setEditingVisualRefModal] =
     useState<VisualReferenceItem | null>(null);
-  const [rotatingRefIds, setRotatingRefIds] = useState<Record<string, boolean>>({});
-  const [openVisualRefEditMenuId, setOpenVisualRefEditMenuId] = useState<string | null>(null);
   const [openVisualRefInsertMenuId, setOpenVisualRefInsertMenuId] = useState<string | null>(null);
   const [openVisualRefUrlSlotIds, setOpenVisualRefUrlSlotIds] = useState<Record<string, boolean>>({});
 
@@ -1648,36 +1643,10 @@ export function EditorPanel({
     });
   };
 
-  const handleQuickRotateVisualRef = async (
-    entry: VisualReferenceItem,
-    direction: 'left' | 'right'
-  ) => {
-    if (!entry.imageDataUrl?.trim()) return;
-    setRotatingRefIds((prev) => ({ ...prev, [entry.id]: true }));
-    try {
-      const baked = await rotateImageSrc90(entry.imageDataUrl, direction);
-      if (baked) {
-        upsertVisualRefPatch(entry.id, {
-          imageDataUrl: baked.dataUrl,
-          rotation: 0,
-        });
-      } else {
-        const currentRot = entry.rotation ?? 0;
-        const nextRot =
-          (((currentRot + (direction === 'right' ? 90 : -90)) % 360) + 360) %
-          360;
-        upsertVisualRefPatch(entry.id, { rotation: nextRot });
-      }
-    } finally {
-      setRotatingRefIds((prev) => ({ ...prev, [entry.id]: false }));
-    }
-  };
-
   const handleClearVisualRefImage = (refId: string) => {
     setVisualRefError(null);
     setVisualRefSlotErrors((prev) => ({ ...prev, [refId]: null }));
     setVisualRefUrlInputs((prev) => ({ ...prev, [refId]: '' }));
-    setOpenVisualRefEditMenuId((curr) => (curr === refId ? null : curr));
     setOpenVisualRefInsertMenuId((curr) => (curr === refId ? null : curr));
     setOpenVisualRefUrlSlotIds((prev) => ({ ...prev, [refId]: false }));
     upsertVisualRefPatch(refId, {
@@ -4445,7 +4414,6 @@ export function EditorPanel({
                   const hasImage = Boolean(entry.imageDataUrl?.trim());
                   const slotErr = visualRefSlotErrors[entry.id];
                   const slotLoading = Boolean(visualRefLoading[entry.id]);
-                  const isRotating = Boolean(rotatingRefIds[entry.id]);
                   const currentUrlValue =
                     visualRefUrlInputs[entry.id] ??
                     (entry.imageDataUrl && !entry.imageDataUrl.startsWith('data:')
@@ -4593,19 +4561,77 @@ export function EditorPanel({
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setOpenVisualRefInsertMenuId((curr) =>
+                                curr === entry.id ? null : entry.id
+                              )
+                            }
+                            title={`Insertar imagen en espacio ${idx + 1} (archivo local o URL / Drive)`}
+                            aria-label={`Insertar imagen en espacio ${idx + 1}`}
+                            aria-expanded={openVisualRefInsertMenuId === entry.id}
+                            className={`rounded p-0.5 transition-colors cursor-pointer ${
+                              openVisualRefInsertMenuId === entry.id
+                                ? 'bg-[#FAF6F1] text-[#8C5A32] dark:bg-zinc-700 dark:text-amber-300'
+                                : 'text-[#8C5A32] hover:bg-[#FAF6F1] hover:text-[#744825] dark:text-amber-400 dark:hover:bg-zinc-700 dark:hover:text-amber-300'
+                            }`}
+                          >
+                            <ImagePlus className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
                         </div>
                       </div>
 
-                      {/* Selector compacto de tamaño (P / M / G) */}
-                      <div className="mb-2 flex flex-wrap items-center justify-between gap-1.5 rounded border border-[#E5E4DF] bg-white/80 px-2 py-1 dark:border-zinc-700/80 dark:bg-zinc-900/60">
-                        <span className="text-[10px] font-medium text-zinc-500 dark:text-zinc-400">
-                          Tamaño:
-                        </span>
-                        <div className="flex items-center gap-1.5">
+                      {openVisualRefInsertMenuId === entry.id && (
+                        <div className="mb-2 grid grid-cols-2 gap-1.5 rounded border border-[#E5E4DF] bg-white p-1.5 dark:border-zinc-700 dark:bg-zinc-900">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setOpenVisualRefInsertMenuId(null);
+                              visualRefFileInputRefs.current[entry.id]?.click();
+                            }}
+                            className="inline-flex items-center justify-center gap-1 rounded border border-[#DCDAD3] bg-[#FAF9F6] px-2 py-1 text-[10.5px] font-medium text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 cursor-pointer"
+                          >
+                            <Upload className="h-3 w-3 text-[#8C5A32] dark:text-amber-400" aria-hidden="true" />
+                            <span>Archivo local</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setOpenVisualRefInsertMenuId(null);
+                              setOpenVisualRefUrlSlotIds((prev) => ({
+                                ...prev,
+                                [entry.id]: true,
+                              }));
+                            }}
+                            className="inline-flex items-center justify-center gap-1 rounded border border-[#DCDAD3] bg-[#FAF9F6] px-2 py-1 text-[10.5px] font-medium text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 cursor-pointer"
+                          >
+                            <Link2 className="h-3 w-3 text-[#8C5A32] dark:text-amber-400" aria-hidden="true" />
+                            <span>URL / Drive</span>
+                          </button>
+                        </div>
+                      )}
+
+                      <div
+                        className={`relative mb-2 flex items-center justify-center overflow-hidden rounded border border-[#E5E4DF] ${
+                          entry.missingImage ||
+                          (!hasImage && isVisualReferenceActive(entry))
+                            ? 'bg-[#e5e7eb] p-1'
+                            : 'bg-white p-1.5'
+                        } dark:border-zinc-700 ${
+                          currentSize === 'large'
+                            ? 'h-40'
+                            : currentSize === 'small'
+                              ? 'h-24'
+                              : 'h-28'
+                        }`}
+                      >
+                        {/* Selector compacto P / M / G en la esquina superior izquierda */}
+                        <div className="absolute top-1.5 left-1.5 z-10 inline-flex items-center gap-0.5 rounded border border-[#DCDAD3]/90 bg-white/90 p-0.5 shadow-2xs backdrop-blur-[2px] dark:border-zinc-700 dark:bg-zinc-900/90">
                           <div
                             role="group"
                             aria-label={`Tamaño de impresión para espacio ${idx + 1}`}
-                            className="inline-flex rounded border border-[#DCDAD3] bg-white p-0.5 dark:border-zinc-700 dark:bg-zinc-900"
+                            className="inline-flex items-center gap-0.5"
                           >
                             {(
                               [
@@ -4633,13 +4659,14 @@ export function EditorPanel({
                                   key={opt.value}
                                   type="button"
                                   title={opt.hint}
-                                  onClick={() =>
-                                    handleVisualRefSizeChange(entry.id, opt.value)
-                                  }
-                                  className={`rounded px-2 py-0.5 font-mono text-[10.5px] font-semibold transition-colors cursor-pointer ${
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleVisualRefSizeChange(entry.id, opt.value);
+                                  }}
+                                  className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold leading-none transition-colors cursor-pointer ${
                                     selected
                                       ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
-                                      : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
+                                      : 'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100'
                                   }`}
                                 >
                                   {opt.label}
@@ -4650,35 +4677,34 @@ export function EditorPanel({
                           {hasCustomDimensions && (
                             <button
                               type="button"
-                              onClick={() =>
+                              onClick={(e) => {
+                                e.stopPropagation();
                                 upsertVisualRefPatch(entry.id, {
                                   customWidthPct: undefined,
                                   customHeightPx: undefined,
-                                })
-                              }
-                              title="Restablecer tamaño predeterminado P / M / G"
+                                });
+                              }}
+                              title="Restablecer tamaño P / M / G"
                               className="rounded p-0.5 text-[#8C5A32] hover:bg-[#FAF6F1] dark:text-amber-400 dark:hover:bg-zinc-800 cursor-pointer"
                             >
-                              <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                              <RotateCcw className="h-2.5 w-2.5" aria-hidden="true" />
                             </button>
                           )}
                         </div>
-                      </div>
 
-                      <div
-                        className={`relative mb-2 flex items-center justify-center overflow-hidden rounded border border-[#E5E4DF] ${
-                          entry.missingImage ||
-                          (!hasImage && isVisualReferenceActive(entry))
-                            ? 'bg-[#e5e7eb] p-1'
-                            : 'bg-white p-1.5'
-                        } dark:border-zinc-700 ${
-                          currentSize === 'large'
-                            ? 'h-40'
-                            : currentSize === 'small'
-                              ? 'h-24'
-                              : 'h-28'
-                        }`}
-                      >
+                        {/* Botón discreto de lápiz en la esquina superior derecha cuando hay imagen cargada */}
+                        {hasImage && !entry.missingImage && (
+                          <button
+                            type="button"
+                            onClick={() => setEditingVisualRefModal(entry)}
+                            title="Recortar encuadre o rotar imagen"
+                            aria-label={`Recortar encuadre o rotar imagen ${idx + 1}`}
+                            className="absolute top-1.5 right-1.5 z-10 inline-flex h-6 w-6 items-center justify-center rounded border border-[#DCDAD3]/90 bg-white/90 text-zinc-700 shadow-2xs backdrop-blur-[2px] hover:border-[#8C5A32] hover:bg-white hover:text-[#8C5A32] dark:border-zinc-700 dark:bg-zinc-900/90 dark:text-zinc-200 dark:hover:border-amber-400 dark:hover:text-amber-300 cursor-pointer"
+                          >
+                            <Pencil className="h-3 w-3" aria-hidden="true" />
+                          </button>
+                        )}
+
                         {hasImage && !entry.missingImage ? (
                           <VisualRefImageFrame
                             item={entry}
@@ -4690,34 +4716,6 @@ export function EditorPanel({
                           />
                         ) : entry.missingImage || isVisualReferenceActive(entry) ? (
                           <VisualRefMissingPlaceholder item={entry} />
-                        ) : openVisualRefInsertMenuId === entry.id ? (
-                          <div className="flex w-full max-w-[190px] flex-col gap-1.5 p-1">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setOpenVisualRefInsertMenuId(null);
-                                visualRefFileInputRefs.current[entry.id]?.click();
-                              }}
-                              className="inline-flex w-full items-center justify-center gap-1.5 rounded border border-[#DCDAD3] bg-white px-2.5 py-1.5 text-[11px] font-medium text-zinc-800 shadow-2xs hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700 cursor-pointer"
-                            >
-                              <Upload className="h-3.5 w-3.5 text-[#8C5A32] dark:text-amber-400" aria-hidden="true" />
-                              <span>Archivo local</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setOpenVisualRefInsertMenuId(null);
-                                setOpenVisualRefUrlSlotIds((prev) => ({
-                                  ...prev,
-                                  [entry.id]: true,
-                                }));
-                              }}
-                              className="inline-flex w-full items-center justify-center gap-1.5 rounded border border-[#DCDAD3] bg-white px-2.5 py-1.5 text-[11px] font-medium text-zinc-800 shadow-2xs hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700 cursor-pointer"
-                            >
-                              <Link2 className="h-3.5 w-3.5 text-[#8C5A32] dark:text-amber-400" aria-hidden="true" />
-                              <span>URL / enlace de Drive</span>
-                            </button>
-                          </div>
                         ) : (
                           <button
                             type="button"
@@ -4726,182 +4724,14 @@ export function EditorPanel({
                                 curr === entry.id ? null : entry.id
                               )
                             }
-                            className="inline-flex flex-col items-center justify-center gap-1 rounded-md border border-dashed border-[#C7C3B8] bg-[#FAF9F6] px-4 py-2.5 text-zinc-700 transition-colors hover:border-[#8C5A32] hover:bg-white hover:text-zinc-900 dark:border-zinc-600 dark:bg-zinc-800/70 dark:text-zinc-200 dark:hover:border-amber-400 dark:hover:bg-zinc-800 cursor-pointer"
+                            className="flex h-full w-full flex-col items-center justify-center gap-1 pt-4 text-[11px] text-zinc-400 hover:text-zinc-700 dark:text-zinc-500 dark:hover:text-zinc-300 cursor-pointer"
                           >
-                            <ImagePlus
-                              className="h-5 w-5 text-[#8C5A32] dark:text-amber-400"
-                              aria-hidden="true"
-                            />
-                            <span className="text-[11px] font-semibold">
-                              Insertar
-                            </span>
+                            <span className="font-medium">Espacio sin imagen</span>
                           </button>
                         )}
                       </div>
 
                       <div className="space-y-1.5">
-                        {hasImage && !entry.missingImage && (
-                          <div className="space-y-1.5">
-                            <div className="flex items-center gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setOpenVisualRefEditMenuId((curr) =>
-                                    curr === entry.id ? null : entry.id
-                                  )
-                                }
-                                aria-expanded={openVisualRefEditMenuId === entry.id}
-                                className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded border px-2 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
-                                  openVisualRefEditMenuId === entry.id
-                                    ? 'border-[#8C5A32] bg-[#FAF6F1] text-[#8C5A32] dark:border-amber-400 dark:bg-zinc-800 dark:text-amber-300'
-                                    : 'border-[#DCDAD3] bg-white text-zinc-800 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800'
-                                }`}
-                              >
-                                <SlidersHorizontal className="h-3 w-3" aria-hidden="true" />
-                                <span>Editar imagen</span>
-                                <ChevronDown
-                                  className={`h-3 w-3 transition-transform ${
-                                    openVisualRefEditMenuId === entry.id ? 'rotate-180' : ''
-                                  }`}
-                                  aria-hidden="true"
-                                />
-                              </button>
-
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setOpenVisualRefInsertMenuId((curr) =>
-                                    curr === entry.id ? null : entry.id
-                                  )
-                                }
-                                title="Reemplazar imagen desde Archivo local o URL"
-                                className="inline-flex items-center gap-1 rounded border border-[#DCDAD3] bg-white px-2 py-1 text-[11px] font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800 cursor-pointer"
-                              >
-                                <ImagePlus className="h-3 w-3 text-[#8C5A32] dark:text-amber-400" aria-hidden="true" />
-                                <span>Insertar</span>
-                              </button>
-                            </div>
-
-                            {openVisualRefEditMenuId === entry.id && (
-                              <div className="flex flex-wrap items-center justify-between gap-1 rounded border border-[#E5E4DF] bg-white p-1.5 dark:border-zinc-700 dark:bg-zinc-900">
-                                <div className="flex items-center gap-1">
-                                  <button
-                                    type="button"
-                                    disabled={isRotating}
-                                    onClick={() =>
-                                      void handleQuickRotateVisualRef(entry, 'left')
-                                    }
-                                    title="Rotar 90° a la izquierda"
-                                    className="inline-flex items-center gap-1 rounded border border-[#DCDAD3] bg-[#FAF9F6] px-1.5 py-0.5 text-[10.5px] font-medium text-zinc-700 hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
-                                  >
-                                    <RotateCcw className="h-3 w-3" />
-                                    <span>90°</span>
-                                  </button>
-                                  <button
-                                    type="button"
-                                    disabled={isRotating}
-                                    onClick={() =>
-                                      void handleQuickRotateVisualRef(entry, 'right')
-                                    }
-                                    title="Rotar 90° a la derecha"
-                                    className="inline-flex items-center gap-1 rounded border border-[#DCDAD3] bg-[#FAF9F6] px-1.5 py-0.5 text-[10.5px] font-medium text-zinc-700 hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
-                                  >
-                                    <RotateCw className="h-3 w-3" />
-                                    <span>90°</span>
-                                  </button>
-                                </div>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setOpenVisualRefEditMenuId(null);
-                                    setEditingVisualRefModal(entry);
-                                  }}
-                                  className="inline-flex items-center gap-1 rounded border border-[#DCDAD3] bg-[#FAF9F6] px-2 py-0.5 text-[10.5px] font-semibold text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 cursor-pointer"
-                                >
-                                  <Crop className="h-3 w-3 text-[#8C5A32] dark:text-amber-400" />
-                                  <span>Recortar / Encuadre</span>
-                                </button>
-                              </div>
-                            )}
-
-                            {openVisualRefInsertMenuId === entry.id && (
-                              <div className="grid grid-cols-2 gap-1.5 rounded border border-[#E5E4DF] bg-white p-1.5 dark:border-zinc-700 dark:bg-zinc-900">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setOpenVisualRefInsertMenuId(null);
-                                    visualRefFileInputRefs.current[entry.id]?.click();
-                                  }}
-                                  className="inline-flex items-center justify-center gap-1 rounded border border-[#DCDAD3] bg-[#FAF9F6] px-2 py-1 text-[10.5px] font-medium text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 cursor-pointer"
-                                >
-                                  <Upload className="h-3 w-3 text-[#8C5A32] dark:text-amber-400" aria-hidden="true" />
-                                  <span>Archivo local</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setOpenVisualRefInsertMenuId(null);
-                                    setOpenVisualRefUrlSlotIds((prev) => ({
-                                      ...prev,
-                                      [entry.id]: true,
-                                    }));
-                                  }}
-                                  className="inline-flex items-center justify-center gap-1 rounded border border-[#DCDAD3] bg-[#FAF9F6] px-2 py-1 text-[10.5px] font-medium text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 cursor-pointer"
-                                >
-                                  <Link2 className="h-3 w-3 text-[#8C5A32] dark:text-amber-400" aria-hidden="true" />
-                                  <span>URL / Drive</span>
-                                </button>
-                              </div>
-                            )}
-                          </div>
-                        )}
-
-                        {(!hasImage || entry.missingImage) &&
-                          (entry.missingImage || isVisualReferenceActive(entry)) && (
-                            <div className="space-y-1.5">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setOpenVisualRefInsertMenuId((curr) =>
-                                    curr === entry.id ? null : entry.id
-                                  )
-                                }
-                                className="inline-flex w-full items-center justify-center gap-1.5 rounded border border-[#DCDAD3] bg-white px-2.5 py-1.5 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700 cursor-pointer"
-                              >
-                                <ImagePlus className="h-3.5 w-3.5 text-[#8C5A32] dark:text-amber-400" aria-hidden="true" />
-                                <span>Insertar</span>
-                              </button>
-                              {openVisualRefInsertMenuId === entry.id && (
-                                <div className="grid grid-cols-2 gap-1.5 rounded border border-[#E5E4DF] bg-white p-1.5 dark:border-zinc-700 dark:bg-zinc-900">
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setOpenVisualRefInsertMenuId(null);
-                                      visualRefFileInputRefs.current[entry.id]?.click();
-                                    }}
-                                    className="inline-flex items-center justify-center gap-1 rounded border border-[#DCDAD3] bg-[#FAF9F6] px-2 py-1 text-[10.5px] font-medium text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 cursor-pointer"
-                                  >
-                                    <Upload className="h-3 w-3 text-[#8C5A32] dark:text-amber-400" aria-hidden="true" />
-                                    <span>Archivo local</span>
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setOpenVisualRefInsertMenuId(null);
-                                      setOpenVisualRefUrlSlotIds((prev) => ({
-                                        ...prev,
-                                        [entry.id]: true,
-                                      }));
-                                    }}
-                                    className="inline-flex items-center justify-center gap-1 rounded border border-[#DCDAD3] bg-[#FAF9F6] px-2 py-1 text-[10.5px] font-medium text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 cursor-pointer"
-                                  >
-                                    <Link2 className="h-3 w-3 text-[#8C5A32] dark:text-amber-400" aria-hidden="true" />
-                                    <span>URL / Drive</span>
-                                  </button>
-                                </div>
-                              )}
-                            </div>
-                          )}
 
                         {(openVisualRefUrlSlotIds[entry.id] || Boolean(slotErr)) && (
                           <div className="flex items-center gap-1">
