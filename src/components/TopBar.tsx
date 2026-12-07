@@ -248,8 +248,12 @@ export function TopBar({
   const navItems: Array<{ id: AppSection; label: string }> = [
     { id: 'history', label: 'PROFORMAS' },
     { id: 'clients', label: 'CLIENTES' },
-    { id: 'editor', label: 'EDITOR' },
-    { id: 'preview', label: 'VISTA PREVIA' },
+    ...(isProformaConfirmed
+      ? [
+          { id: 'editor' as const, label: 'EDITOR' },
+          { id: 'preview' as const, label: 'VISTA PREVIA' },
+        ]
+      : []),
     { id: 'dashboard', label: 'SEGUIMIENTO' },
     ...(showIntegrationTab
       ? [{ id: 'integration' as const, label: 'INTEGRACIÓN' }]

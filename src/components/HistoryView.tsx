@@ -827,13 +827,15 @@ export function HistoryView({
               <FilePlus2 className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Nueva Cotización</span>
             </button>
-            <button
-              type="button"
-              onClick={onGoToEditor}
-              className="rounded-md border border-[#DCDAD3] bg-white px-4 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
-            >
-              Ir al Editor
-            </button>
+            {Boolean(activeProformaId) && (
+              <button
+                type="button"
+                onClick={onGoToEditor}
+                className="rounded-md border border-[#DCDAD3] bg-white px-4 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
+              >
+                Ir al Editor
+              </button>
+            )}
           </div>
         </div>
       ) : filtered.length === 0 ? (

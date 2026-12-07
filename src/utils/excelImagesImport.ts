@@ -640,14 +640,58 @@ async function extractCellImagesForSheet(
   return anchors;
 }
 
+export interface LoadedVisualExcelWorkbook {
+  fileName: string;
+  buffer: ArrayBuffer;
+  workbook: XLSX.WorkBook;
+  sheetNames: string[];
+  defaultSheet: string;
+}
+
+export async function readVisualExcelWorkbookFile(
+  file: File
+): Promise<LoadedVisualExcelWorkbook> {
+  const lowerName = file.name.toLowerCase();
+  if (!lowerName.endsWith('.xlsx') && !lowerName.endsWith('.xls')) {
+    throw new Error('Formato no compatible. Sube un archivo Excel (.xlsx).');
+  }
+  const buffer = await file.arrayBuffer();
+  const workbook = XLSX.read(buffer, { type: 'array' });
+  const sheetNames = (workbook.SheetNames ?? []).filter((name) =>
+    Boolean(String(name ?? '').trim())
+  );
+  if (sheetNames.length === 0) {
+    throw new Error(`El archivo "${file.name}" no contiene hojas visibles.`);
+  }
+  const suggestedSheet =
+    sheetNames.find((name) => normalizeSheetTitle(name) === 'IMAGENES') ??
+    sheetNames[0];
+
+  return {
+    fileName: file.name,
+    buffer,
+    workbook,
+    sheetNames,
+    defaultSheet: suggestedSheet,
+  };
+}
+
 export async function extractImagesFromExcelBuffer(
   buffer: ArrayBuffer,
-  existingWorkbook?: XLSX.WorkBook
+  existingWorkbook?: XLSX.WorkBook,
+  requestedSheetName?: string
 ): Promise<ExcelImagesExtractionResult> {
   const workbook = existingWorkbook ?? XLSX.read(buffer, { type: 'array' });
-  const matchedSheetName = (workbook.SheetNames ?? []).find(
-    (name) => normalizeSheetTitle(name) === 'IMAGENES'
+  const sheetNames = (workbook.SheetNames ?? []).filter((name) =>
+    Boolean(String(name ?? '').trim())
   );
+  const requestedNorm = requestedSheetName?.trim()
+    ? normalizeSheetTitle(requestedSheetName)
+    : '';
+  const matchedSheetName = requestedNorm
+    ? sheetNames.find((name) => normalizeSheetTitle(name) === requestedNorm)
+    : sheetNames.find((name) => normalizeSheetTitle(name) === 'IMAGENES') ??
+      sheetNames[0];
 
   if (!matchedSheetName) {
     return {
@@ -666,8 +710,7 @@ export async function extractImagesFromExcelBuffer(
       sheetName: matchedSheetName,
       images: [],
       skippedUnsupportedCount: 0,
-      warning:
-        'La hoja "IMAGENES" existe, pero este formato antiguo (.xls) no permite extraer imágenes incrustadas. Guárdalo como .xlsx.',
+      warning: `La hoja "${matchedSheetName}" existe, pero este formato antiguo (.xls) no permite extraer imágenes incrustadas. Guárdalo como .xlsx.`,
     };
   }
 
@@ -688,11 +731,12 @@ export async function extractImagesFromExcelBuffer(
   const wbRels = parseRelsXml(workbookRelsXml, 'xl/workbook.xml');
   const wbDoc = new DOMParser().parseFromString(workbookXml, 'application/xml');
 
+  const targetNorm = normalizeSheetTitle(matchedSheetName);
   let sheetXmlPath: string | null = null;
   const sheetElements = getElementsByLocalName(wbDoc, 'sheet');
   for (const sheetEl of sheetElements) {
     const rawName = getAttrAnyNs(sheetEl, ['name']);
-    if (normalizeSheetTitle(rawName) === 'IMAGENES') {
+    if (normalizeSheetTitle(rawName) === targetNorm) {
       const rId = getAttrAnyNs(sheetEl, ['r:id', 'id']);
       const rel = rId ? wbRels.byId.get(rId) : undefined;
       if (rel) {
@@ -856,8 +900,9 @@ export async function extractImagesFromExcelBuffer(
 }
 
 export async function extractImagesFromExcelFile(
-  file: File
+  file: File,
+  requestedSheetName?: string
 ): Promise<ExcelImagesExtractionResult> {
   const buffer = await file.arrayBuffer();
-  return extractImagesFromExcelBuffer(buffer);
+  return extractImagesFromExcelBuffer(buffer, undefined, requestedSheetName);
 }

@@ -920,14 +920,20 @@ export default function App() {
     }
   }, [themeMode, activeCustomTheme]);
 
-  // Exclusividad de acceso: sin login solo se ve Acceso; tras login se oculta Acceso por completo
+  // Exclusividad de acceso y bloqueo de Editor/Vista Previa sin proforma activa
   useEffect(() => {
     if (!authState.isAuthenticated && activeSection !== 'auth') {
       setActiveSection('auth');
     } else if (authState.isAuthenticated && activeSection === 'auth') {
       setActiveSection('history');
+    } else if (
+      authState.isAuthenticated &&
+      !isProformaConfirmed &&
+      (activeSection === 'editor' || activeSection === 'preview')
+    ) {
+      setActiveSection('history');
     }
-  }, [authState.isAuthenticated, activeSection]);
+  }, [authState.isAuthenticated, isProformaConfirmed, activeSection]);
 
   // Preconvertir logos externos (principal y pie de página) a DataURL en memoria para exportación PDF sin bloqueos CORS
   useEffect(() => {
@@ -1157,8 +1163,14 @@ export default function App() {
       setActiveSection('auth');
       return;
     }
-    const targetSection: AppSection =
+    let targetSection: AppSection =
       nextSection === 'auth' ? 'history' : nextSection;
+    if (
+      !latestIsProformaConfirmedRef.current &&
+      (targetSection === 'editor' || targetSection === 'preview')
+    ) {
+      targetSection = 'history';
+    }
     setActiveSection(targetSection);
     if (
       (targetSection === 'dashboard' || targetSection === 'history') &&
@@ -4897,15 +4909,10 @@ export default function App() {
           />
         )}
 
-        {authState.isAuthenticated && activeSection === 'editor' && (
-          <div
-            aria-disabled={!isProformaConfirmed}
-            className={`w-full ${
-              !isProformaConfirmed
-                ? 'pointer-events-none select-none opacity-45 grayscale-[35%]'
-                : ''
-            }`}
-          >
+        {authState.isAuthenticated &&
+          isProformaConfirmed &&
+          activeSection === 'editor' && (
+          <div className="w-full">
             <div
               className={`grid grid-cols-1 gap-6 ${
                 layoutMode === 'split'
@@ -4996,15 +5003,10 @@ export default function App() {
           </div>
         )}
 
-        {authState.isAuthenticated && activeSection === 'preview' && (
-          <div
-            aria-disabled={!isProformaConfirmed}
-            className={`w-full ${
-              !isProformaConfirmed
-                ? 'pointer-events-none select-none opacity-45 grayscale-[35%]'
-                : ''
-            }`}
-          >
+        {authState.isAuthenticated &&
+          isProformaConfirmed &&
+          activeSection === 'preview' && (
+          <div className="w-full">
             <div className="mx-auto max-w-[1060px]">
               <ProformaPreview
                 data={proforma}
@@ -5037,6 +5039,7 @@ export default function App() {
             onDuplicateClient={handleDuplicateClient}
             onDeleteClient={handleDeleteClient}
             onUseClientInProforma={handleUseClientInProforma}
+            hasActiveProforma={isProformaConfirmed}
             onGoToEditor={() => setActiveSection('editor')}
             onNotify={showToast}
             isSyncingClients={isSyncingClients}
@@ -5106,6 +5109,7 @@ export default function App() {
             onUpdateFollowUp={handleUpdateProformaFollowUp}
             onOpenRecord={handleOpenRecord}
             onGoToHistory={() => setActiveSection('history')}
+            hasActiveProforma={isProformaConfirmed}
             onGoToEditor={() => setActiveSection('editor')}
           />
         )}

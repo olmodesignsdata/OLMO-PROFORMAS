@@ -73,7 +73,8 @@ export function exportProformaToJSON(data: ProformaData, totals: ComputedTotals)
       'json',
       data.clientProject.cliente,
       isProformaDraft(data),
-      data.draftCode
+      data.draftCode,
+      data.proformaType
     )
   );
 }
@@ -211,7 +212,8 @@ export function exportProformaToCSV(data: ProformaData, totals: ComputedTotals):
       'csv',
       data.clientProject.cliente,
       isProformaDraft(data),
-      data.draftCode
+      data.draftCode,
+      data.proformaType
     )
   );
 }
@@ -1549,7 +1551,8 @@ export async function generateProformaPDF(
     'pdf',
     data.clientProject.cliente,
     isDraftDoc,
-    data.draftCode
+    data.draftCode,
+    proformaType
   );
   const pdfBlob = doc.output('blob');
 

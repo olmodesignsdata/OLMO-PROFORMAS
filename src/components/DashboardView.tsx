@@ -51,6 +51,7 @@ interface DashboardViewProps {
   ) => Promise<void>;
   onOpenRecord: (record: SavedProformaRecord) => void;
   onGoToHistory: () => void;
+  hasActiveProforma?: boolean;
   onGoToEditor: () => void;
 }
 
@@ -156,6 +157,7 @@ export function DashboardView({
   onUpdateFollowUp,
   onOpenRecord,
   onGoToHistory,
+  hasActiveProforma = false,
   onGoToEditor,
 }: DashboardViewProps) {
   const cardSurface =
@@ -495,14 +497,16 @@ export function DashboardView({
             >
               Ir a PROFORMAS
             </button>
-            <button
-              type="button"
-              onClick={onGoToEditor}
-              className="inline-flex items-center gap-1.5 rounded-md bg-zinc-900 px-4 py-2 text-xs font-semibold text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200 cursor-pointer"
-            >
-              <FilePlus2 className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Ir al Editor</span>
-            </button>
+            {hasActiveProforma && (
+              <button
+                type="button"
+                onClick={onGoToEditor}
+                className="inline-flex items-center gap-1.5 rounded-md bg-zinc-900 px-4 py-2 text-xs font-semibold text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200 cursor-pointer"
+              >
+                <FilePlus2 className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Ir al Editor</span>
+              </button>
+            )}
           </div>
         </div>
       ) : (

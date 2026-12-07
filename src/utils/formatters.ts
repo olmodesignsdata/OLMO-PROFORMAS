@@ -204,7 +204,8 @@ export function buildPdfFileName(
   ext = 'pdf',
   clienteFallback = '',
   isDraft = false,
-  draftCode?: string
+  draftCode?: string,
+  proformaType?: ProformaType
 ): string {
   const sanitize = (val: string) =>
     String(val ?? '')
@@ -212,14 +213,23 @@ export function buildPdfFileName(
       .replace(/\s+/g, ' ')
       .trim();
 
-  const projectPart = sanitize(proyecto);
-  const clientPart = sanitize(clienteFallback);
-  const namePart = projectPart || clientPart || 'Cliente';
+  const typeLabelMap: Record<ProformaType, string> = {
+    mobiliario: 'Mobiliario',
+    puertas: 'Puertas',
+    griferia: 'Grifería y Losa Sanitaria',
+    cielos_pisos: 'Cielos o Pisos',
+  };
+
+  const projectPart =
+    sanitize(proyecto) || sanitize(clienteFallback) || 'Sin proyecto';
+  const categoryPart =
+    (proformaType && typeLabelMap[proformaType]) || typeLabelMap.mobiliario;
+
   if (isDraft || !Number.isFinite(consecutivo) || consecutivo <= 0) {
     const draftPart = sanitize(draftCode || '') || 'Borrador';
-    return `Proforma ${draftPart} - ${namePart}.${ext}`;
+    return `Proforma ${draftPart} – ${projectPart} – ${categoryPart}.${ext}`;
   }
-  return `Proforma #${consecutivo} - ${namePart}.${ext}`;
+  return `Proforma #${consecutivo} – ${projectPart} – ${categoryPart}.${ext}`;
 }
 
 /**

@@ -1,6 +1,5 @@
 import {
   Check,
-  Crop,
   Loader2,
   Maximize2,
   RotateCcw,
@@ -26,7 +25,7 @@ interface CropRectPct {
   h: number;
 }
 
-const DEFAULT_CROP_RECT: CropRectPct = { x: 8, y: 8, w: 84, h: 84 };
+const FULL_CROP_RECT: CropRectPct = { x: 0, y: 0, w: 100, h: 100 };
 
 export function VisualRefImageEditorModal({
   item,
@@ -39,7 +38,8 @@ export function VisualRefImageEditorModal({
   const [cropZoom, setCropZoom] = useState(1);
   const [cropX, setCropX] = useState(50);
   const [cropY, setCropY] = useState(50);
-  const [cropRect, setCropRect] = useState<CropRectPct>(DEFAULT_CROP_RECT);
+  const [cropRect, setCropRect] = useState<CropRectPct>(FULL_CROP_RECT);
+  const [cropDirty, setCropDirty] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
 
@@ -71,7 +71,8 @@ export function VisualRefImageEditorModal({
         ? Math.max(0, Math.min(100, item.cropY))
         : 50
     );
-    setCropRect(DEFAULT_CROP_RECT);
+    setCropRect(FULL_CROP_RECT);
+    setCropDirty(false);
     setFeedback(null);
   }, [item]);
 
@@ -103,6 +104,7 @@ export function VisualRefImageEditorModal({
         const nextX = Math.max(0, Math.min(100 - s.w, s.x + dxPct));
         const nextY = Math.max(0, Math.min(100 - s.h, s.y + dyPct));
         setCropRect({ ...s, x: nextX, y: nextY });
+        setCropDirty(true);
         return;
       }
 
@@ -130,6 +132,7 @@ export function VisualRefImageEditorModal({
         w: right - left,
         h: bottom - top,
       });
+      setCropDirty(true);
     };
 
     const handlePointerUp = () => {
@@ -168,13 +171,17 @@ export function VisualRefImageEditorModal({
       if (baked) {
         setWorkingSrc(baked.dataUrl);
         setRotation(0);
-        setCropRect(DEFAULT_CROP_RECT);
+        setCropZoom(1);
+        setCropX(50);
+        setCropY(50);
+        setCropRect(FULL_CROP_RECT);
+        setCropDirty(false);
       } else {
         setRotation((prev) =>
           (((prev + (direction === 'right' ? 90 : -90)) % 360) + 360) % 360
         );
         setFeedback(
-          'Rotación aplicada como ajuste visual (enlace externo sin edición directa).'
+          'Rotación aplicada como ajuste visual; pulsa "Aplicar y guardar" para confirmar.'
         );
       }
     } finally {
@@ -182,45 +189,82 @@ export function VisualRefImageEditorModal({
     }
   };
 
-  const handleApplyPermanentCrop = async () => {
+  const handleResetCropSelection = () => {
+    setCropRect(FULL_CROP_RECT);
+    setCropDirty(false);
+    setFeedback(null);
+  };
+
+  const handleApplyAndSave = async () => {
     setFeedback(null);
     setIsProcessing(true);
     try {
-      const cropped = await cropImageSrc(workingSrc, cropRect, rotation);
-      if (cropped) {
-        setWorkingSrc(cropped.dataUrl);
-        setRotation(0);
-        setCropRect(DEFAULT_CROP_RECT);
-        setFeedback('Recorte aplicado. Pulsa "Guardar" para confirmar.');
-      } else {
-        const centerX = Math.max(0, Math.min(100, Math.round(cropRect.x + cropRect.w / 2)));
-        const centerY = Math.max(0, Math.min(100, Math.round(cropRect.y + cropRect.h / 2)));
-        const approxZoom = Math.max(
-          1,
-          Math.min(2.5, Number((100 / Math.max(40, Math.min(cropRect.w, cropRect.h))).toFixed(2)))
-        );
-        setFitMode('cover');
-        setCropZoom(approxZoom);
-        setCropX(centerX);
-        setCropY(centerY);
-        setFeedback('Encuadre ajustado al área seleccionada.');
+      let finalSrc = workingSrc;
+      let finalRotation = rotation;
+      let finalFitMode = fitMode;
+      let finalCropZoom = cropZoom;
+      let finalCropX = cropX;
+      let finalCropY = cropY;
+
+      const hasCropSelection =
+        cropDirty &&
+        (cropRect.x > 0.5 ||
+          cropRect.y > 0.5 ||
+          cropRect.w < 99.5 ||
+          cropRect.h < 99.5);
+
+      if (hasCropSelection) {
+        const cropped = await cropImageSrc(workingSrc, cropRect, rotation);
+        if (cropped) {
+          finalSrc = cropped.dataUrl;
+          finalRotation = 0;
+          finalCropZoom = 1;
+          finalCropX = 50;
+          finalCropY = 50;
+        } else {
+          const centerX = Math.max(
+            0,
+            Math.min(100, Math.round(cropRect.x + cropRect.w / 2))
+          );
+          const centerY = Math.max(
+            0,
+            Math.min(100, Math.round(cropRect.y + cropRect.h / 2))
+          );
+          const approxZoom = Math.max(
+            1,
+            Math.min(
+              2.5,
+              Number(
+                (100 / Math.max(40, Math.min(cropRect.w, cropRect.h))).toFixed(2)
+              )
+            )
+          );
+          finalFitMode = 'cover';
+          finalCropZoom = approxZoom;
+          finalCropX = centerX;
+          finalCropY = centerY;
+        }
       }
+
+      onApplyPatch(item.id, {
+        imageDataUrl: finalSrc,
+        rotation: finalRotation,
+        fitMode: finalFitMode,
+        cropZoom: finalCropZoom,
+        cropX: finalCropX,
+        cropY: finalCropY,
+      });
+      onClose();
     } finally {
       setIsProcessing(false);
     }
   };
 
-  const handleSave = () => {
-    onApplyPatch(item.id, {
-      imageDataUrl: workingSrc,
-      rotation,
-      fitMode,
-      cropZoom,
-      cropX,
-      cropY,
-    });
-    onClose();
-  };
+  const hasVisibleCropTrim =
+    cropRect.x > 0.5 ||
+    cropRect.y > 0.5 ||
+    cropRect.w < 99.5 ||
+    cropRect.h < 99.5;
 
   return (
     <div
@@ -250,7 +294,7 @@ export function VisualRefImageEditorModal({
           </button>
         </div>
 
-        {/* Barra compacta solo con Rotar y Recortar encuadre */}
+        {/* Barra superior simple: Rotar y ajuste de encuadre */}
         <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-[#ECEAE3] bg-[#FAF9F6] px-3.5 py-2 dark:border-zinc-800 dark:bg-zinc-950/60">
           <div className="flex items-center gap-1">
             <button
@@ -278,6 +322,7 @@ export function VisualRefImageEditorModal({
           <div className="flex flex-wrap items-center gap-1">
             <button
               type="button"
+              disabled={isProcessing}
               onClick={() =>
                 setFitMode((prev) => (prev === 'cover' ? 'contain' : 'cover'))
               }
@@ -293,23 +338,12 @@ export function VisualRefImageEditorModal({
             </button>
             <button
               type="button"
-              onClick={() => setCropRect({ x: 0, y: 0, w: 100, h: 100 })}
-              className="rounded border border-[#DCDAD3] bg-white px-2 py-1 text-[11px] font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
+              disabled={isProcessing || !hasVisibleCropTrim}
+              onClick={handleResetCropSelection}
+              title="Restablecer el marco al 100% de la imagen"
+              className="rounded border border-[#DCDAD3] bg-white px-2 py-1 text-[11px] font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-45 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
             >
-              Todo
-            </button>
-            <button
-              type="button"
-              disabled={isProcessing}
-              onClick={() => void handleApplyPermanentCrop()}
-              className="inline-flex items-center gap-1 rounded bg-[#8C5A32] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#744825] disabled:opacity-50 cursor-pointer"
-            >
-              {isProcessing ? (
-                <Loader2 className="h-3 w-3 animate-spin" />
-              ) : (
-                <Crop className="h-3 w-3" />
-              )}
-              <span>Recortar encuadre</span>
+              Imagen completa
             </button>
           </div>
         </div>
@@ -321,6 +355,10 @@ export function VisualRefImageEditorModal({
               {feedback}
             </div>
           )}
+
+          <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+            Arrastra las esquinas del recuadro para recortar el encuadre o rota la imagen, y luego pulsa &ldquo;Aplicar y guardar&rdquo;.
+          </p>
 
           <div className="flex items-center justify-center rounded-lg border border-[#E5E4DF] bg-zinc-900/5 p-2.5 dark:border-zinc-800 dark:bg-zinc-950">
             <div
@@ -365,7 +403,7 @@ export function VisualRefImageEditorModal({
                       type="button"
                       aria-label={`Ajustar esquina ${corner}`}
                       onPointerDown={(e) => startDrag(corner, e)}
-                      className={`absolute h-3 w-3 rounded-full border border-zinc-900 bg-white shadow ${posClass}`}
+                      className={`absolute h-3.5 w-3.5 rounded-full border border-zinc-900 bg-white shadow ${posClass}`}
                     />
                   );
                 })}
@@ -386,11 +424,15 @@ export function VisualRefImageEditorModal({
           <button
             type="button"
             disabled={isProcessing}
-            onClick={handleSave}
-            className="inline-flex items-center gap-1.5 rounded-md bg-zinc-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-zinc-800 disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200 cursor-pointer"
+            onClick={() => void handleApplyAndSave()}
+            className="inline-flex items-center gap-1.5 rounded-md bg-[#8C5A32] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#744825] disabled:opacity-50 cursor-pointer"
           >
-            <Check className="h-3.5 w-3.5" />
-            <span>Guardar</span>
+            {isProcessing ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Check className="h-3.5 w-3.5" />
+            )}
+            <span>{isProcessing ? 'Aplicando...' : 'Aplicar y guardar'}</span>
           </button>
         </div>
       </div>
