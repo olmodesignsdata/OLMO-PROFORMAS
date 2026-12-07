@@ -284,7 +284,7 @@ export function TopBar({
       id="app-topbar-header"
       className="no-print sticky top-0 z-30 border-b border-[#E3E1DA] bg-white/95 shadow-[0_1px_2px_rgba(24,24,27,0.03)] backdrop-blur-md transition-colors duration-150 dark:border-zinc-800 dark:bg-zinc-900/95 dark:shadow-none"
     >
-      <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-4 px-4 py-3 sm:px-6">
+      <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-4 px-4 py-2 sm:px-6">
         {/* Zona 1: Wordmark único en una línea */}
         <button
           type="button"
@@ -292,7 +292,7 @@ export function TopBar({
           onClick={() => {
             if (isAuthenticated) onSelectSection('history');
           }}
-          className={`font-display text-lg font-bold tracking-tight text-zinc-900 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8C5A32] dark:text-zinc-100 ${
+          className={`font-display text-base sm:text-[17px] font-bold tracking-tight text-zinc-900 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8C5A32] dark:text-zinc-100 ${
             isAuthenticated ? 'cursor-pointer' : 'cursor-default'
           }`}
         >
@@ -303,7 +303,7 @@ export function TopBar({
         {isAuthenticated && (
           <nav
             aria-label="Navegación principal"
-            className="flex items-center gap-1.5 overflow-x-auto sm:gap-2"
+            className="flex flex-nowrap items-center gap-1 overflow-x-auto overflow-y-hidden sm:gap-1.5"
           >
             {navItems.map((item) => {
               const isActive = activeSection === item.id;
@@ -313,7 +313,7 @@ export function TopBar({
                   type="button"
                   onClick={() => onSelectSection(item.id)}
                   aria-current={isActive ? 'page' : undefined}
-                  className={`relative inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm whitespace-nowrap shrink-0 transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8C5A32] cursor-pointer ${
+                  className={`relative inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs sm:text-[13px] leading-tight whitespace-nowrap shrink-0 transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8C5A32] cursor-pointer ${
                     isActive
                       ? 'bg-[#FAF6F1] font-semibold text-zinc-900 dark:bg-zinc-800 dark:text-zinc-100'
                       : 'font-medium text-zinc-500 hover:bg-[#F5F3EE] hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800/60 dark:hover:text-zinc-100'
@@ -323,7 +323,7 @@ export function TopBar({
                   {isActive && (
                     <span
                       aria-hidden="true"
-                      className="absolute inset-x-0 bottom-[-11px] h-[2px] rounded-full bg-[#8C5A32] dark:bg-[#C68B59]"
+                      className="pointer-events-none absolute inset-x-1 bottom-0 h-[2px] rounded-full bg-[#8C5A32] dark:bg-[#C68B59]"
                     />
                   )}
                 </button>
@@ -551,7 +551,7 @@ export function TopBar({
                     ? `Deshacer (${undoCount} paso${undoCount === 1 ? '' : 's'}) · Ctrl+Z`
                     : 'No hay cambios anteriores para deshacer'
               }
-              className="inline-flex items-center gap-1 rounded-l-lg px-2.5 py-2 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-100 hover:text-zinc-900 disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap shrink-0 cursor-pointer dark:text-zinc-200 dark:hover:bg-zinc-700 dark:hover:text-zinc-100"
+              className="inline-flex items-center gap-1 rounded-l-lg px-2.5 py-1.5 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-100 hover:text-zinc-900 disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap shrink-0 cursor-pointer dark:text-zinc-200 dark:hover:bg-zinc-700 dark:hover:text-zinc-100"
             >
               <Undo2 className="h-3.5 w-3.5" aria-hidden="true" />
               <span className="hidden sm:inline">Deshacer</span>
@@ -573,7 +573,7 @@ export function TopBar({
                     ? `Rehacer (${redoCount} paso${redoCount === 1 ? '' : 's'}) · Ctrl+Y / Ctrl+Shift+Z`
                     : 'No hay cambios posteriores para rehacer'
               }
-              className="inline-flex items-center gap-1 rounded-r-lg px-2.5 py-2 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-100 hover:text-zinc-900 disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap shrink-0 cursor-pointer dark:text-zinc-200 dark:hover:bg-zinc-700 dark:hover:text-zinc-100"
+              className="inline-flex items-center gap-1 rounded-r-lg px-2.5 py-1.5 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-100 hover:text-zinc-900 disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap shrink-0 cursor-pointer dark:text-zinc-200 dark:hover:bg-zinc-700 dark:hover:text-zinc-100"
             >
               <Redo2 className="h-3.5 w-3.5" aria-hidden="true" />
               <span className="hidden sm:inline">Rehacer</span>
@@ -612,7 +612,7 @@ export function TopBar({
               }}
               aria-expanded={showFileMenu}
               aria-haspopup="menu"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#DCDAD3] bg-[#FAF9F6] px-3.5 py-2 text-xs font-semibold text-zinc-900 shadow-xs transition-colors duration-150 hover:bg-zinc-100 disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8C5A32] focus-visible:ring-offset-2 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#DCDAD3] bg-[#FAF9F6] px-3 py-1.5 text-xs font-semibold text-zinc-900 shadow-xs transition-colors duration-150 hover:bg-zinc-100 disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8C5A32] focus-visible:ring-offset-2 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700"
             >
               <FolderOpen
                 className="h-3.5 w-3.5 text-[#8C5A32] dark:text-[#C68B59]"
