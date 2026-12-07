@@ -1379,13 +1379,13 @@ export async function generateProformaPDF(
   }
 
   // Firmas al pie de página 3
-  const signatureBlockY = Math.max(y + 18, pageHeight - (hasFooterLogos ? 68 : 62));
-  if (signatureBlockY + 42 > pageHeight - (hasFooterLogos ? 24 : 16)) {
+  const signatureBlockY = Math.max(y + 12, pageHeight - (hasFooterLogos ? 60 : 54));
+  if (signatureBlockY + 34 > pageHeight - (hasFooterLogos ? 24 : 16)) {
     doc.addPage();
     drawContinuationHeader(
       isEnglish ? 'Acceptance & Signatures' : 'Aceptación y Firmas'
     );
-    y = 48;
+    y = 36;
   } else {
     y = signatureBlockY;
   }
@@ -1397,8 +1397,9 @@ export async function generateProformaPDF(
     isEnglish
       ? 'PROFORMA ACCEPTANCE & AUTHORIZED SIGNATURES'
       : 'ACEPTACIÓN DE PROFORMA Y FIRMAS DE CONFORMIDAD',
-    margin,
-    y - 14
+    pageWidth / 2,
+    y,
+    { align: 'center' }
   );
 
   const sigWidth = (contentWidth - 18) / 2;

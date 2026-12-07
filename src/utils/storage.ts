@@ -200,7 +200,38 @@ export function loadSavedProformas(): SavedProformaRecord[] {
     const raw = localStorage.getItem(KEYS.HISTORY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    if (!Array.isArray(parsed)) return [];
+    return (parsed as SavedProformaRecord[]).map((rec) => {
+      if (!rec?.data || !Array.isArray(rec.data.visualReferences)) return rec;
+      let changed = false;
+      const nextRefs = rec.data.visualReferences.map((ref) => {
+        if (!ref || typeof ref !== 'object') return ref;
+        const hasSrc = Boolean(ref.imageDataUrl?.trim());
+        const shouldMarkMissing =
+          !hasSrc &&
+          !ref.missingImage &&
+          Boolean(
+            rec.syncedToSheet ||
+              ref.name?.trim() ||
+              ref.caption?.trim() ||
+              (typeof ref.width === 'number' && ref.width > 0) ||
+              (typeof ref.height === 'number' && ref.height > 0)
+          );
+        if (shouldMarkMissing) {
+          changed = true;
+          return { ...ref, missingImage: true };
+        }
+        return ref;
+      });
+      if (!changed) return rec;
+      return {
+        ...rec,
+        data: {
+          ...rec.data,
+          visualReferences: nextRefs,
+        },
+      };
+    });
   } catch {
     return [];
   }

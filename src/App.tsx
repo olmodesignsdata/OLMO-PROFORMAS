@@ -1251,6 +1251,20 @@ export default function App() {
     }
   }, [redo, showToast]);
 
+  const handleNavigateToEditorSection = useCallback(
+    (tab: EditorTab, targetKey: string) => {
+      if (!latestIsProformaConfirmedRef.current) return;
+      setActiveSection('editor');
+      setEditorTab(tab);
+      undoHighlightTokenRef.current += 1;
+      setUndoHighlight({
+        targetKey,
+        token: undoHighlightTokenRef.current,
+      });
+    },
+    []
+  );
+
   // Atajos de teclado globales (Ctrl+Z / Cmd+Z y Ctrl+Y / Ctrl+Shift+Z / Cmd+Shift+Z)
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -4934,6 +4948,7 @@ export default function App() {
                     onChangeTableColumnWidths={handleChangeTableColumnWidths}
                     translationOptions={translationOptions}
                     onChangeTranslationOptions={handleChangeTranslationOptions}
+                    onNavigateToEditorSection={handleNavigateToEditorSection}
                   />
                 </section>
               )}
@@ -4964,6 +4979,7 @@ export default function App() {
                 onChangeTableColumnWidths={handleChangeTableColumnWidths}
                 translationOptions={translationOptions}
                 onChangeTranslationOptions={handleChangeTranslationOptions}
+                onNavigateToEditorSection={handleNavigateToEditorSection}
               />
             </div>
           </div>

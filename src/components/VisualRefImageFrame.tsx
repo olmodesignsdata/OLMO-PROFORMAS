@@ -52,8 +52,8 @@ export function VisualRefMissingPlaceholder({
       aria-label={
         label ||
         (isEnglish
-          ? 'Image not available on this device'
-          : 'Imagen no disponible en este equipo')
+          ? 'Image not loaded on this device'
+          : 'Imagen no cargada en este dispositivo')
       }
     >
       <ImageOff className="h-5 w-5 shrink-0 text-zinc-500" aria-hidden="true" />
@@ -64,8 +64,8 @@ export function VisualRefMissingPlaceholder({
       ) : null}
       <span className="text-[10.5px] leading-tight font-medium text-zinc-600">
         {isEnglish
-          ? 'Image not available on this device'
-          : 'Imagen no disponible en este equipo'}
+          ? 'Image not loaded on this device'
+          : 'Imagen no cargada en este dispositivo'}
       </span>
       {hasDims ? (
         <span className="font-mono text-[9.5px] text-zinc-500 tabular-nums">

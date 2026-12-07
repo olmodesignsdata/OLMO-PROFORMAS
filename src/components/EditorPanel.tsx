@@ -21,13 +21,13 @@ import {
   Languages,
   Link2,
   Loader2,
-  Maximize2,
   PanelLeft,
   Plus,
   RefreshCw,
   RotateCcw,
   RotateCw,
   Search,
+  SlidersHorizontal,
   Trash2,
   Upload,
   UserPlus,
@@ -71,11 +71,8 @@ import { DEFAULT_DOCUMENT_TRANSLATION_OPTIONS } from '../utils/documentTranslato
 import { findBestTerminoForProformaType } from '../utils/cloudSync';
 import { getConnectionButtonClasses } from '../utils/connectionStyles';
 import {
-  clampVisualReferenceHeightPx,
-  clampVisualReferenceWidthPct,
   formatMoney,
   getCurrencyCode,
-  getVisualReferenceBoxHeightPx,
   getVisualReferenceWidthPct,
   isVisualReferenceActive,
   normalizeSpreadsheetParagraphs,
@@ -175,6 +172,16 @@ type ClearableSectionKey =
   | 'terminos'
   | 'specs';
 
+type CollapsibleSectionKey =
+  | 'section-control'
+  | 'section-cliente'
+  | 'section-logos'
+  | 'section-terminos'
+  | 'section-specs'
+  | 'section-banco'
+  | 'section-pagos'
+  | 'section-firmas';
+
 function normalizeProductSearchText(value: string): string {
   return String(value ?? '')
     .normalize('NFD')
@@ -268,6 +275,69 @@ export function EditorPanel({
   };
   const [clientFilterQuery, setClientFilterQuery] = useState('');
   const [selectedSavedClientId, setSelectedSavedClientId] = useState('');
+  const [openSections, setOpenSections] = useState<
+    Record<CollapsibleSectionKey, boolean>
+  >({
+    'section-control': true,
+    'section-cliente': true,
+    'section-logos': false,
+    'section-terminos': true,
+    'section-specs': true,
+    'section-banco': false,
+    'section-pagos': true,
+    'section-firmas': false,
+  });
+  const toggleCollapsibleSection = useCallback(
+    (key: CollapsibleSectionKey) => {
+      setOpenSections((prev) => ({ ...prev, [key]: !prev[key] }));
+    },
+    []
+  );
+  const expandSectionForTargetKey = useCallback((targetKey: string) => {
+    if (
+      targetKey === 'section-control' ||
+      targetKey === 'doc.consecutivo' ||
+      targetKey === 'doc.proformaType' ||
+      targetKey === 'cp.moneda' ||
+      targetKey === 'doc.taxRate'
+    ) {
+      setOpenSections((prev) =>
+        prev['section-control'] ? prev : { ...prev, 'section-control': true }
+      );
+      return;
+    }
+    if (
+      targetKey === 'section-cliente' ||
+      targetKey === 'section-cliente-proyecto' ||
+      targetKey.startsWith('cp.')
+    ) {
+      setOpenSections((prev) =>
+        prev['section-cliente'] ? prev : { ...prev, 'section-cliente': true }
+      );
+      return;
+    }
+    if (targetKey === 'section-logos') {
+      setOpenSections((prev) =>
+        prev['section-logos'] ? prev : { ...prev, 'section-logos': true }
+      );
+      return;
+    }
+    if (targetKey === 'doc.company') {
+      setShowCompanyDrawer(true);
+      return;
+    }
+    if (
+      targetKey === 'section-terminos' ||
+      targetKey === 'section-specs' ||
+      targetKey === 'section-banco' ||
+      targetKey === 'section-pagos' ||
+      targetKey === 'section-firmas'
+    ) {
+      setOpenSections((prev) =>
+        prev[targetKey] ? prev : { ...prev, [targetKey]: true }
+      );
+    }
+  }, []);
   const [showCompanyDrawer, setShowCompanyDrawer] = useState(false);
   const [showSheetsDrawer, setShowSheetsDrawer] = useState(
     sheetsConfig.mode === 'sheets' && Boolean(sheetsConfig.sheetUrl.trim())
@@ -356,6 +426,9 @@ export function EditorPanel({
   const [editingVisualRefModal, setEditingVisualRefModal] =
     useState<VisualReferenceItem | null>(null);
   const [rotatingRefIds, setRotatingRefIds] = useState<Record<string, boolean>>({});
+  const [openVisualRefEditMenuId, setOpenVisualRefEditMenuId] = useState<string | null>(null);
+  const [openVisualRefInsertMenuId, setOpenVisualRefInsertMenuId] = useState<string | null>(null);
+  const [openVisualRefUrlSlotIds, setOpenVisualRefUrlSlotIds] = useState<Record<string, boolean>>({});
 
   const mainLogoInputRef = useRef<HTMLInputElement | null>(null);
   const spreadsheetFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -382,7 +455,7 @@ export function EditorPanel({
   } | null>(null);
   const [activeUndoTarget, setActiveUndoTarget] = useState<string | null>(null);
   const isRestoringScrollRef = useRef(false);
-  const suppressRestoreForUndoTokenRef = useRef<number | null>(null);
+  const lastHandledUndoTokenRef = useRef<number | null>(null);
   const activeTabRef = useRef<EditorTab>(activeTab);
   activeTabRef.current = activeTab;
   const tabScrollPositionsRef = useRef(tabScrollPositions);
@@ -452,7 +525,7 @@ export function EditorPanel({
     if (!isActiveInViewport) return;
     if (
       undoHighlight?.token &&
-      suppressRestoreForUndoTokenRef.current === undoHighlight.token
+      lastHandledUndoTokenRef.current !== undoHighlight.token
     ) {
       return;
     }
@@ -465,14 +538,16 @@ export function EditorPanel({
     }
   }, [activeTab, isActiveInViewport, layoutMode, applyEditorScrollTop, undoHighlight?.token]);
 
-  // Resaltar y desplazar hacia el elemento afectado tras Deshacer / Rehacer
+  // Resaltar, desplegar si estaba plegado y desplazar hacia el elemento afectado tras Deshacer / Rehacer o clic desde Vista Previa
   useEffect(() => {
     if (!undoHighlight || !isActiveInViewport) return;
-    suppressRestoreForUndoTokenRef.current = undoHighlight.token;
+    lastHandledUndoTokenRef.current = undoHighlight.token;
     const targetKey = undoHighlight.targetKey;
+    expandSectionForTargetKey(targetKey);
     let timerId: number | null = null;
+    let raf2Id: number | null = null;
     const raf1 = requestAnimationFrame(() => {
-      const raf2 = requestAnimationFrame(() => {
+      raf2Id = requestAnimationFrame(() => {
         const root = editorRootRef.current;
         if (!root) return;
         const targetEl = root.querySelector<HTMLElement>(
@@ -494,13 +569,13 @@ export function EditorPanel({
           setActiveUndoTarget((curr) => (curr === targetKey ? null : curr));
         }, 1850);
       });
-      return () => cancelAnimationFrame(raf2);
     });
     return () => {
       cancelAnimationFrame(raf1);
+      if (raf2Id !== null) cancelAnimationFrame(raf2Id);
       if (timerId !== null) window.clearTimeout(timerId);
     };
-  }, [undoHighlight, isActiveInViewport, getCurrentEditorScrollTop]);
+  }, [undoHighlight, isActiveInViewport, getCurrentEditorScrollTop, expandSectionForTargetKey]);
 
   useEffect(() => {
     if (!pendingClearSection) return;
@@ -1457,6 +1532,8 @@ export function EditorPanel({
         missingImage: false,
       });
       setVisualRefUrlInputs((prev) => ({ ...prev, [refId]: '' }));
+      setOpenVisualRefInsertMenuId((curr) => (curr === refId ? null : curr));
+      setOpenVisualRefUrlSlotIds((prev) => ({ ...prev, [refId]: false }));
     } catch (err) {
       setVisualRefSlotErrors((prev) => ({
         ...prev,
@@ -1536,6 +1613,8 @@ export function EditorPanel({
         missingImage: false,
       });
       setVisualRefUrlInputs((prev) => ({ ...prev, [refId]: resolved.url }));
+      setOpenVisualRefInsertMenuId((curr) => (curr === refId ? null : curr));
+      setOpenVisualRefUrlSlotIds((prev) => ({ ...prev, [refId]: false }));
       flashBanner(
         resolved.isGoogleDrive
           ? `Referencia ${slotPos + 1} cargada desde Google Drive.`
@@ -1598,6 +1677,9 @@ export function EditorPanel({
     setVisualRefError(null);
     setVisualRefSlotErrors((prev) => ({ ...prev, [refId]: null }));
     setVisualRefUrlInputs((prev) => ({ ...prev, [refId]: '' }));
+    setOpenVisualRefEditMenuId((curr) => (curr === refId ? null : curr));
+    setOpenVisualRefInsertMenuId((curr) => (curr === refId ? null : curr));
+    setOpenVisualRefUrlSlotIds((prev) => ({ ...prev, [refId]: false }));
     upsertVisualRefPatch(refId, {
       imageDataUrl: '',
       name: '',
@@ -2107,24 +2189,35 @@ export function EditorPanel({
             TAB 1: CLIENTE, PROYECTO, CONSECUTIVO Y CONFIGURACIÓN
             ================================================================ */}
         {activeTab === 'cliente' && (
-          <div className="space-y-6">
-            {/* Consecutivo, tipo y parámetros generales */}
+          <div className="space-y-4">
+            {/* Consecutivo, tipo y parámetros generales (plegable, desplegada por defecto) */}
             <div
               data-undo-target="doc.consecutivo"
               className={`scroll-mt-36 transition-colors ${undoFlashClass('doc.consecutivo')}`}
             >
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="font-display text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                    Control de Consecutivo, Tipo y Moneda
-                  </h2>
-                </div>
-                <span className="text-xs text-zinc-500 dark:text-zinc-400 tabular-nums">
-                  Siguiente disponible en navegador: Nº {nextStoredConsecutivo}
+              <button
+                type="button"
+                onClick={() => toggleCollapsibleSection('section-control')}
+                aria-expanded={openSections['section-control']}
+                className="flex w-full items-center justify-between gap-2 rounded-md border border-[#E5E4DF] bg-[#FAF9F6] px-4 py-2.5 text-left transition-colors hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-800/60 dark:hover:bg-zinc-800 cursor-pointer"
+              >
+                <span className="font-display text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                  Control de Consecutivo, Tipo y Moneda
                 </span>
-              </div>
+                <span className="flex items-center gap-2 shrink-0">
+                  <span className="hidden sm:inline text-xs text-zinc-500 dark:text-zinc-400 tabular-nums">
+                    Siguiente disponible: Nº {nextStoredConsecutivo}
+                  </span>
+                  {openSections['section-control'] ? (
+                    <ChevronUp className="h-4 w-4 text-zinc-500 dark:text-zinc-400" aria-hidden="true" />
+                  ) : (
+                    <ChevronDown className="h-4 w-4 text-zinc-500 dark:text-zinc-400" aria-hidden="true" />
+                  )}
+                </span>
+              </button>
 
-              <div className="grid grid-cols-1 gap-4 rounded-lg border border-[#E5E4DF] bg-[#FAF9F6] p-4 sm:grid-cols-2 dark:border-zinc-800 dark:bg-zinc-800/50">
+              {openSections['section-control'] && (
+              <div className="mt-3 grid grid-cols-1 gap-4 rounded-lg border border-[#E5E4DF] bg-[#FAF9F6] p-4 sm:grid-cols-2 dark:border-zinc-800 dark:bg-zinc-800/50">
                 <div>
                   <label htmlFor="consecutivo-input" className={labelClass}>
                     Nº de Proforma (Consecutivo)
@@ -2259,18 +2352,31 @@ export function EditorPanel({
                   />
                 </div>
               </div>
+              )}
             </div>
 
-            {/* Datos del Cliente y Proyecto */}
+            {/* Datos del Cliente y Proyecto (plegable, desplegada por defecto) */}
             <div
               data-undo-target="section-cliente-proyecto"
-              className={`border-t border-[#E5E4DF] pt-5 scroll-mt-36 dark:border-zinc-800 ${undoFlashClass('section-cliente-proyecto')}`}
+              className={`border-t border-[#E5E4DF] pt-4 scroll-mt-36 dark:border-zinc-800 ${undoFlashClass('section-cliente-proyecto')}`}
             >
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <h2 className="font-display text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                  Datos del Cliente y Proyecto
-                </h2>
-                <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[#E5E4DF] bg-[#FAF9F6] px-4 py-2 dark:border-zinc-800 dark:bg-zinc-800/60">
+                <button
+                  type="button"
+                  onClick={() => toggleCollapsibleSection('section-cliente')}
+                  aria-expanded={openSections['section-cliente']}
+                  className="flex flex-1 min-w-0 items-center justify-between gap-2 py-0.5 text-left cursor-pointer"
+                >
+                  <span className="font-display text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                    Datos del Cliente y Proyecto
+                  </span>
+                  {openSections['section-cliente'] ? (
+                    <ChevronUp className="h-4 w-4 shrink-0 text-zinc-500 dark:text-zinc-400" aria-hidden="true" />
+                  ) : (
+                    <ChevronDown className="h-4 w-4 shrink-0 text-zinc-500 dark:text-zinc-400" aria-hidden="true" />
+                  )}
+                </button>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
                   <button
                     type="button"
                     onClick={onGoToClientsDirectory}
@@ -2288,6 +2394,9 @@ export function EditorPanel({
                   )}
                 </div>
               </div>
+
+              {openSections['section-cliente'] && (
+              <div className="mt-3">
 
               {/* Selector rápido y buscador de Clientes Guardados */}
               <div className="mb-4 rounded-lg border border-[#E5E4DF] bg-[#FAF9F6] p-3.5 space-y-2.5 dark:border-zinc-800 dark:bg-zinc-800/50">
@@ -2550,18 +2659,36 @@ export function EditorPanel({
                   />
                 </div>
               </div>
+              </div>
+              )}
             </div>
 
-            {/* Logos de Encabezado y Pie de Página */}
-            <div className="border-t border-[#E5E4DF] pt-5 space-y-4 dark:border-zinc-800">
-              <div>
-                <h2 className="font-display text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+            {/* Logos de Encabezado y Pie de Página (plegable) */}
+            <div
+              data-undo-target="section-logos"
+              className={`border-t border-[#E5E4DF] pt-4 scroll-mt-36 dark:border-zinc-800 ${undoFlashClass('section-logos')}`}
+            >
+              <button
+                type="button"
+                onClick={() => toggleCollapsibleSection('section-logos')}
+                aria-expanded={openSections['section-logos']}
+                className="flex w-full items-center justify-between gap-2 rounded-md border border-[#E5E4DF] bg-[#FAF9F6] px-4 py-2.5 text-left transition-colors hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-800/60 dark:hover:bg-zinc-800 cursor-pointer"
+              >
+                <span className="font-display text-sm font-semibold text-zinc-900 dark:text-zinc-100">
                   Logos de la Proforma
-                </h2>
-                <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                  El logo principal de OLMO B.N. permanece fijo en el encabezado. Los logos adicionales del pie de página son opcionales y se guardan en este navegador.
-                </p>
-              </div>
+                </span>
+                {openSections['section-logos'] ? (
+                  <ChevronUp className="h-4 w-4 text-zinc-500 dark:text-zinc-400" aria-hidden="true" />
+                ) : (
+                  <ChevronDown className="h-4 w-4 text-zinc-500 dark:text-zinc-400" aria-hidden="true" />
+                )}
+              </button>
+
+              {openSections['section-logos'] && (
+              <div className="mt-3 space-y-4">
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                El logo principal de OLMO B.N. permanece fijo en el encabezado. Los logos adicionales del pie de página son opcionales y se guardan en este navegador.
+              </p>
 
               <input
                 ref={mainLogoInputRef}
@@ -2823,12 +2950,14 @@ export function EditorPanel({
                   })}
                 </div>
               </div>
+              </div>
+              )}
             </div>
 
             {/* Datos de la Empresa (Acordeón discreto) */}
             <div
               data-undo-target="doc.company"
-              className={`border-t border-[#E5E4DF] pt-5 scroll-mt-36 dark:border-zinc-800 ${undoFlashClass('doc.company')}`}
+              className={`border-t border-[#E5E4DF] pt-4 scroll-mt-36 dark:border-zinc-800 ${undoFlashClass('doc.company')}`}
             >
               <button
                 type="button"
@@ -4324,7 +4453,6 @@ export function EditorPanel({
                       : '');
                   const currentSize = normalizeVisualReferenceSize(entry.size);
                   const effectiveWidthPct = getVisualReferenceWidthPct(entry);
-                  const effectiveHeightPx = getVisualReferenceBoxHeightPx(entry);
                   const hasCustomDimensions =
                     typeof entry.customWidthPct === 'number' ||
                     typeof entry.customHeightPx === 'number';
@@ -4468,33 +4596,33 @@ export function EditorPanel({
                         </div>
                       </div>
 
-                      {/* Selector de tamaño / distribución + redimensionado manual dentro del área de impresión */}
-                      <div className="mb-2 space-y-1.5 rounded border border-[#E5E4DF] bg-white/80 p-1.5 dark:border-zinc-700/80 dark:bg-zinc-900/60">
-                        <div className="flex flex-wrap items-center justify-between gap-1">
-                          <span className="text-[10px] font-medium text-zinc-500 dark:text-zinc-400">
-                            Tamaño:
-                          </span>
+                      {/* Selector compacto de tamaño (P / M / G) */}
+                      <div className="mb-2 flex flex-wrap items-center justify-between gap-1.5 rounded border border-[#E5E4DF] bg-white/80 px-2 py-1 dark:border-zinc-700/80 dark:bg-zinc-900/60">
+                        <span className="text-[10px] font-medium text-zinc-500 dark:text-zinc-400">
+                          Tamaño:
+                        </span>
+                        <div className="flex items-center gap-1.5">
                           <div
                             role="group"
                             aria-label={`Tamaño de impresión para espacio ${idx + 1}`}
-                            className="inline-flex flex-wrap rounded border border-[#DCDAD3] bg-white p-0.5 dark:border-zinc-700 dark:bg-zinc-900"
+                            className="inline-flex rounded border border-[#DCDAD3] bg-white p-0.5 dark:border-zinc-700 dark:bg-zinc-900"
                           >
                             {(
                               [
                                 {
                                   value: 'small' as VisualReferenceSize,
-                                  label: 'Pequeño',
-                                  hint: 'Hasta 3 por fila (33%)',
+                                  label: 'P',
+                                  hint: 'Pequeño (hasta 3 por fila)',
                                 },
                                 {
                                   value: 'medium' as VisualReferenceSize,
-                                  label: 'Mediano',
-                                  hint: 'Hasta 2 por fila (50%)',
+                                  label: 'M',
+                                  hint: 'Mediano (hasta 2 por fila)',
                                 },
                                 {
                                   value: 'large' as VisualReferenceSize,
-                                  label: 'Grande',
-                                  hint: '1 por fila (100%)',
+                                  label: 'G',
+                                  hint: 'Grande (1 por fila)',
                                 },
                               ] as const
                             ).map((opt) => {
@@ -4508,7 +4636,7 @@ export function EditorPanel({
                                   onClick={() =>
                                     handleVisualRefSizeChange(entry.id, opt.value)
                                   }
-                                  className={`rounded px-1.5 py-0.5 text-[10px] font-medium transition-colors cursor-pointer ${
+                                  className={`rounded px-2 py-0.5 font-mono text-[10.5px] font-semibold transition-colors cursor-pointer ${
                                     selected
                                       ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
                                       : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
@@ -4519,61 +4647,7 @@ export function EditorPanel({
                               );
                             })}
                           </div>
-                        </div>
-
-                        <div className="grid grid-cols-2 gap-2 pt-0.5 text-[10px] text-zinc-600 dark:text-zinc-400">
-                          <label className="flex flex-col gap-0.5">
-                            <span className="flex items-center justify-between">
-                              <span>Ancho impresión</span>
-                              <span className="font-mono font-semibold text-zinc-800 dark:text-zinc-200 tabular-nums">
-                                {Math.round(effectiveWidthPct)}%
-                              </span>
-                            </span>
-                            <input
-                              type="range"
-                              min={25}
-                              max={100}
-                              step={1}
-                              value={Math.round(effectiveWidthPct)}
-                              onChange={(e) =>
-                                upsertVisualRefPatch(entry.id, {
-                                  customWidthPct: clampVisualReferenceWidthPct(
-                                    Number(e.target.value)
-                                  ),
-                                })
-                              }
-                              aria-label={`Ancho de impresión espacio ${idx + 1}`}
-                              className="w-full accent-[#8C5A32]"
-                            />
-                          </label>
-                          <label className="flex flex-col gap-0.5">
-                            <span className="flex items-center justify-between">
-                              <span>Alto cuadro</span>
-                              <span className="font-mono font-semibold text-zinc-800 dark:text-zinc-200 tabular-nums">
-                                {Math.round(effectiveHeightPx)}px
-                              </span>
-                            </span>
-                            <input
-                              type="range"
-                              min={100}
-                              max={420}
-                              step={4}
-                              value={Math.round(effectiveHeightPx)}
-                              onChange={(e) =>
-                                upsertVisualRefPatch(entry.id, {
-                                  customHeightPx: clampVisualReferenceHeightPx(
-                                    Number(e.target.value)
-                                  ),
-                                })
-                              }
-                              aria-label={`Alto del cuadro espacio ${idx + 1}`}
-                              className="w-full accent-[#8C5A32]"
-                            />
-                          </label>
-                        </div>
-
-                        {hasCustomDimensions && (
-                          <div className="flex justify-end">
+                          {hasCustomDimensions && (
                             <button
                               type="button"
                               onClick={() =>
@@ -4582,12 +4656,13 @@ export function EditorPanel({
                                   customHeightPx: undefined,
                                 })
                               }
-                              className="text-[10px] font-medium text-[#8C5A32] hover:underline dark:text-amber-400 cursor-pointer"
+                              title="Restablecer tamaño predeterminado P / M / G"
+                              className="rounded p-0.5 text-[#8C5A32] hover:bg-[#FAF6F1] dark:text-amber-400 dark:hover:bg-zinc-800 cursor-pointer"
                             >
-                              Restablecer tamaño predeterminado
+                              <RotateCcw className="h-3 w-3" aria-hidden="true" />
                             </button>
-                          </div>
-                        )}
+                          )}
+                        </div>
                       </div>
 
                       <div
@@ -4600,146 +4675,302 @@ export function EditorPanel({
                           currentSize === 'large'
                             ? 'h-40'
                             : currentSize === 'small'
-                              ? 'h-20'
-                              : 'h-24'
+                              ? 'h-24'
+                              : 'h-28'
                         }`}
                       >
                         {hasImage && !entry.missingImage ? (
-                          <>
-                            <VisualRefImageFrame
-                              item={entry}
-                              alt={
-                                entry.caption.trim() ||
-                                entry.name ||
-                                `Referencia ${idx + 1}`
-                              }
-                            />
-                            <button
-                              type="button"
-                              onClick={() => setEditingVisualRefModal(entry)}
-                              title="Editar, rotar o ampliar imagen"
-                              aria-label={`Editar o ampliar imagen ${idx + 1}`}
-                              className="absolute right-1.5 top-1.5 rounded border border-[#DCDAD3] bg-white/90 p-1 text-zinc-700 shadow-xs hover:bg-white hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-900/90 dark:text-zinc-200 cursor-pointer"
-                            >
-                              <Maximize2 className="h-3 w-3" />
-                            </button>
-                          </>
+                          <VisualRefImageFrame
+                            item={entry}
+                            alt={
+                              entry.caption.trim() ||
+                              entry.name ||
+                              `Referencia ${idx + 1}`
+                            }
+                          />
                         ) : entry.missingImage || isVisualReferenceActive(entry) ? (
                           <VisualRefMissingPlaceholder item={entry} />
+                        ) : openVisualRefInsertMenuId === entry.id ? (
+                          <div className="flex w-full max-w-[190px] flex-col gap-1.5 p-1">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOpenVisualRefInsertMenuId(null);
+                                visualRefFileInputRefs.current[entry.id]?.click();
+                              }}
+                              className="inline-flex w-full items-center justify-center gap-1.5 rounded border border-[#DCDAD3] bg-white px-2.5 py-1.5 text-[11px] font-medium text-zinc-800 shadow-2xs hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700 cursor-pointer"
+                            >
+                              <Upload className="h-3.5 w-3.5 text-[#8C5A32] dark:text-amber-400" aria-hidden="true" />
+                              <span>Archivo local</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOpenVisualRefInsertMenuId(null);
+                                setOpenVisualRefUrlSlotIds((prev) => ({
+                                  ...prev,
+                                  [entry.id]: true,
+                                }));
+                              }}
+                              className="inline-flex w-full items-center justify-center gap-1.5 rounded border border-[#DCDAD3] bg-white px-2.5 py-1.5 text-[11px] font-medium text-zinc-800 shadow-2xs hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700 cursor-pointer"
+                            >
+                              <Link2 className="h-3.5 w-3.5 text-[#8C5A32] dark:text-amber-400" aria-hidden="true" />
+                              <span>URL / enlace de Drive</span>
+                            </button>
+                          </div>
                         ) : (
-                          <span className="text-[11px] text-zinc-400">
-                            Sin imagen cargada
-                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setOpenVisualRefInsertMenuId((curr) =>
+                                curr === entry.id ? null : entry.id
+                              )
+                            }
+                            className="inline-flex flex-col items-center justify-center gap-1 rounded-md border border-dashed border-[#C7C3B8] bg-[#FAF9F6] px-4 py-2.5 text-zinc-700 transition-colors hover:border-[#8C5A32] hover:bg-white hover:text-zinc-900 dark:border-zinc-600 dark:bg-zinc-800/70 dark:text-zinc-200 dark:hover:border-amber-400 dark:hover:bg-zinc-800 cursor-pointer"
+                          >
+                            <ImagePlus
+                              className="h-5 w-5 text-[#8C5A32] dark:text-amber-400"
+                              aria-hidden="true"
+                            />
+                            <span className="text-[11px] font-semibold">
+                              Insertar
+                            </span>
+                          </button>
                         )}
                       </div>
 
-                      {hasImage && (
-                        <div className="mb-2 flex flex-wrap items-center justify-between gap-1 rounded border border-[#E5E4DF] bg-white px-2 py-1 dark:border-zinc-700 dark:bg-zinc-900">
-                          <div className="flex items-center gap-1">
-                            <button
-                              type="button"
-                              disabled={isRotating}
-                              onClick={() =>
-                                void handleQuickRotateVisualRef(entry, 'left')
-                              }
-                              title="Rotar 90° a la izquierda"
-                              className="inline-flex items-center gap-1 rounded border border-[#DCDAD3] bg-[#FAF9F6] px-1.5 py-0.5 text-[10.5px] font-medium text-zinc-700 hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
-                            >
-                              <RotateCcw className="h-3 w-3" />
-                              <span>90°</span>
-                            </button>
-                            <button
-                              type="button"
-                              disabled={isRotating}
-                              onClick={() =>
-                                void handleQuickRotateVisualRef(entry, 'right')
-                              }
-                              title="Rotar 90° a la derecha"
-                              className="inline-flex items-center gap-1 rounded border border-[#DCDAD3] bg-[#FAF9F6] px-1.5 py-0.5 text-[10.5px] font-medium text-zinc-700 hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
-                            >
-                              <RotateCw className="h-3 w-3" />
-                              <span>90°</span>
-                            </button>
+                      <div className="space-y-1.5">
+                        {hasImage && !entry.missingImage && (
+                          <div className="space-y-1.5">
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setOpenVisualRefEditMenuId((curr) =>
+                                    curr === entry.id ? null : entry.id
+                                  )
+                                }
+                                aria-expanded={openVisualRefEditMenuId === entry.id}
+                                className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded border px-2 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                                  openVisualRefEditMenuId === entry.id
+                                    ? 'border-[#8C5A32] bg-[#FAF6F1] text-[#8C5A32] dark:border-amber-400 dark:bg-zinc-800 dark:text-amber-300'
+                                    : 'border-[#DCDAD3] bg-white text-zinc-800 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800'
+                                }`}
+                              >
+                                <SlidersHorizontal className="h-3 w-3" aria-hidden="true" />
+                                <span>Editar imagen</span>
+                                <ChevronDown
+                                  className={`h-3 w-3 transition-transform ${
+                                    openVisualRefEditMenuId === entry.id ? 'rotate-180' : ''
+                                  }`}
+                                  aria-hidden="true"
+                                />
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setOpenVisualRefInsertMenuId((curr) =>
+                                    curr === entry.id ? null : entry.id
+                                  )
+                                }
+                                title="Reemplazar imagen desde Archivo local o URL"
+                                className="inline-flex items-center gap-1 rounded border border-[#DCDAD3] bg-white px-2 py-1 text-[11px] font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800 cursor-pointer"
+                              >
+                                <ImagePlus className="h-3 w-3 text-[#8C5A32] dark:text-amber-400" aria-hidden="true" />
+                                <span>Insertar</span>
+                              </button>
+                            </div>
+
+                            {openVisualRefEditMenuId === entry.id && (
+                              <div className="flex flex-wrap items-center justify-between gap-1 rounded border border-[#E5E4DF] bg-white p-1.5 dark:border-zinc-700 dark:bg-zinc-900">
+                                <div className="flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    disabled={isRotating}
+                                    onClick={() =>
+                                      void handleQuickRotateVisualRef(entry, 'left')
+                                    }
+                                    title="Rotar 90° a la izquierda"
+                                    className="inline-flex items-center gap-1 rounded border border-[#DCDAD3] bg-[#FAF9F6] px-1.5 py-0.5 text-[10.5px] font-medium text-zinc-700 hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
+                                  >
+                                    <RotateCcw className="h-3 w-3" />
+                                    <span>90°</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={isRotating}
+                                    onClick={() =>
+                                      void handleQuickRotateVisualRef(entry, 'right')
+                                    }
+                                    title="Rotar 90° a la derecha"
+                                    className="inline-flex items-center gap-1 rounded border border-[#DCDAD3] bg-[#FAF9F6] px-1.5 py-0.5 text-[10.5px] font-medium text-zinc-700 hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
+                                  >
+                                    <RotateCw className="h-3 w-3" />
+                                    <span>90°</span>
+                                  </button>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenVisualRefEditMenuId(null);
+                                    setEditingVisualRefModal(entry);
+                                  }}
+                                  className="inline-flex items-center gap-1 rounded border border-[#DCDAD3] bg-[#FAF9F6] px-2 py-0.5 text-[10.5px] font-semibold text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 cursor-pointer"
+                                >
+                                  <Crop className="h-3 w-3 text-[#8C5A32] dark:text-amber-400" />
+                                  <span>Recortar / Encuadre</span>
+                                </button>
+                              </div>
+                            )}
+
+                            {openVisualRefInsertMenuId === entry.id && (
+                              <div className="grid grid-cols-2 gap-1.5 rounded border border-[#E5E4DF] bg-white p-1.5 dark:border-zinc-700 dark:bg-zinc-900">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenVisualRefInsertMenuId(null);
+                                    visualRefFileInputRefs.current[entry.id]?.click();
+                                  }}
+                                  className="inline-flex items-center justify-center gap-1 rounded border border-[#DCDAD3] bg-[#FAF9F6] px-2 py-1 text-[10.5px] font-medium text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 cursor-pointer"
+                                >
+                                  <Upload className="h-3 w-3 text-[#8C5A32] dark:text-amber-400" aria-hidden="true" />
+                                  <span>Archivo local</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenVisualRefInsertMenuId(null);
+                                    setOpenVisualRefUrlSlotIds((prev) => ({
+                                      ...prev,
+                                      [entry.id]: true,
+                                    }));
+                                  }}
+                                  className="inline-flex items-center justify-center gap-1 rounded border border-[#DCDAD3] bg-[#FAF9F6] px-2 py-1 text-[10.5px] font-medium text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 cursor-pointer"
+                                >
+                                  <Link2 className="h-3 w-3 text-[#8C5A32] dark:text-amber-400" aria-hidden="true" />
+                                  <span>URL / Drive</span>
+                                </button>
+                              </div>
+                            )}
                           </div>
-                          <button
-                            type="button"
-                            onClick={() => setEditingVisualRefModal(entry)}
-                            className="inline-flex items-center gap-1 rounded border border-[#DCDAD3] bg-[#FAF9F6] px-2 py-0.5 text-[10.5px] font-semibold text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 cursor-pointer"
-                          >
-                            <Crop className="h-3 w-3 text-[#8C5A32] dark:text-amber-400" />
-                            <span>Recortar / Encuadre</span>
-                          </button>
-                        </div>
-                      )}
+                        )}
 
-                      <div className="space-y-2">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            visualRefFileInputRefs.current[entry.id]?.click()
-                          }
-                          className="inline-flex w-full items-center justify-center gap-1.5 rounded border border-[#DCDAD3] bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
-                        >
-                          <ImagePlus
-                            className="h-3.5 w-3.5 text-[#8C5A32] dark:text-amber-400"
-                            aria-hidden="true"
-                          />
-                          <span>
-                            {hasImage
-                              ? 'Cambiar archivo desde PC'
-                              : 'Subir archivo desde PC'}
-                          </span>
-                        </button>
+                        {(!hasImage || entry.missingImage) &&
+                          (entry.missingImage || isVisualReferenceActive(entry)) && (
+                            <div className="space-y-1.5">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setOpenVisualRefInsertMenuId((curr) =>
+                                    curr === entry.id ? null : entry.id
+                                  )
+                                }
+                                className="inline-flex w-full items-center justify-center gap-1.5 rounded border border-[#DCDAD3] bg-white px-2.5 py-1.5 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700 cursor-pointer"
+                              >
+                                <ImagePlus className="h-3.5 w-3.5 text-[#8C5A32] dark:text-amber-400" aria-hidden="true" />
+                                <span>Insertar</span>
+                              </button>
+                              {openVisualRefInsertMenuId === entry.id && (
+                                <div className="grid grid-cols-2 gap-1.5 rounded border border-[#E5E4DF] bg-white p-1.5 dark:border-zinc-700 dark:bg-zinc-900">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setOpenVisualRefInsertMenuId(null);
+                                      visualRefFileInputRefs.current[entry.id]?.click();
+                                    }}
+                                    className="inline-flex items-center justify-center gap-1 rounded border border-[#DCDAD3] bg-[#FAF9F6] px-2 py-1 text-[10.5px] font-medium text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 cursor-pointer"
+                                  >
+                                    <Upload className="h-3 w-3 text-[#8C5A32] dark:text-amber-400" aria-hidden="true" />
+                                    <span>Archivo local</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setOpenVisualRefInsertMenuId(null);
+                                      setOpenVisualRefUrlSlotIds((prev) => ({
+                                        ...prev,
+                                        [entry.id]: true,
+                                      }));
+                                    }}
+                                    className="inline-flex items-center justify-center gap-1 rounded border border-[#DCDAD3] bg-[#FAF9F6] px-2 py-1 text-[10.5px] font-medium text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 cursor-pointer"
+                                  >
+                                    <Link2 className="h-3 w-3 text-[#8C5A32] dark:text-amber-400" aria-hidden="true" />
+                                    <span>URL / Drive</span>
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          )}
 
-                        <div className="flex items-center gap-1.5">
-                          <input
-                            type="url"
-                            aria-label={`URL de imagen para referencia ${idx + 1}`}
-                            placeholder="O pegar URL / enlace Google Drive..."
-                            value={currentUrlValue}
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              setVisualRefUrlInputs((prev) => ({
-                                ...prev,
-                                [entry.id]: val,
-                              }));
-                              if (slotErr) {
+                        {(openVisualRefUrlSlotIds[entry.id] || Boolean(slotErr)) && (
+                          <div className="flex items-center gap-1">
+                            <input
+                              type="url"
+                              aria-label={`URL de imagen para referencia ${idx + 1}`}
+                              placeholder="Pegar URL / enlace Google Drive..."
+                              value={currentUrlValue}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setVisualRefUrlInputs((prev) => ({
+                                  ...prev,
+                                  [entry.id]: val,
+                                }));
+                                if (slotErr) {
+                                  setVisualRefSlotErrors((prev) => ({
+                                    ...prev,
+                                    [entry.id]: null,
+                                  }));
+                                }
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  void handleLoadVisualRefUrl(entry.id, idx);
+                                }
+                              }}
+                              className="min-w-0 flex-1 rounded border border-[#DCDAD3] bg-white px-2 py-1 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[#8C5A32] focus:outline-none focus:ring-2 focus:ring-[#8C5A32]/15 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:border-amber-500"
+                            />
+                            <button
+                              type="button"
+                              disabled={slotLoading}
+                              onClick={() =>
+                                void handleLoadVisualRefUrl(entry.id, idx)
+                              }
+                              className="inline-flex items-center gap-1 rounded border border-[#DCDAD3] bg-white px-2 py-1 text-xs font-medium text-zinc-800 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
+                            >
+                              {slotLoading ? (
+                                <Loader2
+                                  className="h-3.5 w-3.5 animate-spin"
+                                  aria-hidden="true"
+                                />
+                              ) : (
+                                <Link2
+                                  className="h-3.5 w-3.5 text-[#8C5A32] dark:text-amber-400"
+                                  aria-hidden="true"
+                                />
+                              )}
+                              <span>Cargar</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOpenVisualRefUrlSlotIds((prev) => ({
+                                  ...prev,
+                                  [entry.id]: false,
+                                }));
                                 setVisualRefSlotErrors((prev) => ({
                                   ...prev,
                                   [entry.id]: null,
                                 }));
-                              }
-                            }}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter') {
-                                e.preventDefault();
-                                void handleLoadVisualRefUrl(entry.id, idx);
-                              }
-                            }}
-                            className="min-w-0 flex-1 rounded border border-[#DCDAD3] bg-white px-2.5 py-1.5 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[#8C5A32] focus:outline-none focus:ring-2 focus:ring-[#8C5A32]/15 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:border-amber-500"
-                          />
-                          <button
-                            type="button"
-                            disabled={slotLoading}
-                            onClick={() =>
-                              void handleLoadVisualRefUrl(entry.id, idx)
-                            }
-                            className="inline-flex items-center gap-1 rounded border border-[#DCDAD3] bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-800 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
-                          >
-                            {slotLoading ? (
-                              <Loader2
-                                className="h-3.5 w-3.5 animate-spin"
-                                aria-hidden="true"
-                              />
-                            ) : (
-                              <Link2
-                                className="h-3.5 w-3.5 text-[#8C5A32] dark:text-amber-400"
-                                aria-hidden="true"
-                              />
-                            )}
-                            <span>Cargar</span>
-                          </button>
-                        </div>
+                              }}
+                              aria-label="Cerrar campo URL"
+                              className="rounded p-1 text-zinc-400 hover:bg-zinc-200/70 hover:text-zinc-700 dark:hover:bg-zinc-700 dark:hover:text-zinc-200 cursor-pointer"
+                            >
+                              <X className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        )}
 
                         {slotErr && (
                           <p className="rounded border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[11px] leading-snug text-amber-900 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200">
@@ -4792,15 +5023,31 @@ export function EditorPanel({
             TAB 4: TÉRMINOS Y ESPECIFICACIONES TÉCNICAS
             ================================================================ */}
         {activeTab === 'terminos' && (
-          <div className="space-y-6">
+          <div className="space-y-4">
+            {/* Términos y Condiciones (plegable, desplegada por defecto) */}
             <div
               data-undo-target="section-terminos"
               className={`scroll-mt-36 ${undoFlashClass('section-terminos')}`}
             >
-              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                <h2 className="font-display text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+              <button
+                type="button"
+                onClick={() => toggleCollapsibleSection('section-terminos')}
+                aria-expanded={openSections['section-terminos']}
+                className="flex w-full items-center justify-between gap-2 rounded-md border border-[#E5E4DF] bg-[#FAF9F6] px-4 py-2.5 text-left transition-colors hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-800/60 dark:hover:bg-zinc-800 cursor-pointer"
+              >
+                <span className="font-display text-sm font-semibold text-zinc-900 dark:text-zinc-100">
                   Términos y Condiciones
-                </h2>
+                </span>
+                {openSections['section-terminos'] ? (
+                  <ChevronUp className="h-4 w-4 text-zinc-500 dark:text-zinc-400" aria-hidden="true" />
+                ) : (
+                  <ChevronDown className="h-4 w-4 text-zinc-500 dark:text-zinc-400" aria-hidden="true" />
+                )}
+              </button>
+
+              {openSections['section-terminos'] && (
+              <div className="mt-3 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-end gap-2">
                 <div className="flex flex-wrap items-center gap-2">
                   {renderClearSectionButton(
                     'terminos',
@@ -4855,7 +5102,7 @@ export function EditorPanel({
                 </div>
               </div>
 
-              <div className="mb-2.5 rounded-lg border border-[#E5E4DF] bg-[#FAF9F6] p-3 space-y-1.5 dark:border-zinc-800 dark:bg-zinc-800/50">
+              <div className="rounded-lg border border-[#E5E4DF] bg-[#FAF9F6] p-3 space-y-1.5 dark:border-zinc-800 dark:bg-zinc-800/50">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <label
                     htmlFor="terminos-template-select"
@@ -4906,22 +5153,43 @@ export function EditorPanel({
                 }
                 className={`${inputClass} resize-y text-xs leading-relaxed`}
               />
+              </div>
+              )}
             </div>
 
+            {/* Especificaciones Técnicas Generales y Acabados (plegable, desplegada por defecto) */}
             <div
               data-undo-target="section-specs"
-              className={`border-t border-[#E5E4DF] pt-5 scroll-mt-36 dark:border-zinc-800 ${undoFlashClass('section-specs')}`}
+              className={`border-t border-[#E5E4DF] pt-4 scroll-mt-36 dark:border-zinc-800 ${undoFlashClass('section-specs')}`}
             >
+              <button
+                type="button"
+                onClick={() => toggleCollapsibleSection('section-specs')}
+                aria-expanded={openSections['section-specs']}
+                className="flex w-full items-center justify-between gap-2 rounded-md border border-[#E5E4DF] bg-[#FAF9F6] px-4 py-2.5 text-left transition-colors hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-800/60 dark:hover:bg-zinc-800 cursor-pointer"
+              >
+                <span className="font-display text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                  Especificaciones Técnicas Generales y Acabados
+                </span>
+                <span className="flex items-center gap-2 shrink-0">
+                  <span className="text-[11px] text-zinc-500 dark:text-zinc-400 tabular-nums">
+                    {data.specBlocks.length} bloque(s)
+                  </span>
+                  {openSections['section-specs'] ? (
+                    <ChevronUp className="h-4 w-4 text-zinc-500 dark:text-zinc-400" aria-hidden="true" />
+                  ) : (
+                    <ChevronDown className="h-4 w-4 text-zinc-500 dark:text-zinc-400" aria-hidden="true" />
+                  )}
+                </span>
+              </button>
+
+              {openSections['section-specs'] && (
+              <div className="mt-3">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h2 className="font-display text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                    Especificaciones Técnicas Generales y Acabados
-                  </h2>
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                    Bloques diferenciados (Mobiliario General, Línea tipo Aran,
-                    Secciones Técnicas).
-                  </p>
-                </div>
+                <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                  Bloques diferenciados (Mobiliario General, Línea tipo Aran,
+                  Secciones Técnicas).
+                </p>
                 <div className="flex flex-wrap items-center gap-2">
                   {renderClearSectionButton(
                     'specs',
@@ -5134,6 +5402,8 @@ export function EditorPanel({
                   </div>
                 ))}
               </div>
+              </div>
+              )}
             </div>
           </div>
         )}
@@ -5142,43 +5412,59 @@ export function EditorPanel({
             TAB 5: CUENTA BANCARIA, DESGLOSE DE PAGOS Y FIRMAS
             ================================================================ */}
         {activeTab === 'banco' && (
-          <div className="space-y-6">
-            {/* Cuenta Bancaria */}
+          <div className="space-y-4">
+            {/* Cuenta Bancaria (plegable) */}
             <div
               data-undo-target="section-banco"
               className={`scroll-mt-36 ${undoFlashClass('section-banco')}`}
             >
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <h2 className="font-display text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+              <button
+                type="button"
+                onClick={() => toggleCollapsibleSection('section-banco')}
+                aria-expanded={openSections['section-banco']}
+                className="flex w-full items-center justify-between gap-2 rounded-md border border-[#E5E4DF] bg-[#FAF9F6] px-4 py-2.5 text-left transition-colors hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-800/60 dark:hover:bg-zinc-800 cursor-pointer"
+              >
+                <span className="font-display text-sm font-semibold text-zinc-900 dark:text-zinc-100">
                   Cuenta Bancaria
-                </h2>
-                <div className="flex items-center gap-3">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onChange((prev) => ({
-                        ...prev,
-                        bankAccount: { ...DEFAULT_BANK_ACCOUNT },
-                      }))
-                    }
-                    className="inline-flex items-center gap-1 text-xs font-medium text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 cursor-pointer"
-                  >
-                    <RotateCcw className="h-3 w-3" aria-hidden="true" />
-                    <span>Restaurar</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onSaveBankDefaults(data.bankAccount);
-                      flashBanner(
-                        'Cuenta bancaria guardada como predeterminada.'
-                      );
-                    }}
-                    className="rounded-md border border-[#DCDAD3] bg-[#FAF9F6] px-2.5 py-1 text-xs font-medium text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
-                  >
-                    Guardar como predeterminada
-                  </button>
-                </div>
+                  {data.bankAccount.entidadBancaria.trim()
+                    ? ` (${data.bankAccount.entidadBancaria.trim()})`
+                    : ''}
+                </span>
+                {openSections['section-banco'] ? (
+                  <ChevronUp className="h-4 w-4 text-zinc-500 dark:text-zinc-400" aria-hidden="true" />
+                ) : (
+                  <ChevronDown className="h-4 w-4 text-zinc-500 dark:text-zinc-400" aria-hidden="true" />
+                )}
+              </button>
+
+              {openSections['section-banco'] && (
+              <div className="mt-3 space-y-3 rounded-lg border border-[#E5E4DF] p-4 dark:border-zinc-800 dark:bg-zinc-900/40">
+              <div className="flex flex-wrap items-center justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={() =>
+                    onChange((prev) => ({
+                      ...prev,
+                      bankAccount: { ...DEFAULT_BANK_ACCOUNT },
+                    }))
+                  }
+                  className="inline-flex items-center gap-1 text-xs font-medium text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 cursor-pointer"
+                >
+                  <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                  <span>Restaurar</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onSaveBankDefaults(data.bankAccount);
+                    flashBanner(
+                      'Cuenta bancaria guardada como predeterminada.'
+                    );
+                  }}
+                  className="rounded-md border border-[#DCDAD3] bg-[#FAF9F6] px-2.5 py-1 text-xs font-medium text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
+                >
+                  Guardar como predeterminada
+                </button>
               </div>
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -5241,23 +5527,43 @@ export function EditorPanel({
                   />
                 </div>
               </div>
+              </div>
+              )}
             </div>
 
-            {/* Desglose de Pagos */}
+            {/* Desglose de Pagos (plegable, desplegada por defecto) */}
             <div
               data-undo-target="section-pagos"
-              className={`border-t border-[#E5E4DF] pt-5 scroll-mt-36 dark:border-zinc-800 ${undoFlashClass('section-pagos')}`}
+              className={`border-t border-[#E5E4DF] pt-4 scroll-mt-36 dark:border-zinc-800 ${undoFlashClass('section-pagos')}`}
             >
+              <button
+                type="button"
+                onClick={() => toggleCollapsibleSection('section-pagos')}
+                aria-expanded={openSections['section-pagos']}
+                className="flex w-full items-center justify-between gap-2 rounded-md border border-[#E5E4DF] bg-[#FAF9F6] px-4 py-2.5 text-left transition-colors hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-800/60 dark:hover:bg-zinc-800 cursor-pointer"
+              >
+                <span className="font-display text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                  Desglose de Pagos
+                </span>
+                <span className="flex items-center gap-2 shrink-0">
+                  <span className="font-mono text-xs text-zinc-500 dark:text-zinc-400 tabular-nums">
+                    {totals.totalPorcentajePagos}%
+                  </span>
+                  {openSections['section-pagos'] ? (
+                    <ChevronUp className="h-4 w-4 text-zinc-500 dark:text-zinc-400" aria-hidden="true" />
+                  ) : (
+                    <ChevronDown className="h-4 w-4 text-zinc-500 dark:text-zinc-400" aria-hidden="true" />
+                  )}
+                </span>
+              </button>
+
+              {openSections['section-pagos'] && (
+              <div className="mt-3">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h2 className="font-display text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                    Desglose de Pagos
-                  </h2>
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                    Las filas en 0% se omiten automáticamente en la vista final
-                    y PDF.
-                  </p>
-                </div>
+                <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                  Las filas en 0% se omiten automáticamente en la vista final
+                  y PDF.
+                </p>
                 <div className="flex items-center gap-3">
                   <button
                     type="button"
@@ -5370,17 +5676,33 @@ export function EditorPanel({
                   )}
                 </span>
               </div>
+              </div>
+              )}
             </div>
 
-            {/* Notas Finales y Firmas */}
+            {/* Notas Finales y Firmas (plegable) */}
             <div
               data-undo-target="section-firmas"
-              className={`border-t border-[#E5E4DF] pt-5 space-y-4 scroll-mt-36 dark:border-zinc-800 ${undoFlashClass('section-firmas')}`}
+              className={`border-t border-[#E5E4DF] pt-4 scroll-mt-36 dark:border-zinc-800 ${undoFlashClass('section-firmas')}`}
             >
-              <h2 className="font-display text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                Notas Finales y Bloque de Firmas
-              </h2>
+              <button
+                type="button"
+                onClick={() => toggleCollapsibleSection('section-firmas')}
+                aria-expanded={openSections['section-firmas']}
+                className="flex w-full items-center justify-between gap-2 rounded-md border border-[#E5E4DF] bg-[#FAF9F6] px-4 py-2.5 text-left transition-colors hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-800/60 dark:hover:bg-zinc-800 cursor-pointer"
+              >
+                <span className="font-display text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                  Notas Finales y Bloque de Firmas
+                </span>
+                {openSections['section-firmas'] ? (
+                  <ChevronUp className="h-4 w-4 text-zinc-500 dark:text-zinc-400" aria-hidden="true" />
+                ) : (
+                  <ChevronDown className="h-4 w-4 text-zinc-500 dark:text-zinc-400" aria-hidden="true" />
+                )}
+              </button>
 
+              {openSections['section-firmas'] && (
+              <div className="mt-3 space-y-4 rounded-lg border border-[#E5E4DF] p-4 dark:border-zinc-800 dark:bg-zinc-900/40">
               <div>
                 <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
                   <label htmlFor="proforma-notas-finales" className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
@@ -5496,6 +5818,8 @@ export function EditorPanel({
                   />
                 </div>
               </div>
+              </div>
+              )}
             </div>
           </div>
         )}

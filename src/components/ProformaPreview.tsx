@@ -3,10 +3,10 @@ import {
   Columns3,
   GripVertical,
   Languages,
-  Maximize2,
   RotateCcw,
 } from 'lucide-react';
 import {
+  MouseEvent as ReactMouseEvent,
   PointerEvent as ReactPointerEvent,
   useEffect,
   useRef,
@@ -18,6 +18,7 @@ import {
 import {
   ComputedTotals,
   DocumentTranslationOptions,
+  EditorTab,
   LogoAsset,
   ProformaData,
   ProformaType,
@@ -83,6 +84,7 @@ interface ProformaPreviewProps {
     proformaType: ProformaType,
     widths: TableColumnWidths
   ) => void;
+  onNavigateToEditorSection?: (tab: EditorTab, targetKey: string) => void;
   translationOptions?: DocumentTranslationOptions;
   onChangeTranslationOptions?: (next: DocumentTranslationOptions) => void;
 }
@@ -132,6 +134,7 @@ export function ProformaPreview({
   onUpdateVisualReference,
   onReorderVisualReferences,
   onChangeTableColumnWidths,
+  onNavigateToEditorSection,
   translationOptions = DEFAULT_DOCUMENT_TRANSLATION_OPTIONS,
   onChangeTranslationOptions,
 }: ProformaPreviewProps) {
@@ -141,9 +144,15 @@ export function ProformaPreview({
   const [dragOverRefId, setDragOverRefId] = useState<string | null>(null);
   const [showColumnAdjuster, setShowColumnAdjuster] = useState(false);
   const [resizingRefId, setResizingRefId] = useState<string | null>(null);
+  const [resizingColKey, setResizingColKey] = useState<EditableTableColumnKey | null>(null);
+
+  type VisualRefCorner = 'nw' | 'ne' | 'sw' | 'se';
+
+  const suppressClickUntilRef = useRef<number>(0);
 
   const resizeSessionRef = useRef<{
     refId: string;
+    corner: VisualRefCorner;
     startX: number;
     startY: number;
     startWidthPct: number;
@@ -152,14 +161,52 @@ export function ProformaPreview({
     zoomFactor: number;
   } | null>(null);
 
+  const colResizeSessionRef = useRef<{
+    leftKey: EditableTableColumnKey;
+    rightKey: EditableTableColumnKey;
+    proformaType: ProformaType;
+    startX: number;
+    tableWidthPx: number;
+    zoomFactor: number;
+    startWidths: Record<EditableTableColumnKey, number>;
+  } | null>(null);
+
   useEffect(() => {
     const handlePointerMove = (e: PointerEvent) => {
+      const colSession = colResizeSessionRef.current;
+      if (colSession && onChangeTableColumnWidths) {
+        const scale = Math.max(0.25, colSession.zoomFactor);
+        const dxPx = (e.clientX - colSession.startX) / scale;
+        const deltaPct = (dxPx / Math.max(240, colSession.tableWidthPx)) * 100;
+        const minL = getColumnMinWidthPct(colSession.leftKey);
+        const minR = getColumnMinWidthPct(colSession.rightKey);
+        const startL = colSession.startWidths[colSession.leftKey];
+        const startR = colSession.startWidths[colSession.rightKey];
+        const clampedDelta = Math.max(
+          minL - startL,
+          Math.min(startR - minR, deltaPct)
+        );
+        const nextL = Math.round((startL + clampedDelta) * 10) / 10;
+        const nextR = Math.round((startR - clampedDelta) * 10) / 10;
+        const nextWidths: TableColumnWidths = {};
+        for (const k of getEditableTableColumnKeys(colSession.proformaType)) {
+          if (k === colSession.leftKey) nextWidths[k] = nextL;
+          else if (k === colSession.rightKey) nextWidths[k] = nextR;
+          else nextWidths[k] = colSession.startWidths[k];
+        }
+        suppressClickUntilRef.current = Date.now() + 250;
+        onChangeTableColumnWidths(colSession.proformaType, nextWidths);
+        return;
+      }
+
       const session = resizeSessionRef.current;
       if (!session || !onUpdateVisualReference) return;
 
       const scale = Math.max(0.25, session.zoomFactor);
-      const dxPx = (e.clientX - session.startX) / scale;
-      const dyPx = (e.clientY - session.startY) / scale;
+      const xSign = session.corner === 'nw' || session.corner === 'sw' ? -1 : 1;
+      const ySign = session.corner === 'nw' || session.corner === 'ne' ? -1 : 1;
+      const dxPx = ((e.clientX - session.startX) / scale) * xSign;
+      const dyPx = ((e.clientY - session.startY) / scale) * ySign;
 
       const rowWidth = Math.max(240, session.rowWidthPx);
       const deltaPct = (dxPx / rowWidth) * 100;
@@ -170,6 +217,7 @@ export function ProformaPreview({
         session.startHeightPx + dyPx
       );
 
+      suppressClickUntilRef.current = Date.now() + 250;
       onUpdateVisualReference(session.refId, {
         customWidthPct: nextWidthPct,
         customHeightPx: nextHeightPx,
@@ -177,9 +225,15 @@ export function ProformaPreview({
     };
 
     const handlePointerUp = () => {
+      if (colResizeSessionRef.current) {
+        colResizeSessionRef.current = null;
+        setResizingColKey(null);
+        suppressClickUntilRef.current = Date.now() + 250;
+      }
       if (resizeSessionRef.current) {
         resizeSessionRef.current = null;
         setResizingRefId(null);
+        suppressClickUntilRef.current = Date.now() + 250;
       }
     };
 
@@ -189,10 +243,11 @@ export function ProformaPreview({
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerup', handlePointerUp);
     };
-  }, [onUpdateVisualReference]);
+  }, [onUpdateVisualReference, onChangeTableColumnWidths]);
 
   const startResizeVisualRef = (
     ref: VisualReferenceItem,
+    corner: VisualRefCorner,
     e: ReactPointerEvent<HTMLButtonElement>
   ) => {
     if (!onUpdateVisualReference) return;
@@ -206,6 +261,7 @@ export function ProformaPreview({
     setResizingRefId(ref.id);
     resizeSessionRef.current = {
       refId: ref.id,
+      corner,
       startX: e.clientX,
       startY: e.clientY,
       startWidthPct: getVisualReferenceWidthPct(ref),
@@ -225,6 +281,90 @@ export function ProformaPreview({
     viewData.tableColumnWidthsByType
   );
   const editableColumnKeys = getEditableTableColumnKeys(proformaType);
+  const hasCustomColWidths = Boolean(
+    viewData.tableColumnWidthsByType?.[proformaType] &&
+      Object.keys(viewData.tableColumnWidthsByType[proformaType] ?? {}).length > 0
+  );
+
+  const startResizeTableColumn = (
+    leftKey: EditableTableColumnKey,
+    rightKey: EditableTableColumnKey,
+    e: ReactPointerEvent<HTMLSpanElement>
+  ) => {
+    if (!onChangeTableColumnWidths || compactReadOnly) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const tableEl = e.currentTarget.closest('table');
+    const zoomFactor = !compactReadOnly ? zoom / 100 : 1;
+    const rawTableW = tableEl ? tableEl.getBoundingClientRect().width : 728;
+    setResizingColKey(leftKey);
+    colResizeSessionRef.current = {
+      leftKey,
+      rightKey,
+      proformaType,
+      startX: e.clientX,
+      tableWidthPx: rawTableW / Math.max(0.25, zoomFactor),
+      zoomFactor,
+      startWidths: {
+        productoPct: colWidths.productoPct,
+        imagenPct: colWidths.imagenPct,
+        descripcionPct: colWidths.descripcionPct,
+        cantidadPct: colWidths.cantidadPct,
+        valorUnitarioPct: colWidths.valorUnitarioPct,
+        valorPct: colWidths.valorPct,
+      },
+    };
+  };
+
+  const getClickableSectionProps = (
+    tab: EditorTab,
+    targetKey: string,
+    label: string,
+    isThumbnail: boolean
+  ) => {
+    if (isThumbnail || compactReadOnly || !onNavigateToEditorSection) {
+      return {};
+    }
+    return {
+      onClick: (e: ReactMouseEvent<HTMLElement>) => {
+        if (Date.now() < suppressClickUntilRef.current) return;
+        const selection = window.getSelection();
+        if (selection && selection.toString().trim().length > 0) return;
+        e.stopPropagation();
+        onNavigateToEditorSection(tab, targetKey);
+      },
+      title: `Clic para editar: ${label}`,
+      className:
+        'cursor-pointer rounded-sm transition-shadow hover:ring-1 hover:ring-[#8C5A32]/35',
+    };
+  };
+
+  const renderColumnResizeHandle = (
+    leftKey: EditableTableColumnKey,
+    rightKey: EditableTableColumnKey,
+    isThumbnail: boolean
+  ) => {
+    if (isThumbnail || compactReadOnly || !onChangeTableColumnWidths) return null;
+    const isActive = resizingColKey === leftKey;
+    return (
+      <span
+        role="separator"
+        aria-orientation="vertical"
+        title="Arrastra para ajustar el ancho de esta columna"
+        onClick={(e) => e.stopPropagation()}
+        onPointerDown={(e) => startResizeTableColumn(leftKey, rightKey, e)}
+        className="no-print group/colhandle absolute -right-1.5 top-0 bottom-0 z-10 flex w-3 cursor-col-resize items-center justify-center select-none"
+      >
+        <span
+          className={`h-4/5 w-[2px] rounded-full transition-colors ${
+            isActive
+              ? 'bg-[#D59B69]'
+              : 'bg-white/25 group-hover/colhandle:bg-[#D59B69]'
+          }`}
+        />
+      </span>
+    );
+  };
 
   const effectiveMainLogo = mainLogo?.dataUrl ? mainLogo : DEFAULT_OLMO_MAIN_LOGO;
   const activeFooterLogos = footerLogos.filter(
@@ -409,86 +549,138 @@ export function ProformaPreview({
           <div className="flex flex-col justify-between gap-6 border-b-2 border-[#27272a] pb-5 sm:flex-row sm:items-start">
             <div className="min-w-0 flex-1">
               {/* Logo principal fijo OLMO B.N. */}
-              <div className="flex h-14 max-w-[210px] items-center">
-                <ResilientImage
-                  src={effectiveMainLogo.dataUrl}
-                  alt={effectiveMainLogo.name || 'OLMO B.N.'}
-                  crossOrigin="anonymous"
-                  className="max-h-14 max-w-[210px] w-auto h-auto object-contain object-left"
-                  fallback={
-                    <img
-                      src={DEFAULT_OLMO_MAIN_LOGO.dataUrl}
-                      alt="OLMO B.N."
+              {(() => {
+                const logoNav = getClickableSectionProps(
+                  'cliente',
+                  'section-logos',
+                  'Logos de la Proforma',
+                  isThumbnail
+                );
+                return (
+                  <div
+                    onClick={logoNav.onClick}
+                    title={logoNav.title}
+                    className={`flex h-14 max-w-[210px] items-center ${logoNav.className ?? ''}`}
+                  >
+                    <ResilientImage
+                      src={effectiveMainLogo.dataUrl}
+                      alt={effectiveMainLogo.name || 'OLMO B.N.'}
                       crossOrigin="anonymous"
                       className="max-h-14 max-w-[210px] w-auto h-auto object-contain object-left"
+                      fallback={
+                        <img
+                          src={DEFAULT_OLMO_MAIN_LOGO.dataUrl}
+                          alt="OLMO B.N."
+                          crossOrigin="anonymous"
+                          className="max-h-14 max-w-[210px] w-auto h-auto object-contain object-left"
+                        />
+                      }
                     />
-                  }
-                />
-              </div>
+                  </div>
+                );
+              })()}
 
-              {companyHeaderLines.length > 0 && (
-                <div className="mt-2.5 w-full max-w-none space-y-0.5 text-[11.5px] leading-relaxed text-zinc-600">
-                  {companyHeaderLines.map((line, idx) => (
-                    <p
-                      key={idx}
-                      className={`w-full max-w-none break-words ${
-                        idx === 0 && viewData.company.razonSocial.trim()
-                          ? 'font-medium text-zinc-800'
-                          : ''
-                      }`}
-                    >
-                      {line}
-                    </p>
-                  ))}
-                </div>
-              )}
+              {companyHeaderLines.length > 0 && (() => {
+                const compNav = getClickableSectionProps(
+                  'cliente',
+                  'doc.company',
+                  'Datos del Estudio Emisor',
+                  isThumbnail
+                );
+                return (
+                  <div
+                    onClick={compNav.onClick}
+                    title={compNav.title}
+                    className={`mt-2.5 w-full max-w-none space-y-0.5 text-[11.5px] leading-relaxed text-zinc-600 ${compNav.className ?? ''}`}
+                  >
+                    {companyHeaderLines.map((line, idx) => (
+                      <p
+                        key={idx}
+                        className={`w-full max-w-none break-words ${
+                          idx === 0 && viewData.company.razonSocial.trim()
+                            ? 'font-medium text-zinc-800'
+                            : ''
+                        }`}
+                      >
+                        {line}
+                      </p>
+                    ))}
+                  </div>
+                );
+              })()}
             </div>
 
             {/* Caja Consecutivo */}
-            <div className="min-w-[210px] shrink-0 rounded border border-[#E5E4DF] bg-[#FAF9F6] px-4 py-3 text-right sm:text-center">
-              <div className="text-[10px] font-semibold tracking-wider text-zinc-500">
-                {isEnglish ? 'PROFORMA QUOTATION' : 'PROFORMA DE COTIZACIÓN'}
-              </div>
-              <div className="mt-1 font-mono text-2xl font-bold text-zinc-900 tabular-nums">
-                {isProformaDraft(viewData)
-                  ? formatProformaNumberLabel(viewData).toUpperCase()
-                  : `${docLabels.numberPrefix} ${viewData.consecutivo}`}
-              </div>
-              <div className="mt-2.5 space-y-1 border-t border-[#E5E4DF] pt-2 text-left text-[11px] text-zinc-600">
-                <div className="flex justify-between gap-3">
-                  <span className="text-zinc-500">
-                    {isEnglish ? 'Date:' : 'Fecha:'}
-                  </span>
-                  <span className="font-medium text-zinc-800 tabular-nums">
-                    {formatDateForDocument(viewData.clientProject.fecha, translationOptions)}
-                  </span>
+            {(() => {
+              const ctrlNav = getClickableSectionProps(
+                'cliente',
+                'doc.consecutivo',
+                'Control de Consecutivo, Tipo y Moneda',
+                isThumbnail
+              );
+              return (
+                <div
+                  onClick={ctrlNav.onClick}
+                  title={ctrlNav.title}
+                  className={`min-w-[210px] shrink-0 rounded border border-[#E5E4DF] bg-[#FAF9F6] px-4 py-3 text-right sm:text-center ${ctrlNav.className ?? ''}`}
+                >
+                  <div className="text-[10px] font-semibold tracking-wider text-zinc-500">
+                    {isEnglish ? 'PROFORMA QUOTATION' : 'PROFORMA DE COTIZACIÓN'}
+                  </div>
+                  <div className="mt-1 font-mono text-2xl font-bold text-zinc-900 tabular-nums">
+                    {isProformaDraft(viewData)
+                      ? formatProformaNumberLabel(viewData).toUpperCase()
+                      : `${docLabels.numberPrefix} ${viewData.consecutivo}`}
+                  </div>
+                  <div className="mt-2.5 space-y-1 border-t border-[#E5E4DF] pt-2 text-left text-[11px] text-zinc-600">
+                    <div className="flex justify-between gap-3">
+                      <span className="text-zinc-500">
+                        {isEnglish ? 'Date:' : 'Fecha:'}
+                      </span>
+                      <span className="font-medium text-zinc-800 tabular-nums">
+                        {formatDateForDocument(viewData.clientProject.fecha, translationOptions)}
+                      </span>
+                    </div>
+                    <div className="flex justify-between gap-3">
+                      <span className="text-zinc-500">
+                        {isEnglish ? 'Validity:' : 'Validez:'}
+                      </span>
+                      <span className="font-medium text-zinc-800">
+                        {viewData.clientProject.validez || (isEnglish ? '15 Days' : '15 Días')}
+                      </span>
+                    </div>
+                    <div className="flex justify-between gap-3">
+                      <span className="text-zinc-500">
+                        {isEnglish ? 'Currency:' : 'Moneda:'}
+                      </span>
+                      <span className="font-medium text-zinc-800">
+                        {viewData.clientProject.moneda}
+                      </span>
+                    </div>
+                  </div>
                 </div>
-                <div className="flex justify-between gap-3">
-                  <span className="text-zinc-500">
-                    {isEnglish ? 'Validity:' : 'Validez:'}
-                  </span>
-                  <span className="font-medium text-zinc-800">
-                    {viewData.clientProject.validez || (isEnglish ? '15 Days' : '15 Días')}
-                  </span>
-                </div>
-                <div className="flex justify-between gap-3">
-                  <span className="text-zinc-500">
-                    {isEnglish ? 'Currency:' : 'Moneda:'}
-                  </span>
-                  <span className="font-medium text-zinc-800">
-                    {viewData.clientProject.moneda}
-                  </span>
-                </div>
-              </div>
-            </div>
+              );
+            })()}
           </div>
 
           {/* Datos del Cliente y Proyecto */}
-          <div className="mt-6">
-            <h2 className="mb-2 text-[11px] font-bold tracking-wider text-zinc-900">
-              {docLabels.clientSectionTitle}
-            </h2>
-            <div className="grid grid-cols-1 border border-[#E5E4DF] text-[12px] sm:grid-cols-2">
+          {(() => {
+            const clientNav = getClickableSectionProps(
+              'cliente',
+              'section-cliente-proyecto',
+              'Datos del Cliente y Proyecto',
+              isThumbnail
+            );
+            return (
+              <div
+                onClick={clientNav.onClick}
+                title={clientNav.title}
+                className={`mt-6 ${clientNav.className ?? ''}`}
+              >
+                <h2 className="mb-2 text-[11px] font-bold tracking-wider text-zinc-900">
+                  {docLabels.clientSectionTitle}
+                </h2>
+                <div className="grid grid-cols-1 border border-[#E5E4DF] text-[12px] sm:grid-cols-2">
               <div className="divide-y divide-[#E5E4DF] sm:border-r sm:border-[#E5E4DF]">
                 <div className="grid grid-cols-[105px_1fr]">
                   <div className="bg-[#FAF9F6] px-3 py-1.5 font-semibold text-zinc-600">
@@ -556,16 +748,48 @@ export function ProformaPreview({
                   <div className="px-3 py-1.5 text-zinc-800">
                     {viewData.clientProject.validez || (isEnglish ? '15 Days' : '15 Días')}
                   </div>
+                  </div>
                 </div>
               </div>
-            </div>
-          </div>
+              </div>
+            );
+          })()}
 
           {/* Tabla de Productos según Tipo de Proforma */}
-          <div className="mt-6">
-            <h2 className="mb-2 text-[11px] font-bold tracking-wider text-zinc-900">
-              {docLabels.detailHeading}
-            </h2>
+          {(() => {
+            const prodNav = getClickableSectionProps(
+              'productos',
+              'section-productos',
+              'Líneas de Producto',
+              isThumbnail
+            );
+            return (
+          <div
+            onClick={prodNav.onClick}
+            title={prodNav.title}
+            className={`mt-6 ${prodNav.className ?? ''}`}
+          >
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-[11px] font-bold tracking-wider text-zinc-900">
+                {docLabels.detailHeading}
+              </h2>
+              {!isThumbnail &&
+                !compactReadOnly &&
+                onChangeTableColumnWidths &&
+                hasCustomColWidths && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onChangeTableColumnWidths(proformaType, {});
+                    }}
+                    className="no-print inline-flex items-center gap-1 rounded border border-[#DCDAD3] bg-[#FAF9F6] px-2 py-0.5 text-[10px] font-medium text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 cursor-pointer"
+                  >
+                    <RotateCcw className="h-2.5 w-2.5" aria-hidden="true" />
+                    <span>Restablecer columnas</span>
+                  </button>
+                )}
+            </div>
             <div className="overflow-hidden border border-[#E5E4DF]">
               {proformaType === 'griferia' ? (
                 <table className="w-full table-fixed border-collapse text-left text-[12px]">
@@ -580,17 +804,21 @@ export function ProformaPreview({
                   <thead>
                     <tr className="bg-[#27272a] text-[10.5px] font-semibold tracking-wide text-white">
                       <th className="px-2 py-2.5 text-center">#</th>
-                      <th className="px-2.5 py-2.5">
+                      <th className="relative px-2.5 py-2.5">
                         {isEnglish ? 'PRODUCT CODE' : 'CÓDIGO PRODUCTO'}
+                        {renderColumnResizeHandle('productoPct', 'imagenPct', isThumbnail)}
                       </th>
-                      <th className="px-2 py-2.5 text-center">
+                      <th className="relative px-2 py-2.5 text-center">
                         {isEnglish ? 'IMAGE' : 'IMAGEN'}
+                        {renderColumnResizeHandle('imagenPct', 'descripcionPct', isThumbnail)}
                       </th>
-                      <th className="px-2.5 py-2.5">
+                      <th className="relative px-2.5 py-2.5">
                         {isEnglish ? 'DESCRIPTION' : 'DESCRIPCIÓN'}
+                        {renderColumnResizeHandle('descripcionPct', 'cantidadPct', isThumbnail)}
                       </th>
-                      <th className="px-2.5 py-2.5 text-right">
+                      <th className="relative px-2.5 py-2.5 text-right">
                         {isEnglish ? 'QTY' : 'CANTIDAD'}
+                        {renderColumnResizeHandle('cantidadPct', 'valorPct', isThumbnail)}
                       </th>
                       <th className="px-2.5 py-2.5 text-right">
                         {isEnglish ? 'VALUE' : 'VALOR'}
@@ -655,17 +883,21 @@ export function ProformaPreview({
                   <thead>
                     <tr className="bg-[#27272a] text-[10.5px] font-semibold tracking-wide text-white">
                       <th className="px-2 py-2.5 text-center">#</th>
-                      <th className="px-2.5 py-2.5">
+                      <th className="relative px-2.5 py-2.5">
                         {isEnglish ? 'SPACE' : 'ESPACIO'}
+                        {renderColumnResizeHandle('productoPct', 'descripcionPct', isThumbnail)}
                       </th>
-                      <th className="px-2.5 py-2.5">
+                      <th className="relative px-2.5 py-2.5">
                         {isEnglish ? 'FINISH' : 'ACABADO'}
+                        {renderColumnResizeHandle('descripcionPct', 'cantidadPct', isThumbnail)}
                       </th>
-                      <th className="px-2.5 py-2.5 text-right">
+                      <th className="relative px-2.5 py-2.5 text-right">
                         {isEnglish ? 'QTY (m²)' : 'CANTIDAD (m²)'}
+                        {renderColumnResizeHandle('cantidadPct', 'valorUnitarioPct', isThumbnail)}
                       </th>
-                      <th className="px-2.5 py-2.5 text-right">
+                      <th className="relative px-2.5 py-2.5 text-right">
                         {isEnglish ? 'UNIT VALUE' : 'VALOR UNITARIO'}
+                        {renderColumnResizeHandle('valorUnitarioPct', 'valorPct', isThumbnail)}
                       </th>
                       <th className="px-2.5 py-2.5 text-right">
                         {isEnglish ? `VALUE (${currencyCode})` : `VALOR (${currencyCode})`}
@@ -726,10 +958,11 @@ export function ProformaPreview({
                   <thead>
                     <tr className="bg-[#27272a] text-[10.5px] font-semibold tracking-wide text-white">
                       <th className="px-2 py-2.5 text-center">#</th>
-                      <th className="px-2.5 py-2.5">
+                      <th className="relative px-2.5 py-2.5">
                         {isEnglish ? 'PRODUCT' : 'PRODUCTO'}
+                        {renderColumnResizeHandle('productoPct', 'descripcionPct', isThumbnail)}
                       </th>
-                      <th className="px-3 py-2.5">
+                      <th className="relative px-3 py-2.5">
                         {proformaType === 'puertas'
                           ? isEnglish
                             ? 'PRODUCT DESCRIPTION'
@@ -737,9 +970,11 @@ export function ProformaPreview({
                           : isEnglish
                             ? 'DESCRIPTION'
                             : 'DESCRIPCIÓN'}
+                        {renderColumnResizeHandle('descripcionPct', 'cantidadPct', isThumbnail)}
                       </th>
-                      <th className="px-2.5 py-2.5 text-right">
+                      <th className="relative px-2.5 py-2.5 text-right">
                         {isEnglish ? 'QTY' : 'CANTIDAD'}
+                        {renderColumnResizeHandle('cantidadPct', 'valorPct', isThumbnail)}
                       </th>
                       <th className="px-2.5 py-2.5 text-right">
                         {isEnglish ? 'VALUE' : 'VALOR'}
@@ -785,9 +1020,23 @@ export function ProformaPreview({
               )}
             </div>
           </div>
+            );
+          })()}
 
           {/* Resumen de Unidades y Totales */}
-          <div className="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-2">
+          {(() => {
+            const totalsNav = getClickableSectionProps(
+              'productos',
+              'section-productos',
+              'Resumen y Totales de Productos',
+              isThumbnail
+            );
+            return (
+          <div
+            onClick={totalsNav.onClick}
+            title={totalsNav.title}
+            className={`mt-6 grid grid-cols-1 gap-5 sm:grid-cols-2 ${totalsNav.className ?? ''}`}
+          >
             <div className="rounded border border-[#E5E4DF] bg-[#FAF9F6] p-4 text-[12px]">
               <div className="text-[10px] font-bold tracking-wider text-zinc-500">
                 {isEnglish ? 'QUANTITY & CURRENCY SUMMARY' : 'RESUMEN DE CANTIDADES Y MONEDA'}
@@ -845,27 +1094,41 @@ export function ProformaPreview({
               </div>
             </div>
           </div>
+            );
+          })()}
         </div>
 
         {/* Pie Página 1 */}
         <footer className="mt-8 border-t border-[#E5E4DF] pt-3 text-[10.5px] text-zinc-500">
-          {activeFooterLogos.length > 0 && (
-            <div className="mb-3 flex flex-wrap items-center gap-5">
-              {activeFooterLogos.map((logo) => (
-                <div
-                  key={logo.id}
-                  className="flex h-8 max-w-[125px] items-center"
-                >
-                  <ResilientImage
-                    src={logo.dataUrl}
-                    alt={logo.name || 'Logo aliado'}
-                    crossOrigin="anonymous"
-                    className="max-h-8 max-w-[125px] w-auto h-auto object-contain object-left"
-                  />
-                </div>
-              ))}
-            </div>
-          )}
+          {activeFooterLogos.length > 0 && (() => {
+            const logosNav = getClickableSectionProps(
+              'cliente',
+              'section-logos',
+              'Logos de Pie de Página',
+              isThumbnail
+            );
+            return (
+              <div
+                onClick={logosNav.onClick}
+                title={logosNav.title}
+                className={`mb-3 flex flex-wrap items-center gap-5 ${logosNav.className ?? ''}`}
+              >
+                {activeFooterLogos.map((logo) => (
+                  <div
+                    key={logo.id}
+                    className="flex h-8 max-w-[125px] items-center"
+                  >
+                    <ResilientImage
+                      src={logo.dataUrl}
+                      alt={logo.name || 'Logo aliado'}
+                      crossOrigin="anonymous"
+                      className="max-h-8 max-w-[125px] w-auto h-auto object-contain object-left"
+                    />
+                  </div>
+                ))}
+              </div>
+            );
+          })()}
           <div className="flex items-center justify-end gap-4">
             <span className="font-mono tabular-nums whitespace-nowrap">
               {`Proforma ${isEnglish ? `No. ${viewData.consecutivo}` : formatProformaNumberLabel(viewData)}`} · {docLabels.pageLabel} 1 {docLabels.ofLabel}{' '}
@@ -928,18 +1191,32 @@ export function ProformaPreview({
 
           <section className="mt-6">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="inline-block border-b-2 border-[#8C5A32] pb-1 text-[12px] font-bold tracking-wider text-zinc-900">
-                {isEnglish
-                  ? pageIdx === 0
-                    ? 'VISUAL REFERENCES'
-                    : 'VISUAL REFERENCES (CONTINUED)'
-                  : pageIdx === 0
-                    ? 'REFERENCIAS VISUALES'
-                    : 'REFERENCIAS VISUALES (CONTINUACIÓN)'}
-              </h2>
+              {(() => {
+                const refsNav = getClickableSectionProps(
+                  'referencias',
+                  'section-referencias',
+                  'Referencias Visuales',
+                  isThumbnail
+                );
+                return (
+                  <h2
+                    onClick={refsNav.onClick}
+                    title={refsNav.title}
+                    className={`inline-block border-b-2 border-[#8C5A32] pb-1 text-[12px] font-bold tracking-wider text-zinc-900 ${refsNav.className ?? ''}`}
+                  >
+                    {isEnglish
+                      ? pageIdx === 0
+                        ? 'VISUAL REFERENCES'
+                        : 'VISUAL REFERENCES (CONTINUED)'
+                      : pageIdx === 0
+                        ? 'REFERENCIAS VISUALES'
+                        : 'REFERENCIAS VISUALES (CONTINUACIÓN)'}
+                  </h2>
+                );
+              })()}
               {allowInteractive && (
                 <span className="no-print text-[10.5px] text-zinc-500">
-                  Usa la esquina superior izquierda para ordenar o la inferior derecha para ajustar tamaño
+                  Arrastra desde cualquier esquina de una imagen para redimensionar
                 </span>
               )}
             </div>
@@ -985,9 +1262,18 @@ export function ProformaPreview({
                         draggedRefId !== ref.id;
                       const isResizing = !isThumbnail && resizingRefId === ref.id;
 
+                      const refCardNav = getClickableSectionProps(
+                        'referencias',
+                        `ref.${ref.id}`,
+                        cleanCaption || `Referencia visual`,
+                        isThumbnail
+                      );
+
                       return (
                         <figure
                           key={ref.id}
+                          onClick={refCardNav.onClick}
+                          title={refCardNav.title}
                           style={{
                             flex: `0 0 ${widthStyle}`,
                             maxWidth: widthStyle,
@@ -1031,10 +1317,15 @@ export function ProformaPreview({
                             isDropTarget || isResizing
                               ? 'border-[#8C5A32] ring-2 ring-[#8C5A32]/35'
                               : 'border-[#E5E4DF]'
-                          } ${isDragging ? 'opacity-45' : ''}`}
+                          } ${isDragging ? 'opacity-45' : ''} ${
+                            refCardNav.onClick ? 'cursor-pointer hover:border-[#8C5A32]/50' : ''
+                          }`}
                         >
                           {isInteractive && (
-                            <div className="no-print flex items-center justify-between gap-1 border-b border-[#ECEAE3] bg-[#FAF9F6] px-2 py-1 text-[10px] text-zinc-600">
+                            <div
+                              onClick={(e) => e.stopPropagation()}
+                              className="no-print flex items-center justify-between gap-1 border-b border-[#ECEAE3] bg-[#FAF9F6] px-2 py-1 text-[10px] text-zinc-600"
+                            >
                               <span
                                 draggable
                                 onDragStart={(e) => {
@@ -1088,12 +1379,13 @@ export function ProformaPreview({
                                     key={opt.val}
                                     type="button"
                                     title={opt.title}
-                                    onClick={() =>
+                                    onClick={(e) => {
+                                      e.stopPropagation();
                                       onChangeVisualReferenceSize?.(
                                         ref.id,
                                         opt.val
-                                      )
-                                    }
+                                      );
+                                    }}
                                     className={`rounded px-1.5 py-0.5 font-mono text-[9.5px] font-semibold cursor-pointer ${
                                       itemSize === opt.val &&
                                       ref.customWidthPct === undefined &&
@@ -1124,16 +1416,60 @@ export function ProformaPreview({
                               }
                               isEnglish={isEnglish}
                             />
+                            {isResizing && (
+                              <div className="no-print pointer-events-none absolute top-1.5 right-1.5 rounded bg-zinc-900/80 px-1.5 py-0.5 font-mono text-[9.5px] font-semibold text-white tabular-nums shadow-xs">
+                                {Math.round(rawPct)}% · {boxHeightPx}px
+                              </div>
+                            )}
                             {isInteractive && onUpdateVisualReference && (
-                              <button
-                                type="button"
-                                onPointerDown={(e) => startResizeVisualRef(ref, e)}
-                                title={`Arrastra para ajustar ancho (${Math.round(rawPct)}%) y alto (${boxHeightPx}px) dentro del área de impresión`}
-                                aria-label="Ajustar tamaño de referencia visual"
-                                className="no-print absolute right-1 bottom-1 flex h-5 w-5 items-center justify-center rounded border border-[#DCDAD3] bg-white/90 text-zinc-500 opacity-0 shadow-2xs transition-opacity group-hover:opacity-100 hover:text-zinc-900 cursor-nwse-resize"
-                              >
-                                <Maximize2 className="h-3 w-3 rotate-90" />
-                              </button>
+                              <>
+                                {(
+                                  [
+                                    {
+                                      corner: 'nw' as const,
+                                      posClass: 'left-1 top-1 cursor-nwse-resize',
+                                      label: 'Redimensionar esquina superior izquierda',
+                                    },
+                                    {
+                                      corner: 'ne' as const,
+                                      posClass: 'right-1 top-1 cursor-nesw-resize',
+                                      label: 'Redimensionar esquina superior derecha',
+                                    },
+                                    {
+                                      corner: 'sw' as const,
+                                      posClass: 'left-1 bottom-1 cursor-nesw-resize',
+                                      label: 'Redimensionar esquina inferior izquierda',
+                                    },
+                                    {
+                                      corner: 'se' as const,
+                                      posClass: 'right-1 bottom-1 cursor-nwse-resize',
+                                      label: 'Redimensionar esquina inferior derecha',
+                                    },
+                                  ] as const
+                                ).map((handle) => (
+                                  <button
+                                    key={handle.corner}
+                                    type="button"
+                                    onClick={(e) => e.stopPropagation()}
+                                    onPointerDown={(e) =>
+                                      startResizeVisualRef(
+                                        ref,
+                                        handle.corner,
+                                        e
+                                      )
+                                    }
+                                    title="Arrastra desde esta esquina para ajustar tamaño"
+                                    aria-label={handle.label}
+                                    className={`no-print absolute ${handle.posClass} z-10 flex h-3.5 w-3.5 items-center justify-center rounded-xs border border-[#8C5A32] bg-white/95 shadow-xs transition-opacity ${
+                                      isResizing
+                                        ? 'opacity-100'
+                                        : 'opacity-0 group-hover:opacity-100'
+                                    }`}
+                                  >
+                                    <span className="h-1.5 w-1.5 rounded-full bg-[#8C5A32]" />
+                                  </button>
+                                ))}
+                              </>
                             )}
                           </div>
                           {cleanCaption ? (
@@ -1218,45 +1554,73 @@ export function ProformaPreview({
           </div>
 
           {/* Términos y Condiciones */}
-          <section className="mt-6 w-full max-w-none">
-            <h2 className="inline-block border-b-2 border-[#8C5A32] pb-1 text-[12px] font-bold tracking-wider text-zinc-900">
-              {docLabels.termsSectionTitle}
-            </h2>
-            <div className="mt-3 w-full max-w-none space-y-2.5 text-[11.5px] leading-relaxed text-zinc-700 whitespace-pre-line break-words">
-              {normalizeSpreadsheetParagraphs(viewData.terminosCondiciones)}
-            </div>
-          </section>
+          {(() => {
+            const termsNav = getClickableSectionProps(
+              'terminos',
+              'section-terminos',
+              'Términos y Condiciones',
+              isThumbnail
+            );
+            return (
+              <section
+                onClick={termsNav.onClick}
+                title={termsNav.title}
+                className={`mt-6 w-full max-w-none ${termsNav.className ?? ''}`}
+              >
+                <h2 className="inline-block border-b-2 border-[#8C5A32] pb-1 text-[12px] font-bold tracking-wider text-zinc-900">
+                  {docLabels.termsSectionTitle}
+                </h2>
+                <div className="mt-3 w-full max-w-none space-y-2.5 text-[11.5px] leading-relaxed text-zinc-700 whitespace-pre-line break-words">
+                  {normalizeSpreadsheetParagraphs(viewData.terminosCondiciones)}
+                </div>
+              </section>
+            );
+          })()}
 
           {/* Especificaciones Técnicas */}
-          <section className="mt-7 w-full max-w-none">
-            <h2 className="inline-block border-b-2 border-[#8C5A32] pb-1 text-[12px] font-bold tracking-wider text-zinc-900">
-              {isEnglish
-                ? 'GENERAL TECHNICAL SPECIFICATIONS & CABINETRY FINISHES'
-                : 'ESPECIFICACIONES TÉCNICAS GENERALES Y ACABADOS DE MOBILIARIO'}
-            </h2>
-            <div className="mt-3.5 w-full max-w-none space-y-4">
-              {viewData.specBlocks.map((block) => (
-                <div
-                  key={block.id}
-                  className="proforma-row w-full max-w-none border border-[#E5E4DF]"
-                >
-                  <div className="border-b border-[#E5E4DF] bg-[#FAF9F6] px-4 py-2">
-                    <h3 className="text-[11.5px] font-bold text-zinc-900">
-                      {block.titulo}
-                    </h3>
-                    {block.subtitulo && (
-                      <p className="text-[10.5px] text-zinc-500">
-                        {block.subtitulo}
-                      </p>
-                    )}
-                  </div>
-                  <div className="w-full max-w-none px-4 py-3 text-[11px] leading-relaxed text-zinc-700 whitespace-pre-line break-words">
-                    {normalizeSpreadsheetParagraphs(block.contenido)}
-                  </div>
+          {(() => {
+            const specsNav = getClickableSectionProps(
+              'terminos',
+              'section-specs',
+              'Especificaciones Técnicas Generales y Acabados',
+              isThumbnail
+            );
+            return (
+              <section
+                onClick={specsNav.onClick}
+                title={specsNav.title}
+                className={`mt-7 w-full max-w-none ${specsNav.className ?? ''}`}
+              >
+                <h2 className="inline-block border-b-2 border-[#8C5A32] pb-1 text-[12px] font-bold tracking-wider text-zinc-900">
+                  {isEnglish
+                    ? 'GENERAL TECHNICAL SPECIFICATIONS & CABINETRY FINISHES'
+                    : 'ESPECIFICACIONES TÉCNICAS GENERALES Y ACABADOS DE MOBILIARIO'}
+                </h2>
+                <div className="mt-3.5 w-full max-w-none space-y-4">
+                  {viewData.specBlocks.map((block) => (
+                    <div
+                      key={block.id}
+                      className="proforma-row w-full max-w-none border border-[#E5E4DF]"
+                    >
+                      <div className="border-b border-[#E5E4DF] bg-[#FAF9F6] px-4 py-2">
+                        <h3 className="text-[11.5px] font-bold text-zinc-900">
+                          {block.titulo}
+                        </h3>
+                        {block.subtitulo && (
+                          <p className="text-[10.5px] text-zinc-500">
+                            {block.subtitulo}
+                          </p>
+                        )}
+                      </div>
+                      <div className="w-full max-w-none px-4 py-3 text-[11px] leading-relaxed text-zinc-700 whitespace-pre-line break-words">
+                        {normalizeSpreadsheetParagraphs(block.contenido)}
+                      </div>
+                    </div>
+                  ))}
                 </div>
-              ))}
-            </div>
-          </section>
+              </section>
+            );
+          })()}
         </div>
 
         {/* Pie Página 2 */}
@@ -1327,73 +1691,99 @@ export function ProformaPreview({
           </div>
 
           {/* Cuenta Bancaria */}
-          <section className="mt-6">
-            <h2 className="inline-block border-b-2 border-[#8C5A32] pb-1 text-[12px] font-bold tracking-wider text-zinc-900">
-              {isEnglish
-                ? 'BANK ACCOUNT FOR DEPOSITS & WIRE TRANSFERS'
-                : 'CUENTA BANCARIA PARA DEPÓSITOS Y TRANSFERENCIAS'}
-            </h2>
-            <div className="mt-3 overflow-hidden border border-[#E5E4DF] text-[12px]">
-              <table className="w-full border-collapse">
-                <tbody className="divide-y divide-[#E5E4DF]">
-                  <tr>
-                    <td className="w-48 bg-[#FAF9F6] px-4 py-2.5 font-semibold text-zinc-600">
-                      {docLabels.bankEntityLabel}
-                    </td>
-                    <td className="px-4 py-2.5 font-medium text-zinc-900">
-                      {viewData.bankAccount.entidadBancaria || '—'}
-                    </td>
-                  </tr>
-                  <tr>
-                    <td className="bg-[#FAF9F6] px-4 py-2.5 font-semibold text-zinc-600">
-                      {docLabels.bankHolderLabel}
-                    </td>
-                    <td className="px-4 py-2.5 font-medium text-zinc-900">
-                      {viewData.bankAccount.nombre || '—'}
-                    </td>
-                  </tr>
-                  <tr>
-                    <td className="bg-[#FAF9F6] px-4 py-2.5 font-semibold text-zinc-600">
-                      {docLabels.bankIdLabel}
-                    </td>
-                    <td className="px-4 py-2.5 font-mono text-zinc-800 tabular-nums">
-                      {viewData.bankAccount.cedulaJuridica || '—'}
-                    </td>
-                  </tr>
-                  <tr>
-                    <td className="bg-[#FAF9F6] px-4 py-2.5 font-semibold text-zinc-600">
-                      {docLabels.bankCurrencyLabel}
-                    </td>
-                    <td className="px-4 py-2.5 text-zinc-800">
-                      {viewData.bankAccount.moneda || '—'}
-                    </td>
-                  </tr>
-                  <tr>
-                    <td className="bg-[#FAF9F6] px-4 py-2.5 font-semibold text-zinc-600">
-                      {docLabels.bankAccountLabel}
-                    </td>
-                    <td className="px-4 py-2.5 font-mono text-zinc-800 tabular-nums">
-                      {viewData.bankAccount.cuenta || '—'}
-                    </td>
-                  </tr>
-                  <tr>
-                    <td className="bg-[#FAF9F6] px-4 py-2.5 font-semibold text-zinc-600">
-                      {docLabels.bankIbanLabel}
-                    </td>
-                    <td className="px-4 py-2.5 font-mono font-semibold text-zinc-900 tabular-nums">
-                      {viewData.bankAccount.cuentaIban || '—'}
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </section>
+          {(() => {
+            const bankNav = getClickableSectionProps(
+              'banco',
+              'section-banco',
+              'Cuenta Bancaria',
+              isThumbnail
+            );
+            return (
+              <section
+                onClick={bankNav.onClick}
+                title={bankNav.title}
+                className={`mt-6 ${bankNav.className ?? ''}`}
+              >
+                <h2 className="inline-block border-b-2 border-[#8C5A32] pb-1 text-[12px] font-bold tracking-wider text-zinc-900">
+                  {isEnglish
+                    ? 'BANK ACCOUNT FOR DEPOSITS & WIRE TRANSFERS'
+                    : 'CUENTA BANCARIA PARA DEPÓSITOS Y TRANSFERENCIAS'}
+                </h2>
+                <div className="mt-3 overflow-hidden border border-[#E5E4DF] text-[12px]">
+                  <table className="w-full border-collapse">
+                    <tbody className="divide-y divide-[#E5E4DF]">
+                      <tr>
+                        <td className="w-48 bg-[#FAF9F6] px-4 py-2.5 font-semibold text-zinc-600">
+                          {docLabels.bankEntityLabel}
+                        </td>
+                        <td className="px-4 py-2.5 font-medium text-zinc-900">
+                          {viewData.bankAccount.entidadBancaria || '—'}
+                        </td>
+                      </tr>
+                      <tr>
+                        <td className="bg-[#FAF9F6] px-4 py-2.5 font-semibold text-zinc-600">
+                          {docLabels.bankHolderLabel}
+                        </td>
+                        <td className="px-4 py-2.5 font-medium text-zinc-900">
+                          {viewData.bankAccount.nombre || '—'}
+                        </td>
+                      </tr>
+                      <tr>
+                        <td className="bg-[#FAF9F6] px-4 py-2.5 font-semibold text-zinc-600">
+                          {docLabels.bankIdLabel}
+                        </td>
+                        <td className="px-4 py-2.5 font-mono text-zinc-800 tabular-nums">
+                          {viewData.bankAccount.cedulaJuridica || '—'}
+                        </td>
+                      </tr>
+                      <tr>
+                        <td className="bg-[#FAF9F6] px-4 py-2.5 font-semibold text-zinc-600">
+                          {docLabels.bankCurrencyLabel}
+                        </td>
+                        <td className="px-4 py-2.5 text-zinc-800">
+                          {viewData.bankAccount.moneda || '—'}
+                        </td>
+                      </tr>
+                      <tr>
+                        <td className="bg-[#FAF9F6] px-4 py-2.5 font-semibold text-zinc-600">
+                          {docLabels.bankAccountLabel}
+                        </td>
+                        <td className="px-4 py-2.5 font-mono text-zinc-800 tabular-nums">
+                          {viewData.bankAccount.cuenta || '—'}
+                        </td>
+                      </tr>
+                      <tr>
+                        <td className="bg-[#FAF9F6] px-4 py-2.5 font-semibold text-zinc-600">
+                          {docLabels.bankIbanLabel}
+                        </td>
+                        <td className="px-4 py-2.5 font-mono font-semibold text-zinc-900 tabular-nums">
+                          {viewData.bankAccount.cuentaIban || '—'}
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            );
+          })()}
 
           {/* Desglose de Pagos */}
-          <section className="mt-8">
-            <h2 className="inline-block border-b-2 border-[#8C5A32] pb-1 text-[12px] font-bold tracking-wider text-zinc-900">
-              {docLabels.paymentSectionTitle}
-            </h2>
+          {(() => {
+            const payNav = getClickableSectionProps(
+              'banco',
+              'section-pagos',
+              'Desglose de Pagos',
+              isThumbnail
+            );
+            return (
+              <section
+                onClick={payNav.onClick}
+                title={payNav.title}
+                className={`mt-8 ${payNav.className ?? ''}`}
+              >
+                <h2 className="inline-block border-b-2 border-[#8C5A32] pb-1 text-[12px] font-bold tracking-wider text-zinc-900">
+                  {docLabels.paymentSectionTitle}
+                </h2>
             <div className="mt-3 overflow-hidden border border-[#E5E4DF] text-[12px]">
               <table className="w-full border-collapse text-left">
                 <thead>
@@ -1441,56 +1831,84 @@ export function ProformaPreview({
               </table>
             </div>
           </section>
+            );
+          })()}
 
           {/* Notas finales */}
-          {viewData.notasFinales.trim() && (
-            <section className="mt-6 w-full max-w-none rounded border border-[#E5E4DF] bg-[#FAF9F6] px-4 py-3 text-[11.5px] leading-relaxed text-zinc-600 whitespace-pre-line break-words">
-              {normalizeSpreadsheetParagraphs(viewData.notasFinales)}
-            </section>
-          )}
+          {viewData.notasFinales.trim() && (() => {
+            const notesNav = getClickableSectionProps(
+              'banco',
+              'section-firmas',
+              'Notas Finales y Bloque de Firmas',
+              isThumbnail
+            );
+            return (
+              <section
+                onClick={notesNav.onClick}
+                title={notesNav.title}
+                className={`mt-6 w-full max-w-none rounded border border-[#E5E4DF] bg-[#FAF9F6] px-4 py-3 text-[11.5px] leading-relaxed text-zinc-600 whitespace-pre-line break-words ${notesNav.className ?? ''}`}
+              >
+                {normalizeSpreadsheetParagraphs(viewData.notasFinales)}
+              </section>
+            );
+          })()}
         </div>
 
         {/* Bloque de Firmas al pie de la página 3 */}
         <div>
-          <section className="mt-12">
-            <h2 className="mb-10 text-[11px] font-bold tracking-wider text-zinc-900">
-              {isEnglish
-                ? 'PROFORMA ACCEPTANCE & AUTHORIZED SIGNATURES'
-                : 'ACEPTACIÓN DE PROFORMA Y FIRMAS DE CONFORMIDAD'}
-            </h2>
-            <div className="grid grid-cols-1 gap-12 sm:grid-cols-2">
-              <div className="text-center">
-                <div className="h-14 border-b border-[#27272a]" />
-                <div className="mt-2 text-[11.5px] font-bold tracking-wide text-zinc-900">
-                  {viewData.signatures.representanteTitulo ||
-                    docLabels.repSignatureFallback}
-                </div>
-                <div className="mt-0.5 text-[11px] text-zinc-500">
-                  {viewData.signatures.representanteNombre.trim() ||
-                    viewData.company.razonSocial.trim() ||
-                    '\u00A0'}
-                </div>
-                <div className="mt-1.5 text-[10.5px] text-zinc-400">
-                  {isEnglish ? 'Date' : 'Fecha'}: _____ / _____ / ________
-                </div>
-              </div>
+          {(() => {
+            const sigNav = getClickableSectionProps(
+              'banco',
+              'section-firmas',
+              'Notas Finales y Bloque de Firmas',
+              isThumbnail
+            );
+            return (
+              <section
+                onClick={sigNav.onClick}
+                title={sigNav.title}
+                className={`mt-8 ${sigNav.className ?? ''}`}
+              >
+                <h2 className="mb-3 text-center text-[11px] font-bold tracking-wider text-zinc-900">
+                  {isEnglish
+                    ? 'PROFORMA ACCEPTANCE & AUTHORIZED SIGNATURES'
+                    : 'ACEPTACIÓN DE PROFORMA Y FIRMAS DE CONFORMIDAD'}
+                </h2>
+                <div className="grid grid-cols-1 gap-12 sm:grid-cols-2">
+                  <div className="text-center">
+                    <div className="h-9 border-b border-[#27272a]" />
+                    <div className="mt-2 text-[11.5px] font-bold tracking-wide text-zinc-900">
+                      {viewData.signatures.representanteTitulo ||
+                        docLabels.repSignatureFallback}
+                    </div>
+                    <div className="mt-0.5 text-[11px] text-zinc-500">
+                      {viewData.signatures.representanteNombre.trim() ||
+                        viewData.company.razonSocial.trim() ||
+                        '\u00A0'}
+                    </div>
+                    <div className="mt-1.5 text-[10.5px] text-zinc-400">
+                      {isEnglish ? 'Date' : 'Fecha'}: _____ / _____ / ________
+                    </div>
+                  </div>
 
-              <div className="text-center">
-                <div className="h-14 border-b border-[#27272a]" />
-                <div className="mt-2 text-[11.5px] font-bold tracking-wide text-zinc-900">
-                  {viewData.signatures.clienteTitulo || docLabels.clientSignatureFallback}
+                  <div className="text-center">
+                    <div className="h-9 border-b border-[#27272a]" />
+                    <div className="mt-2 text-[11.5px] font-bold tracking-wide text-zinc-900">
+                      {viewData.signatures.clienteTitulo || docLabels.clientSignatureFallback}
+                    </div>
+                    <div className="mt-0.5 text-[11px] text-zinc-500">
+                      {viewData.signatures.clienteNombre.trim() ||
+                        viewData.clientProject.cliente.trim() ||
+                        '\u00A0'}
+                    </div>
+                    <div className="mt-1.5 text-[10.5px] text-zinc-400">
+                      {isEnglish ? 'Date' : 'Fecha'}: _____ / _____ / ________
+                    </div>
+                  </div>
                 </div>
-                <div className="mt-0.5 text-[11px] text-zinc-500">
-                  {viewData.signatures.clienteNombre.trim() ||
-                    viewData.clientProject.cliente.trim() ||
-                    '\u00A0'}
-                </div>
-                <div className="mt-1.5 text-[10.5px] text-zinc-400">
-                  {isEnglish ? 'Date' : 'Fecha'}: _____ / _____ / ________
-                </div>
-              </div>
-            </div>
-          </section>
+              </section>
+            );
+          })()}
 
           {/* Pie Página 3 */}
           <footer className="mt-8 border-t border-[#E5E4DF] pt-3 text-[10.5px] text-zinc-500">
