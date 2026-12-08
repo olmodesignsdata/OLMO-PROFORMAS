@@ -1,13 +1,11 @@
 import {
   createInitialProforma,
   normalizeCompanyDefaults,
-  PRESET_FOOTER_LOGOS,
 } from '../data/defaults';
 import {
   AranSpecTemplate,
   CloudSyncConfig,
   ComputedTotals,
-  FooterLogoSizePreset,
   LogoAsset,
   ProductLineItem,
   ProformaData,
@@ -28,6 +26,7 @@ import {
   formatProformaNumberLabel,
   normalizeFooterLogoSizePreset,
   normalizeVisualReferenceSize,
+  resolveFooterLogosForData,
   visualReferenceSizeToPreset,
 } from './formatters';
 import { ClientImportRow } from './googleSheets';
@@ -604,7 +603,7 @@ export function sanitizeProformaForSheetDatosJson(
       : [];
 
     const cleanAdditionalLogos = keepShortRemoteImageRefs
-      ? (proforma.additionalLogos ?? [])
+      ? resolveFooterLogosForData(proforma)
           .filter((logo): logo is LogoAsset =>
             Boolean(logo && isLightweightImageRef(logo.dataUrl))
           )
@@ -2247,9 +2246,15 @@ function hydrateProformaFromPartial(
     }
   }
 
+  const rawPartialItems = Array.isArray(partial.items)
+    ? partial.items.filter((it): it is ProductLineItem =>
+        Boolean(it && typeof it === 'object')
+      )
+    : [];
+
   const items: ProductLineItem[] =
-    Array.isArray(partial.items) && partial.items.length > 0
-      ? partial.items.map((it, idx) => ({
+    rawPartialItems.length > 0
+      ? rawPartialItems.map((it, idx) => ({
           id: it.id || `item-sheet-${isDraftDoc ? 'draft' : consecutivo}-${idx}`,
           producto: String(it.producto ?? ''),
           descripcion: String(it.descripcion ?? ''),
@@ -2280,56 +2285,7 @@ function hydrateProformaFromPartial(
   const normalizedAdditionalLogos: LogoAsset[] = Array.isArray(
     partial.additionalLogos
   )
-    ? partial.additionalLogos
-        .filter((l): l is LogoAsset => Boolean(l && typeof l === 'object'))
-        .map((l, idx) => {
-          const matchedPreset = l.presetId
-            ? PRESET_FOOTER_LOGOS.find((p) => p.id === l.presetId)
-            : PRESET_FOOTER_LOGOS.find((p) => p.dataUrl === l.dataUrl);
-          const dataUrl = String(
-            l.dataUrl ?? matchedPreset?.dataUrl ?? ''
-          ).trim();
-          if (!dataUrl) return null;
-          const rawPreset = l.sizePreset as string | undefined;
-          const sizePreset: FooterLogoSizePreset | undefined = rawPreset
-            ? normalizeFooterLogoSizePreset(rawPreset)
-            : undefined;
-          return {
-            id:
-              typeof l.id === 'string' && l.id.trim()
-                ? l.id.trim()
-                : `footer-logo-${idx}`,
-            name: String(
-              l.name ?? matchedPreset?.name ?? `Logo ${idx + 1}`
-            ).trim(),
-            dataUrl,
-            ...(matchedPreset
-              ? { presetId: matchedPreset.id }
-              : l.presetId
-                ? { presetId: l.presetId }
-                : {}),
-            ...(sizePreset ? { sizePreset } : {}),
-            ...(typeof l.customWidthPx === 'number' &&
-            Number.isFinite(l.customWidthPx)
-              ? { customWidthPx: clampFooterLogoWidthPx(l.customWidthPx) }
-              : {}),
-            ...(typeof l.customHeightPx === 'number' &&
-            Number.isFinite(l.customHeightPx)
-              ? { customHeightPx: clampFooterLogoHeightPx(l.customHeightPx) }
-              : {}),
-            ...(typeof l.width === 'number' &&
-            Number.isFinite(l.width) &&
-            l.width > 0
-              ? { width: Math.round(l.width) }
-              : {}),
-            ...(typeof l.height === 'number' &&
-            Number.isFinite(l.height) &&
-            l.height > 0
-              ? { height: Math.round(l.height) }
-              : {}),
-          } as LogoAsset;
-        })
-        .filter((l): l is LogoAsset => l !== null)
+    ? resolveFooterLogosForData(partial)
     : [];
 
   return {
@@ -2484,6 +2440,13 @@ function hydrateProformaFromPartial(
     specBlocks:
       Array.isArray(partial.specBlocks) && partial.specBlocks.length > 0
         ? partial.specBlocks
+            .filter((b): b is NonNullable<typeof b> => Boolean(b && typeof b === 'object'))
+            .map((b, idx) => ({
+              id: typeof b.id === 'string' && b.id.trim() ? b.id : `spec-${idx}`,
+              titulo: String(b.titulo ?? ''),
+              subtitulo: String(b.subtitulo ?? ''),
+              contenido: String(b.contenido ?? ''),
+            }))
         : base.specBlocks,
     bankAccount: {
       ...base.bankAccount,
@@ -2493,6 +2456,15 @@ function hydrateProformaFromPartial(
       Array.isArray(partial.paymentSchedule) &&
       partial.paymentSchedule.length > 0
         ? partial.paymentSchedule
+            .filter((p): p is NonNullable<typeof p> => Boolean(p && typeof p === 'object'))
+            .map((p, idx) => ({
+              id: typeof p.id === 'string' && p.id.trim() ? p.id : `pago-${idx + 1}`,
+              concepto: String(p.concepto ?? ''),
+              porcentaje:
+                typeof p.porcentaje === 'number' && Number.isFinite(p.porcentaje)
+                  ? p.porcentaje
+                  : 0,
+            }))
         : base.paymentSchedule,
     signatures: {
       ...base.signatures,

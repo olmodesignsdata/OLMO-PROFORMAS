@@ -438,7 +438,7 @@ export function ImportFromSheetModal({
                             data={previewData}
                             totals={previewTotals}
                             mainLogo={effectiveMainLogo}
-                            footerLogos={resolveFooterLogosForData(previewData)}
+                            footerLogos={resolveFooterLogosForData(previewData, footerLogos)}
                             compactReadOnly
                             idPrefix="import-sheet-preview-"
                           />

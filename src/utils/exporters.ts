@@ -31,6 +31,7 @@ import {
   normalizeSpreadsheetParagraphs,
   normalizeVisualReferenceFitMode,
   packVisualReferenceRows,
+  resolveFooterLogosForData,
   resolveTableColumnWidths,
 } from './formatters';
 import {
@@ -288,12 +289,7 @@ export async function generateProformaPDF(
     customMainRaster ??
     (isDefaultMainLogo ? null : await rasterizeLogoForPdf(DEFAULT_OLMO_MAIN_LOGO));
 
-  const rawFooterList = Array.isArray(data.additionalLogos)
-    ? data.additionalLogos
-    : footerLogos;
-  const loadedFooterAssets = rawFooterList.filter(
-    (item): item is LogoAsset => item !== null && Boolean(item.dataUrl)
-  );
+  const loadedFooterAssets = resolveFooterLogosForData(data, footerLogos);
   const rasterFooterEntries = (
     await Promise.all(
       loadedFooterAssets.map(async (asset) => {

@@ -181,7 +181,7 @@ function isUntouchedLegacySampleDraft(draft: ProformaData): boolean {
 }
 
 function normalizeProformaClientContact(data: ProformaData): ProformaData {
-  const cp = data.clientProject;
+  const cp = data.clientProject ?? ({} as ProformaData['clientProject']);
   const normalizedCompany = normalizeCompanyDefaults(data.company);
   const hasCompanyChanges =
     !data.company ||
@@ -196,13 +196,17 @@ function normalizeProformaClientContact(data: ProformaData): ProformaData {
   const hasLegacyClientSigner =
     data.signatures?.clienteNombre === 'Nombre y Cédula / Aprobación';
   const needsTypeOrRefs =
-    !data.proformaType || !Array.isArray(data.visualReferences);
+    !data.proformaType ||
+    !Array.isArray(data.visualReferences) ||
+    !Array.isArray(data.additionalLogos);
 
   const hasMissingNotasFinales = typeof data.notasFinales !== 'string';
 
   if (
     typeof cp.telefono === 'string' &&
     typeof cp.correo === 'string' &&
+    typeof cp.cliente === 'string' &&
+    typeof cp.proyecto === 'string' &&
     !hasCompanyChanges &&
     !hasLegacyClientSigner &&
     !needsTypeOrRefs &&
@@ -233,6 +237,9 @@ function normalizeProformaClientContact(data: ProformaData): ProformaData {
     ...data,
     company: normalizedCompany,
     proformaType: data.proformaType ?? 'mobiliario',
+    additionalLogos: Array.isArray(data.additionalLogos)
+      ? data.additionalLogos
+      : [],
     visualReferences: Array.isArray(data.visualReferences)
       ? data.visualReferences
       : [],
@@ -240,7 +247,13 @@ function normalizeProformaClientContact(data: ProformaData): ProformaData {
       ? DEFAULT_NOTAS_FINALES
       : data.notasFinales,
     clientProject: {
-      ...cp,
+      cliente: typeof cp.cliente === 'string' ? cp.cliente : '',
+      contacto: typeof cp.contacto === 'string' ? cp.contacto : '',
+      ubicacion: typeof cp.ubicacion === 'string' ? cp.ubicacion : '',
+      proyecto: typeof cp.proyecto === 'string' ? cp.proyecto : '',
+      fecha: typeof cp.fecha === 'string' ? cp.fecha : '',
+      validez: typeof cp.validez === 'string' && cp.validez ? cp.validez : '15 Días',
+      moneda: typeof cp.moneda === 'string' && cp.moneda ? cp.moneda : 'USD ($)',
       telefono,
       correo,
     },
@@ -319,19 +332,19 @@ function persistLastSheetBaseline(baseline: SheetSavedBaseline | null): void {
 function hasProformaUserContent(current: ProformaData): boolean {
   const cp = current.clientProject;
   const hasClientContent = Boolean(
-    cp.cliente.trim() ||
-      cp.contacto.trim() ||
-      cp.telefono.trim() ||
-      cp.correo.trim() ||
-      cp.ubicacion.trim() ||
-      cp.proyecto.trim()
+    (cp?.cliente ?? '').trim() ||
+      (cp?.contacto ?? '').trim() ||
+      (cp?.telefono ?? '').trim() ||
+      (cp?.correo ?? '').trim() ||
+      (cp?.ubicacion ?? '').trim() ||
+      (cp?.proyecto ?? '').trim()
   );
   if (hasClientContent) return true;
 
-  if (current.signatures.clienteNombre.trim()) return true;
+  if ((current.signatures?.clienteNombre ?? '').trim()) return true;
   if (
-    current.notasFinales.trim() &&
-    current.notasFinales.trim() !== DEFAULT_NOTAS_FINALES.trim()
+    (current.notasFinales ?? '').trim() &&
+    (current.notasFinales ?? '').trim() !== DEFAULT_NOTAS_FINALES.trim()
   ) {
     return true;
   }
@@ -348,18 +361,19 @@ function hasProformaUserContent(current: ProformaData): boolean {
   if (
     current.seguimiento &&
     (current.seguimiento.stage !== 'En proceso' ||
-      current.seguimiento.notes.length > 0 ||
-      current.seguimiento.reminders.length > 0)
+      (current.seguimiento.notes ?? []).length > 0 ||
+      (current.seguimiento.reminders ?? []).length > 0)
   ) {
     return true;
   }
 
-  if (current.items.length > 1) return true;
-  const first = current.items[0];
+  const itemsList = Array.isArray(current.items) ? current.items : [];
+  if (itemsList.length > 1) return true;
+  const first = itemsList[0];
   if (
     first &&
-    (first.producto.trim() ||
-      first.descripcion.trim() ||
+    ((first.producto ?? '').trim() ||
+      (first.descripcion ?? '').trim() ||
       (first.imagen ?? '').trim() ||
       first.valor > 0 ||
       (first.valorUnitario ?? 0) > 0 ||

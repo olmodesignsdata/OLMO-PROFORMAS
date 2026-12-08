@@ -228,30 +228,6 @@ export function ClientsView({
     }
   };
 
-  const applyImportResult = (
-    rows: ClientImportRow[],
-    ignoredCount: number,
-    sheetNameUsed?: string
-  ) => {
-    const summary = onImportClients(rows, importConfig.strategy);
-    onImportConfigChange({
-      ...importConfig,
-      sheetName: sheetNameUsed || importConfig.sheetName,
-      lastImportedAt: new Date().toISOString(),
-    });
-    const sheetNote = sheetNameUsed ? ` desde la hoja "${sheetNameUsed}"` : '';
-    const ignoredNote =
-      ignoredCount > 0
-        ? ` (${ignoredCount} fila(s) vacía(s) o sin cliente omitida(s))`
-        : '';
-    const message =
-      importConfig.strategy === 'replace'
-        ? `Lista de clientes reemplazada${sheetNote}: ${summary.added} cliente(s) importado(s)${ignoredNote}.`
-        : `Clientes actualizados${sheetNote}: ${summary.added} agregado(s), ${summary.updated} actualizado(s)${ignoredNote}.`;
-
-    setSyncBanner({ ok: true, message });
-  };
-
   const handleDirectRefresh = async () => {
     const hasSheetUrl = Boolean(importConfig.sheetUrl.trim());
     const hasAppsScriptUrl = Boolean(importConfig.appsScriptUrl.trim());

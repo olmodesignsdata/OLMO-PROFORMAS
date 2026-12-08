@@ -46,6 +46,7 @@ import {
   normalizeSpreadsheetParagraphs,
   normalizeVisualReferenceSize,
   packVisualReferenceRows,
+  resolveFooterLogosForData,
   resolveTableColumnWidths,
 } from '../utils/formatters';
 import {
@@ -385,12 +386,7 @@ export function ProformaPreview({
   };
 
   const effectiveMainLogo = mainLogo?.dataUrl ? mainLogo : DEFAULT_OLMO_MAIN_LOGO;
-  const rawFooterLogos = Array.isArray(viewData.additionalLogos)
-    ? viewData.additionalLogos
-    : footerLogos;
-  const activeFooterLogos = rawFooterLogos.filter(
-    (logo): logo is LogoAsset => logo !== null && Boolean(logo.dataUrl)
-  );
+  const activeFooterLogos = resolveFooterLogosForData(viewData, footerLogos);
   const companyHeaderLines = getCompanyHeaderLines(viewData.company);
 
   const renderFooterLogosBand = (

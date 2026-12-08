@@ -1,3 +1,4 @@
+import { PRESET_FOOTER_LOGOS } from '../data/defaults';
 import {
   CompanyInfo,
   ComputedTotals,
@@ -9,6 +10,7 @@ import {
   VisualReferenceFitMode,
   VisualReferenceSize,
 } from '../types/proforma';
+import { extractGoogleDriveFileId } from './logoUtils';
 
 export function getCurrencySymbol(moneda: string): string {
   if (moneda.includes('₡') || moneda.toUpperCase().includes('CRC')) return '₡';
@@ -61,24 +63,35 @@ export function formatDateSpanish(isoDate: string): string {
 }
 
 export function computeProformaTotals(data: ProformaData): ComputedTotals {
-  const subtotal = data.items.reduce((acc, item) => {
+  const safeItems = Array.isArray(data?.items)
+    ? data.items.filter((item): item is NonNullable<typeof item> =>
+        Boolean(item && typeof item === 'object')
+      )
+    : [];
+  const safePaymentSchedule = Array.isArray(data?.paymentSchedule)
+    ? data.paymentSchedule.filter((p): p is NonNullable<typeof p> =>
+        Boolean(p && typeof p === 'object')
+      )
+    : [];
+
+  const subtotal = safeItems.reduce((acc, item) => {
     const val = Number(item.valor);
     return acc + (Number.isFinite(val) ? val : 0);
   }, 0);
 
-  const totalUnidades = data.items.reduce((acc, item) => {
+  const totalUnidades = safeItems.reduce((acc, item) => {
     const qty = Number(item.cantidad);
     return acc + (Number.isFinite(qty) ? qty : 0);
   }, 0);
 
   const nonEmptyUnits = Array.from(
     new Set(
-      data.items
-        .map((i) => i.unidad.trim())
+      safeItems
+        .map((i) => String(i.unidad ?? '').trim())
         .filter((u) => u.length > 0)
     )
   );
-  const isCielosPisos = data.proformaType === 'cielos_pisos';
+  const isCielosPisos = data?.proformaType === 'cielos_pisos';
   const unitSuffix = isCielosPisos
     ? 'm²'
     : nonEmptyUnits.length === 1
@@ -87,11 +100,11 @@ export function computeProformaTotals(data: ProformaData): ComputedTotals {
   const roundedQty = Math.round(totalUnidades * 100) / 100;
   const unidadResumen = `${Number.isInteger(roundedQty) ? roundedQty : roundedQty.toFixed(2)} ${unitSuffix}`;
 
-  const rate = Number.isFinite(Number(data.taxRate)) ? Number(data.taxRate) : 0;
+  const rate = Number.isFinite(Number(data?.taxRate)) ? Number(data.taxRate) : 0;
   const impuesto = subtotal * (rate / 100);
   const total = subtotal + impuesto;
 
-  const paymentRows = data.paymentSchedule.map((p) => {
+  const paymentRows = safePaymentSchedule.map((p) => {
     const pct = Number.isFinite(Number(p.porcentaje)) ? Number(p.porcentaje) : 0;
     return {
       ...p,
@@ -709,4 +722,127 @@ export function getFooterLogoDimensionsMm(
   };
 }
 
+function buildDriveLogoUrlFromId(rawId: unknown): string | undefined {
+  if (typeof rawId !== 'string') return undefined;
+  const cleanId = rawId.trim();
+  if (!cleanId || cleanId.includes('/') || /\s/.test(cleanId)) return undefined;
+  if (!/^[a-zA-Z0-9_-]{10,}$/.test(cleanId)) return undefined;
+  return `https://lh3.googleusercontent.com/d/${cleanId}`;
+}
 
+export function resolveFooterLogosForData(
+  data: Partial<ProformaData> | ProformaData | null | undefined,
+  fallbackLogos: Array<LogoAsset | null> = []
+): LogoAsset[] {
+  const sourceList = Array.isArray(data?.additionalLogos)
+    ? data.additionalLogos
+    : Array.isArray(fallbackLogos)
+      ? fallbackLogos
+      : [];
+
+  const resolved: LogoAsset[] = [];
+  const seenIds = new Set<string>();
+
+  sourceList.forEach((rawItem, idx) => {
+    if (!rawItem || typeof rawItem !== 'object') return;
+    const raw = rawItem as unknown as Record<string, unknown>;
+
+    const rawId = typeof raw.id === 'string' ? raw.id.trim() : '';
+    const rawPresetId =
+      typeof raw.presetId === 'string' ? raw.presetId.trim() : '';
+
+    const urlCandidates = [
+      raw.dataUrl,
+      raw.url,
+      raw.driveUrl,
+      raw.src,
+      raw.fallbackUrl,
+    ];
+    let candidateSrc = '';
+    for (const cand of urlCandidates) {
+      if (typeof cand === 'string' && cand.trim().length > 0) {
+        candidateSrc = cand.trim();
+        break;
+      }
+    }
+
+    if (!candidateSrc) {
+      const idCandidates = [raw.driveFileId, raw.fileId, raw.driveId];
+      for (const idCand of idCandidates) {
+        const built = buildDriveLogoUrlFromId(idCand);
+        if (built) {
+          candidateSrc = built;
+          break;
+        }
+      }
+    }
+
+    const matchedPreset =
+      PRESET_FOOTER_LOGOS.find(
+        (p) =>
+          (rawPresetId && p.id === rawPresetId) ||
+          (rawId && p.id === rawId) ||
+          (candidateSrc && p.dataUrl === candidateSrc)
+      ) ?? null;
+
+    if (!candidateSrc && matchedPreset) {
+      candidateSrc = matchedPreset.dataUrl;
+    }
+
+    if (!candidateSrc) return;
+
+    const driveId = extractGoogleDriveFileId(candidateSrc);
+    const normalizedSrc = driveId
+      ? `https://lh3.googleusercontent.com/d/${driveId}`
+      : candidateSrc;
+
+    const baseId = rawId || matchedPreset?.id || `footer-logo-${idx}`;
+    const finalId = seenIds.has(baseId) ? `${baseId}-${idx}` : baseId;
+    seenIds.add(finalId);
+
+    const rawName = typeof raw.name === 'string' ? raw.name.trim() : '';
+    const rawSizePreset =
+      typeof raw.sizePreset === 'string' ? raw.sizePreset.trim() : '';
+    const sizePreset = rawSizePreset
+      ? normalizeFooterLogoSizePreset(rawSizePreset)
+      : undefined;
+
+    const customWidthPx =
+      typeof raw.customWidthPx === 'number' && Number.isFinite(raw.customWidthPx)
+        ? clampFooterLogoWidthPx(raw.customWidthPx)
+        : undefined;
+    const customHeightPx =
+      typeof raw.customHeightPx === 'number' &&
+      Number.isFinite(raw.customHeightPx)
+        ? clampFooterLogoHeightPx(raw.customHeightPx)
+        : undefined;
+    const width =
+      typeof raw.width === 'number' && Number.isFinite(raw.width) && raw.width > 0
+        ? Math.round(raw.width)
+        : undefined;
+    const height =
+      typeof raw.height === 'number' &&
+      Number.isFinite(raw.height) &&
+      raw.height > 0
+        ? Math.round(raw.height)
+        : undefined;
+
+    resolved.push({
+      id: finalId,
+      name: rawName || matchedPreset?.name || `Logo ${idx + 1}`,
+      dataUrl: normalizedSrc,
+      ...(matchedPreset
+        ? { presetId: matchedPreset.id }
+        : rawPresetId
+          ? { presetId: rawPresetId }
+          : {}),
+      ...(sizePreset ? { sizePreset } : {}),
+      ...(customWidthPx !== undefined ? { customWidthPx } : {}),
+      ...(customHeightPx !== undefined ? { customHeightPx } : {}),
+      ...(width !== undefined ? { width } : {}),
+      ...(height !== undefined ? { height } : {}),
+    });
+  });
+
+  return resolved;
+}

@@ -32,6 +32,7 @@ import {
   formatMoney,
   formatProformaNumberLabel,
   isProformaDraft,
+  resolveFooterLogosForData,
 } from '../utils/formatters';
 import { generateProformaPDF } from '../utils/exporters';
 import { CompareProformasModal } from './CompareProformasModal';
@@ -1049,7 +1050,7 @@ export function HistoryView({
                               rec.data,
                               totals,
                               undefined,
-                              rec.data.additionalLogos ?? []
+                              resolveFooterLogosForData(rec.data, footerLogos)
                             );
                           }}
                           title="Descargar PDF"

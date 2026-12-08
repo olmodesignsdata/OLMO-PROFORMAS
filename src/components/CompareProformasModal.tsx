@@ -16,6 +16,7 @@ import {
   formatDateSpanish,
   formatMoney,
   formatProformaNumberLabel,
+  resolveFooterLogosForData,
 } from '../utils/formatters';
 import {
   clampPreviewZoom,
@@ -41,16 +42,6 @@ interface PreparedCompareItem {
   totals: ComputedTotals;
   displayTotal: number;
   resolvedFooterLogos: Array<LogoAsset | null>;
-}
-
-function resolveFooterLogosForProforma(
-  data: ProformaData,
-  baseFooterLogos: Array<LogoAsset | null>
-): Array<LogoAsset | null> {
-  if (Array.isArray(data.additionalLogos)) {
-    return data.additionalLogos;
-  }
-  return baseFooterLogos;
 }
 
 export function CompareProformasModal({
@@ -99,7 +90,7 @@ export function CompareProformasModal({
         data,
         totals,
         displayTotal,
-        resolvedFooterLogos: resolveFooterLogosForProforma(data, footerLogos),
+        resolvedFooterLogos: resolveFooterLogosForData(data, footerLogos),
       };
     });
   }, [records, footerLogos]);

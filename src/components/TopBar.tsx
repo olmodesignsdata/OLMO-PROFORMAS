@@ -21,7 +21,6 @@ import {
   Redo2,
   SlidersHorizontal,
   Sun,
-  Trash2,
   Undo2,
   Upload,
   X,
