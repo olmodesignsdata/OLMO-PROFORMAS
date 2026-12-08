@@ -234,8 +234,9 @@ export function buildImageUrlCandidates(rawUrl: string): {
   if (driveId) {
     return {
       candidates: [
-        `https://drive.google.com/thumbnail?id=${driveId}&sz=w1200`,
+        `https://lh3.googleusercontent.com/d/${driveId}`,
         `https://drive.google.com/uc?export=view&id=${driveId}`,
+        `https://drive.google.com/thumbnail?id=${driveId}&sz=w1200`,
       ],
       isGoogleDrive: true,
       driveId,

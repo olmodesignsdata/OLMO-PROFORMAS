@@ -100,15 +100,22 @@ export interface SignatureInfo {
   clienteNombre: string;
 }
 
+export type FooterLogoSizePreset = 'P' | 'M' | 'G';
+
 export interface LogoAsset {
   id: string;
   name: string;
   dataUrl: string;
   width?: number;
   height?: number;
+  presetId?: string;
+  sizePreset?: FooterLogoSizePreset;
+  customWidthPx?: number;
+  customHeightPx?: number;
 }
 
 export type ProformaPipelineStage =
+  | 'En proceso'
   | 'Cotizada'
   | 'Darle seguimiento'
   | 'Negociación'
@@ -316,13 +323,5 @@ export type EditorTab =
   | 'terminos'
   | 'banco';
 export type WorkspaceLayoutMode = 'split' | 'editor' | 'preview';
-export type ThemeMode = 'light' | 'dark' | 'grayscale' | 'custom';
-export interface CustomThemePreset {
-  id: string;
-  name: string;
-  primaryColor: string;
-  secondaryColor: string;
-  backgroundColor: string;
-  updatedAt?: string;
-}
+export type ThemeMode = 'light' | 'dark' | 'grayscale';
 export type AutoRefreshMinutes = 5 | 10 | 30;

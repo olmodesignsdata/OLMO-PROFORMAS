@@ -42,6 +42,8 @@ import {
   DEFAULT_SPEC_BLOCKS,
   DEFAULT_SPECS_SHEET_URL,
   DEFAULT_TERMINOS_CONDICIONES,
+  PRESET_FOOTER_LOGOS,
+  PresetFooterLogo,
   PROFORMA_TYPE_OPTIONS,
 } from '../data/defaults';
 import {
@@ -51,12 +53,14 @@ import {
   ComputedTotals,
   DocumentTranslationOptions,
   EditorTab,
+  FooterLogoSizePreset,
   GoogleSheetsConfig,
   LogoAsset,
   PaymentScheduleItem,
   ProductLineItem,
   ProductTemplate,
   ProformaData,
+  ProformaPipelineStage,
   ProformaType,
   SavedClient,
   SpecBlock,
@@ -71,8 +75,10 @@ import { getConnectionButtonClasses } from '../utils/connectionStyles';
 import {
   formatMoney,
   getCurrencyCode,
+  getFooterLogoDimensionsPx,
   getVisualReferenceWidthPct,
   isVisualReferenceActive,
+  normalizeFooterLogoSizePreset,
   normalizeSpreadsheetParagraphs,
   normalizeVisualReferenceSize,
 } from '../utils/formatters';
@@ -104,6 +110,7 @@ import {
 import { ClientDraftPayload } from './ClientsView';
 import { GoogleSheetShortcutButton } from './GoogleSheetShortcutButton';
 import { ResilientImage } from './ResilientImage';
+import { PIPELINE_STAGES } from './SeguimientoTable';
 import { VisualRefImageEditorModal } from './VisualRefImageEditorModal';
 import {
   VisualRefImageFrame,
@@ -126,12 +133,11 @@ interface EditorPanelProps {
   onUploadMainLogo: (file: File) => void;
   onApplyMainLogoUrl: (url: string) => Promise<{ ok: boolean; error?: string }>;
   onResetMainLogo: () => void;
-  onUploadFooterLogo: (slotIndex: number, file: File) => void;
-  onApplyFooterLogoUrl: (
-    slotIndex: number,
-    url: string
-  ) => Promise<{ ok: boolean; error?: string }>;
-  onRemoveFooterLogo: (slotIndex: number) => void;
+  onTogglePresetFooterLogo: (preset: PresetFooterLogo, checked: boolean) => void;
+  onAddFooterLogoFile: (file: File) => void;
+  onAddFooterLogoUrl: (url: string) => Promise<{ ok: boolean; error?: string }>;
+  onChangeFooterLogoSize: (logoId: string, preset: FooterLogoSizePreset) => void;
+  onRemoveFooterLogoById: (logoId: string) => void;
   onClearFooterLogos?: () => void;
   onSheetsConfigChange: (next: GoogleSheetsConfig) => void;
   onSaveProductTemplate: (item: ProductLineItem) => void;
@@ -206,9 +212,11 @@ export function EditorPanel({
   onUploadMainLogo,
   onApplyMainLogoUrl,
   onResetMainLogo,
-  onUploadFooterLogo,
-  onApplyFooterLogoUrl,
-  onRemoveFooterLogo,
+  onTogglePresetFooterLogo,
+  onAddFooterLogoFile,
+  onAddFooterLogoUrl,
+  onChangeFooterLogoSize,
+  onRemoveFooterLogoById,
   onClearFooterLogos,
   onSheetsConfigChange,
   onSaveProductTemplate,
@@ -298,6 +306,7 @@ export function EditorPanel({
       targetKey === 'section-control' ||
       targetKey === 'doc.consecutivo' ||
       targetKey === 'doc.proformaType' ||
+      targetKey === 'doc.seguimientoStage' ||
       targetKey === 'cp.moneda' ||
       targetKey === 'doc.taxRate'
     ) {
@@ -380,21 +389,11 @@ export function EditorPanel({
   const [mainLogoUrlLoading, setMainLogoUrlLoading] = useState(false);
   const [mainLogoUrlError, setMainLogoUrlError] = useState<string | null>(null);
 
-  const [footerUrlInputs, setFooterUrlInputs] = useState<string[]>([
-    '',
-    '',
-    '',
-  ]);
-  const [footerUrlLoading, setFooterUrlLoading] = useState<boolean[]>([
-    false,
-    false,
-    false,
-  ]);
-  const [footerUrlErrors, setFooterUrlErrors] = useState<Array<string | null>>([
-    null,
-    null,
-    null,
-  ]);
+  const [customFooterUrlInput, setCustomFooterUrlInput] = useState('');
+  const [customFooterUrlLoading, setCustomFooterUrlLoading] = useState(false);
+  const [customFooterUrlError, setCustomFooterUrlError] = useState<string | null>(
+    null
+  );
 
   const [itemImageUrlInputs, setItemImageUrlInputs] = useState<
     Record<string, string>
@@ -430,11 +429,7 @@ export function EditorPanel({
   const mainLogoInputRef = useRef<HTMLInputElement | null>(null);
   const spreadsheetFileInputRef = useRef<HTMLInputElement | null>(null);
   const visualRefsExcelInputRef = useRef<HTMLInputElement | null>(null);
-  const footerLogoInputRefs = useRef<Array<HTMLInputElement | null>>([
-    null,
-    null,
-    null,
-  ]);
+  const customFooterLogoInputRef = useRef<HTMLInputElement | null>(null);
   const visualRefFileInputRefs = useRef<
     Record<string, HTMLInputElement | null>
   >({});
@@ -619,13 +614,9 @@ export function EditorPanel({
     }
 
     if (target === 'footerLogos') {
-      setFooterUrlInputs(['', '', '']);
-      setFooterUrlErrors([null, null, null]);
-      if (onClearFooterLogos) {
-        onClearFooterLogos();
-      } else {
-        [0, 1, 2].forEach((idx) => onRemoveFooterLogo(idx));
-      }
+      setCustomFooterUrlInput('');
+      setCustomFooterUrlError(null);
+      onClearFooterLogos?.();
       flashBanner('Se limpiaron los logos adicionales del pie de página.');
       return;
     }
@@ -732,45 +723,29 @@ export function EditorPanel({
     }
   };
 
-  const handleFooterLogoFileChange =
-    (slotIndex: number) => (e: ChangeEvent<HTMLInputElement>) => {
-      const file = e.target.files?.[0];
-      if (file) {
-        setFooterUrlErrors((prev) =>
-          prev.map((err, idx) => (idx === slotIndex ? null : err))
-        );
-        onUploadFooterLogo(slotIndex, file);
-      }
-      e.target.value = '';
-    };
+  const handleAddCustomFooterLogoFile = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      setCustomFooterUrlError(null);
+      onAddFooterLogoFile(file);
+    }
+    e.target.value = '';
+  };
 
-  const handleLoadFooterLogoUrl = async (slotIndex: number) => {
-    const rawUrl = footerUrlInputs[slotIndex] ?? '';
-    setFooterUrlErrors((prev) =>
-      prev.map((err, idx) => (idx === slotIndex ? null : err))
-    );
-    setFooterUrlLoading((prev) =>
-      prev.map((loading, idx) => (idx === slotIndex ? true : loading))
-    );
+  const handleLoadCustomFooterLogoUrl = async () => {
+    setCustomFooterUrlError(null);
+    setCustomFooterUrlLoading(true);
     try {
-      const res = await onApplyFooterLogoUrl(slotIndex, rawUrl);
+      const res = await onAddFooterLogoUrl(customFooterUrlInput);
       if (res.ok) {
-        setFooterUrlInputs((prev) =>
-          prev.map((val, idx) => (idx === slotIndex ? '' : val))
-        );
+        setCustomFooterUrlInput('');
       } else {
-        setFooterUrlErrors((prev) =>
-          prev.map((err, idx) =>
-            idx === slotIndex
-              ? res.error || 'No se pudo cargar el logo desde la URL.'
-              : err
-          )
+        setCustomFooterUrlError(
+          res.error || 'No se pudo cargar el logo desde la URL.'
         );
       }
     } finally {
-      setFooterUrlLoading((prev) =>
-        prev.map((loading, idx) => (idx === slotIndex ? false : loading))
-      );
+      setCustomFooterUrlLoading(false);
     }
   };
 
@@ -2303,6 +2278,39 @@ export function EditorPanel({
                     className={`${inputClass} font-mono tabular-nums`}
                   />
                 </div>
+
+                <div
+                  data-undo-target="doc.seguimientoStage"
+                  className={`scroll-mt-36 sm:col-span-2 ${undoFlashClass('doc.seguimientoStage')}`}
+                >
+                  <label htmlFor="commercial-stage-select" className={labelClass}>
+                    Estado Comercial
+                  </label>
+                  <select
+                    id="commercial-stage-select"
+                    value={data.seguimiento?.stage ?? 'En proceso'}
+                    onChange={(e) => {
+                      const nextStage = e.target.value as ProformaPipelineStage;
+                      const nowIso = new Date().toISOString();
+                      onChange((prev) => ({
+                        ...prev,
+                        seguimiento: {
+                          stage: nextStage,
+                          notes: prev.seguimiento?.notes ?? [],
+                          reminders: prev.seguimiento?.reminders ?? [],
+                          updatedAt: nowIso,
+                        },
+                      }));
+                    }}
+                    className={`${inputClass} font-medium`}
+                  >
+                    {PIPELINE_STAGES.map((stage) => (
+                      <option key={stage} value={stage}>
+                        {stage}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
               )}
             </div>
@@ -2639,7 +2647,7 @@ export function EditorPanel({
               {openSections['section-logos'] && (
               <div className="mt-3 space-y-4">
               <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                El logo principal de OLMO B.N. permanece fijo en el encabezado. Los logos adicionales del pie de página son opcionales y se guardan en este navegador.
+                El logo principal de OLMO B.N. permanece fijo en el encabezado. Los logos adicionales del pie de página son opcionales, inician desmarcados por defecto y se guardan en la nube con cada proforma.
               </p>
 
               <input
@@ -2754,154 +2762,337 @@ export function EditorPanel({
                 </div>
               </div>
 
-              {/* Hasta 3 Logos Adicionales en Pie de Página */}
-              <div className="rounded-lg border border-[#E5E4DF] bg-white p-3.5 dark:border-zinc-800 dark:bg-zinc-900/60">
-                <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
-                  <div>
-                    <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
-                      Logos Adicionales en Pie de Página (hasta 3)
-                    </div>
-                    <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                      Marcas, líneas o aliados opcionales (desde PC o URL / Google Drive). Los espacios sin imagen no aparecen en la vista previa ni en el PDF.
-                    </div>
-                  </div>
-                  {renderClearSectionButton(
-                    'footerLogos',
-                    'Logos Adicionales en Pie de Página',
-                    'Se quitarán las imágenes y enlaces cargados en los 3 espacios de logos adicionales del pie de página.'
-                  )}
-                </div>
+              {/* Galería preestablecida (con check) + Logos manuales ilimitados en Pie de Página */}
+              {(() => {
+                const activeFooterLogoList = (
+                  Array.isArray(data.additionalLogos)
+                    ? data.additionalLogos
+                    : footerLogos
+                ).filter(
+                  (l): l is LogoAsset => l !== null && Boolean(l.dataUrl)
+                );
+                const manualFooterLogos = activeFooterLogoList.filter(
+                  (l) =>
+                    !l.presetId &&
+                    !PRESET_FOOTER_LOGOS.some((p) => p.dataUrl === l.dataUrl)
+                );
+                const sizeOptions: Array<{
+                  val: FooterLogoSizePreset;
+                  title: string;
+                }> = [
+                  { val: 'P', title: 'Pequeño' },
+                  { val: 'M', title: 'Mediano' },
+                  { val: 'G', title: 'Grande' },
+                ];
 
-                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-                  {[0, 1, 2].map((slotIdx) => {
-                    const slotLogo = footerLogos[slotIdx] ?? null;
-                    const slotUrlErr = footerUrlErrors[slotIdx];
-                    const slotLoading = footerUrlLoading[slotIdx];
-                    return (
-                      <div
-                        key={slotIdx}
-                        className="flex flex-col justify-between rounded-md border border-[#E5E4DF] bg-[#FAF9F6] p-2.5 space-y-2 dark:border-zinc-800 dark:bg-zinc-800/50"
-                      >
-                        <input
-                          ref={(el) => {
-                            footerLogoInputRefs.current[slotIdx] = el;
-                          }}
-                          type="file"
-                          accept={ACCEPTED_LOGO_INPUT}
-                          onChange={handleFooterLogoFileChange(slotIdx)}
-                          className="hidden"
-                          aria-label={`Cargar logo adicional de pie de página ${slotIdx + 1}`}
-                        />
+                return (
+                  <div className="rounded-lg border border-[#E5E4DF] bg-white p-3.5 space-y-4 dark:border-zinc-800 dark:bg-zinc-900/60">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div>
+                        <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                          Logos en Pie de Página ({activeFooterLogoList.length} activo
+                          {activeFooterLogoList.length === 1 ? '' : 's'})
+                        </div>
+                        <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                          Marca las marcas que desees incluir o agrega logos adicionales desde tu PC o URL / Google Drive. Puedes ajustar su tamaño con P / M / G o arrastrando sus esquinas en Vista Previa.
+                        </div>
+                      </div>
+                      {activeFooterLogoList.length > 0 &&
+                        renderClearSectionButton(
+                          'footerLogos',
+                          'Logos Adicionales en Pie de Página',
+                          'Se desmarcarán y quitarán todos los logos incluidos en el pie de página de esta proforma.'
+                        )}
+                    </div>
 
-                        <div className="flex items-center justify-between text-[11px]">
-                          <span className="font-semibold text-zinc-700 dark:text-zinc-300">
-                            Espacio {slotIdx + 1}
-                          </span>
-                          {slotLogo && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setFooterUrlErrors((prev) =>
-                                  prev.map((err, i) =>
-                                    i === slotIdx ? null : err
-                                  )
-                                );
-                                onRemoveFooterLogo(slotIdx);
-                              }}
-                              title={`Quitar logo ${slotIdx + 1}`}
-                              aria-label={`Quitar logo ${slotIdx + 1}`}
-                              className="rounded p-0.5 text-zinc-400 hover:bg-red-50 hover:text-red-700 dark:text-zinc-500 dark:hover:bg-red-950/60 dark:hover:text-red-300 cursor-pointer"
+                    {/* Galería preestablecida con checkbox */}
+                    <div>
+                      <div className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+                        Galería preestablecida
+                      </div>
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                        {PRESET_FOOTER_LOGOS.map((preset) => {
+                          const selectedAsset = activeFooterLogoList.find(
+                            (l) =>
+                              l.presetId === preset.id ||
+                              l.dataUrl === preset.dataUrl
+                          );
+                          const isChecked = Boolean(selectedAsset);
+                          const currentSizePreset = selectedAsset
+                            ? normalizeFooterLogoSizePreset(
+                                selectedAsset.sizePreset
+                              )
+                            : 'M';
+                          const hasDraggedDims = Boolean(
+                            selectedAsset &&
+                              (selectedAsset.customWidthPx !== undefined ||
+                                selectedAsset.customHeightPx !== undefined)
+                          );
+                          const customDims = selectedAsset
+                            ? getFooterLogoDimensionsPx(selectedAsset)
+                            : null;
+
+                          return (
+                            <div
+                              key={preset.id}
+                              className={`flex flex-col justify-between rounded-md border p-2.5 transition-colors ${
+                                isChecked
+                                  ? 'border-[#8C5A32] bg-[#FAF6F1] dark:border-amber-500/80 dark:bg-amber-950/20'
+                                  : 'border-[#E5E4DF] bg-[#FAF9F6] hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-800/50 dark:hover:border-zinc-700'
+                              }`}
                             >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          )}
-                        </div>
-
-                        <div className="flex h-12 items-center justify-center rounded border border-[#E5E4DF] bg-white px-2 dark:border-zinc-700">
-                          {slotLogo ? (
-                            <ResilientImage
-                              src={slotLogo.dataUrl}
-                              alt={slotLogo.name || `Logo pie ${slotIdx + 1}`}
-                              crossOrigin="anonymous"
-                              className="max-h-9 max-w-full w-auto h-auto object-contain"
-                              fallback={
-                                <span className="text-[10px] text-amber-700">
-                                  Enlace no disponible
+                              <label className="flex cursor-pointer items-center gap-2 select-none">
+                                <input
+                                  type="checkbox"
+                                  checked={isChecked}
+                                  onChange={(e) =>
+                                    onTogglePresetFooterLogo(
+                                      preset,
+                                      e.target.checked
+                                    )
+                                  }
+                                  className="h-3.5 w-3.5 rounded border-zinc-300 text-[#8C5A32] accent-[#8C5A32] cursor-pointer dark:border-zinc-600"
+                                />
+                                <span className="truncate text-[11px] font-semibold text-zinc-800 dark:text-zinc-200">
+                                  {preset.name}
                                 </span>
-                              }
-                            />
-                          ) : (
-                            <span className="text-[10.5px] text-zinc-400">
-                              Sin imagen
-                            </span>
-                          )}
-                        </div>
+                              </label>
 
+                              <div
+                                onClick={() =>
+                                  onTogglePresetFooterLogo(preset, !isChecked)
+                                }
+                                className="mt-2 flex h-10 cursor-pointer items-center justify-center rounded border border-[#E5E4DF] bg-white px-2 dark:border-zinc-700"
+                              >
+                                <ResilientImage
+                                  src={preset.dataUrl}
+                                  alt={preset.name}
+                                  crossOrigin="anonymous"
+                                  className="max-h-7 max-w-full w-auto h-auto object-contain"
+                                />
+                              </div>
+
+                              {isChecked && selectedAsset && (
+                                <div className="mt-2 flex items-center justify-between gap-1.5 border-t border-[#E5E4DF]/80 pt-2 dark:border-zinc-700/70">
+                                  <span className="text-[10px] text-zinc-500 dark:text-zinc-400 tabular-nums">
+                                    {hasDraggedDims && customDims
+                                      ? `${customDims.widthPx}×${customDims.heightPx}px`
+                                      : 'Tamaño:'}
+                                  </span>
+                                  <div
+                                    role="group"
+                                    aria-label={`Tamaño de logo ${preset.name}`}
+                                    className="inline-flex items-center gap-0.5 rounded border border-[#DCDAD3] bg-white p-0.5 dark:border-zinc-700 dark:bg-zinc-900"
+                                  >
+                                    {sizeOptions.map((opt) => {
+                                      const isSelectedPreset =
+                                        !hasDraggedDims &&
+                                        currentSizePreset === opt.val;
+                                      return (
+                                        <button
+                                          key={opt.val}
+                                          type="button"
+                                          title={opt.title}
+                                          onClick={() =>
+                                            onChangeFooterLogoSize(
+                                              selectedAsset.id,
+                                              opt.val
+                                            )
+                                          }
+                                          className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold transition-colors cursor-pointer ${
+                                            isSelectedPreset
+                                              ? 'bg-zinc-900 text-white dark:bg-amber-500 dark:text-zinc-950'
+                                              : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
+                                          }`}
+                                        >
+                                          {opt.val}
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Carga manual adicional (archivo PC o URL / Google Drive) */}
+                    <div className="border-t border-[#E5E4DF] pt-3 space-y-2.5 dark:border-zinc-800">
+                      <div className="text-[11px] font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+                        Agregar logo adicional manualmente
+                      </div>
+
+                      <input
+                        ref={customFooterLogoInputRef}
+                        type="file"
+                        accept={ACCEPTED_LOGO_INPUT}
+                        onChange={handleAddCustomFooterLogoFile}
+                        className="hidden"
+                        aria-label="Subir logo adicional de pie de página desde PC"
+                      />
+
+                      <div className="flex flex-wrap items-center gap-2">
                         <button
                           type="button"
                           onClick={() =>
-                            footerLogoInputRefs.current[slotIdx]?.click()
+                            customFooterLogoInputRef.current?.click()
                           }
-                          className="inline-flex w-full items-center justify-center gap-1 rounded border border-[#DCDAD3] bg-white px-2 py-1 text-[11px] font-medium text-zinc-700 hover:bg-zinc-50 hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
+                          className="inline-flex items-center gap-1.5 rounded-md border border-[#DCDAD3] bg-[#FAF9F6] px-2.5 py-1.5 text-[11px] font-medium text-zinc-700 hover:bg-zinc-100 hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer shrink-0"
                         >
-                          <ImagePlus className="h-3 w-3 text-[#8C5A32] dark:text-amber-400" aria-hidden="true" />
-                          <span>{slotLogo ? 'Cambiar archivo' : 'Subir archivo'}</span>
+                          <ImagePlus
+                            className="h-3.5 w-3.5 text-[#8C5A32] dark:text-amber-400"
+                            aria-hidden="true"
+                          />
+                          <span>Subir desde PC</span>
                         </button>
 
-                        <div className="space-y-1">
-                          <div className="flex items-center gap-1">
-                            <input
-                              type="url"
-                              aria-label={`URL de imagen para logo pie ${slotIdx + 1}`}
-                              placeholder="URL o Google Drive..."
-                              value={footerUrlInputs[slotIdx] ?? ''}
-                              onChange={(e) => {
-                                const val = e.target.value;
-                                setFooterUrlInputs((prev) =>
-                                  prev.map((v, i) => (i === slotIdx ? val : v))
-                                );
-                                if (slotUrlErr) {
-                                  setFooterUrlErrors((prev) =>
-                                    prev.map((err, i) =>
-                                      i === slotIdx ? null : err
-                                    )
-                                  );
-                                }
-                              }}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter') {
-                                  e.preventDefault();
-                                  handleLoadFooterLogoUrl(slotIdx);
-                                }
-                              }}
-                              className="min-w-0 flex-1 rounded border border-[#DCDAD3] bg-white px-2 py-1 text-[11px] text-zinc-900 placeholder:text-zinc-400 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:border-amber-500"
-                            />
-                            <button
-                              type="button"
-                              disabled={slotLoading}
-                              onClick={() => handleLoadFooterLogoUrl(slotIdx)}
-                              title="Cargar logo desde URL"
-                              className="inline-flex items-center gap-1 rounded border border-[#DCDAD3] bg-white px-2 py-1 text-[11px] font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 disabled:opacity-50 shrink-0 cursor-pointer"
-                            >
-                              {slotLoading ? (
-                                <Loader2 className="h-3 w-3 animate-spin" />
-                              ) : (
-                                <Link2 className="h-3 w-3 text-[#8C5A32] dark:text-amber-400" />
-                              )}
-                              <span>Cargar</span>
-                            </button>
-                          </div>
-                          {slotUrlErr && (
-                            <p className="rounded border border-amber-300 bg-amber-50 px-2 py-1 text-[10px] leading-snug text-amber-900 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200">
-                              {slotUrlErr}
-                            </p>
-                          )}
+                        <div className="flex min-w-[220px] flex-1 items-center gap-1.5">
+                          <input
+                            type="url"
+                            aria-label="URL o enlace de Google Drive para logo adicional"
+                            placeholder="https://... o enlace de Google Drive"
+                            value={customFooterUrlInput}
+                            onChange={(e) => {
+                              setCustomFooterUrlInput(e.target.value);
+                              if (customFooterUrlError) {
+                                setCustomFooterUrlError(null);
+                              }
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                void handleLoadCustomFooterLogoUrl();
+                              }
+                            }}
+                            className="min-w-0 flex-1 rounded-md border border-[#DCDAD3] bg-white px-2.5 py-1.5 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[#8C5A32] focus:outline-none focus:ring-2 focus:ring-[#8C5A32]/15 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:border-amber-500"
+                          />
+                          <button
+                            type="button"
+                            disabled={customFooterUrlLoading}
+                            onClick={() => void handleLoadCustomFooterLogoUrl()}
+                            className="inline-flex items-center gap-1 rounded-md border border-[#DCDAD3] bg-white px-2.5 py-1.5 text-[11px] font-medium text-zinc-800 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
+                          >
+                            {customFooterUrlLoading ? (
+                              <Loader2
+                                className="h-3 w-3 animate-spin"
+                                aria-hidden="true"
+                              />
+                            ) : (
+                              <Link2
+                                className="h-3 w-3 text-[#8C5A32] dark:text-amber-400"
+                                aria-hidden="true"
+                              />
+                            )}
+                            <span>Cargar</span>
+                          </button>
                         </div>
                       </div>
-                    );
-                  })}
-                </div>
-              </div>
+
+                      {customFooterUrlError && (
+                        <p className="rounded border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-900 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200">
+                          {customFooterUrlError}
+                        </p>
+                      )}
+
+                      {manualFooterLogos.length > 0 && (
+                        <div className="space-y-2 pt-1">
+                          {manualFooterLogos.map((logo) => {
+                            const currentSizePreset =
+                              normalizeFooterLogoSizePreset(logo.sizePreset);
+                            const hasDraggedDims = Boolean(
+                              logo.customWidthPx !== undefined ||
+                                logo.customHeightPx !== undefined
+                            );
+                            const customDims = getFooterLogoDimensionsPx(logo);
+
+                            return (
+                              <div
+                                key={logo.id}
+                                className="flex flex-wrap items-center justify-between gap-2.5 rounded-md border border-[#E5E4DF] bg-[#FAF9F6] px-2.5 py-2 dark:border-zinc-800 dark:bg-zinc-800/50"
+                              >
+                                <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                                  <div className="flex h-10 w-20 shrink-0 items-center justify-center rounded border border-[#E5E4DF] bg-white px-1.5 dark:border-zinc-700">
+                                    <ResilientImage
+                                      src={logo.dataUrl}
+                                      alt={logo.name || 'Logo adicional'}
+                                      crossOrigin="anonymous"
+                                      className="max-h-7 max-w-full w-auto h-auto object-contain"
+                                      fallback={
+                                        <span className="text-[9px] text-amber-700">
+                                          Sin vista
+                                        </span>
+                                      }
+                                    />
+                                  </div>
+                                  <div className="min-w-0 flex-1">
+                                    <div className="truncate text-[11px] font-semibold text-zinc-800 dark:text-zinc-200">
+                                      {logo.name || 'Logo personalizado'}
+                                    </div>
+                                    {hasDraggedDims && (
+                                      <div className="font-mono text-[10px] text-zinc-500 dark:text-zinc-400 tabular-nums">
+                                        {customDims.widthPx}×
+                                        {customDims.heightPx}px
+                                      </div>
+                                    )}
+                                  </div>
+                                </div>
+
+                                <div className="flex items-center gap-2 shrink-0">
+                                  <div
+                                    role="group"
+                                    aria-label={`Tamaño de ${logo.name || 'logo'}`}
+                                    className="inline-flex items-center gap-0.5 rounded border border-[#DCDAD3] bg-white p-0.5 dark:border-zinc-700 dark:bg-zinc-900"
+                                  >
+                                    {sizeOptions.map((opt) => {
+                                      const isSelectedPreset =
+                                        !hasDraggedDims &&
+                                        currentSizePreset === opt.val;
+                                      return (
+                                        <button
+                                          key={opt.val}
+                                          type="button"
+                                          title={opt.title}
+                                          onClick={() =>
+                                            onChangeFooterLogoSize(
+                                              logo.id,
+                                              opt.val
+                                            )
+                                          }
+                                          className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold transition-colors cursor-pointer ${
+                                            isSelectedPreset
+                                              ? 'bg-zinc-900 text-white dark:bg-amber-500 dark:text-zinc-950'
+                                              : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
+                                          }`}
+                                        >
+                                          {opt.val}
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      onRemoveFooterLogoById(logo.id)
+                                    }
+                                    title={`Quitar ${logo.name || 'logo'}`}
+                                    aria-label={`Quitar ${logo.name || 'logo'}`}
+                                    className="rounded p-1 text-zinc-400 hover:bg-red-50 hover:text-red-700 dark:text-zinc-500 dark:hover:bg-red-950/60 dark:hover:text-red-300 cursor-pointer"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </button>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
               </div>
               )}
             </div>
@@ -4970,7 +5161,7 @@ export function EditorPanel({
                 className="flex w-full items-center justify-between gap-2 rounded-md border border-[#E5E4DF] bg-[#FAF9F6] px-4 py-2.5 text-left transition-colors hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-800/60 dark:hover:bg-zinc-800 cursor-pointer"
               >
                 <span className="font-display text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                  Especificaciones Técnicas Generales y Acabados
+                  ESPECIFICACIONES TECNICAS GENERALES Y ACABADOS DE PRODUCTOS
                 </span>
                 <span className="flex items-center gap-2 shrink-0">
                   <span className="text-[11px] text-zinc-500 dark:text-zinc-400 tabular-nums">
@@ -4994,7 +5185,7 @@ export function EditorPanel({
                 <div className="flex flex-wrap items-center gap-2">
                   {renderClearSectionButton(
                     'specs',
-                    'Especificaciones Técnicas Generales y Acabados',
+                    'ESPECIFICACIONES TECNICAS GENERALES Y ACABADOS DE PRODUCTOS',
                     'Se eliminarán todos los bloques de especificaciones técnicas de esta proforma.'
                   )}
                   <button

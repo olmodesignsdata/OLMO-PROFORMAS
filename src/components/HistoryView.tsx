@@ -19,7 +19,6 @@ import { useMemo, useState } from 'react';
 import {
   DEFAULT_OLMO_MAIN_LOGO,
   DEFAULT_PROFORMAS_SHEET_URL,
-  GRIFERIA_AUTO_FOOTER_LOGOS,
 } from '../data/defaults';
 import {
   ComputedTotals,
@@ -1050,9 +1049,7 @@ export function HistoryView({
                               rec.data,
                               totals,
                               undefined,
-                              rec.data.proformaType === 'griferia'
-                                ? [...GRIFERIA_AUTO_FOOTER_LOGOS, null]
-                                : []
+                              rec.data.additionalLogos ?? []
                             );
                           }}
                           title="Descargar PDF"

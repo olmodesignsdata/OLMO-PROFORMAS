@@ -1,8 +1,14 @@
-import { createInitialProforma, normalizeCompanyDefaults } from '../data/defaults';
+import {
+  createInitialProforma,
+  normalizeCompanyDefaults,
+  PRESET_FOOTER_LOGOS,
+} from '../data/defaults';
 import {
   AranSpecTemplate,
   CloudSyncConfig,
   ComputedTotals,
+  FooterLogoSizePreset,
+  LogoAsset,
   ProductLineItem,
   ProformaData,
   ProformaFollowUpData,
@@ -16,8 +22,11 @@ import {
   VisualReferenceItem,
 } from '../types/proforma';
 import {
+  clampFooterLogoHeightPx,
+  clampFooterLogoWidthPx,
   computeProformaTotals,
   formatProformaNumberLabel,
+  normalizeFooterLogoSizePreset,
   normalizeVisualReferenceSize,
   visualReferenceSizeToPreset,
 } from './formatters';
@@ -497,7 +506,15 @@ function isLightweightImageRef(val: unknown): val is string {
   if (!trimmed) return false;
   const lower = trimmed.toLowerCase();
   if (lower.startsWith('data:') || lower.includes(';base64,')) return false;
-  if (!(lower.startsWith('https://') || lower.startsWith('http://'))) return false;
+  if (
+    !(
+      lower.startsWith('https://') ||
+      lower.startsWith('http://') ||
+      lower.startsWith('/assets/')
+    )
+  ) {
+    return false;
+  }
   return trimmed.length <= 400;
 }
 
@@ -587,9 +604,37 @@ export function sanitizeProformaForSheetDatosJson(
       : [];
 
     const cleanAdditionalLogos = keepShortRemoteImageRefs
-      ? (proforma.additionalLogos ?? []).filter((logo) =>
-          isLightweightImageRef(logo?.dataUrl)
-        )
+      ? (proforma.additionalLogos ?? [])
+          .filter((logo): logo is LogoAsset =>
+            Boolean(logo && isLightweightImageRef(logo.dataUrl))
+          )
+          .map((logo) => ({
+            id: logo.id,
+            name: String(logo.name ?? '').trim().slice(0, 80),
+            dataUrl: logo.dataUrl.trim(),
+            ...(logo.presetId ? { presetId: logo.presetId } : {}),
+            ...(logo.sizePreset
+              ? { sizePreset: normalizeFooterLogoSizePreset(logo.sizePreset) }
+              : {}),
+            ...(typeof logo.customWidthPx === 'number' &&
+            Number.isFinite(logo.customWidthPx)
+              ? { customWidthPx: clampFooterLogoWidthPx(logo.customWidthPx) }
+              : {}),
+            ...(typeof logo.customHeightPx === 'number' &&
+            Number.isFinite(logo.customHeightPx)
+              ? { customHeightPx: clampFooterLogoHeightPx(logo.customHeightPx) }
+              : {}),
+            ...(typeof logo.width === 'number' &&
+            Number.isFinite(logo.width) &&
+            logo.width > 0
+              ? { width: Math.round(logo.width) }
+              : {}),
+            ...(typeof logo.height === 'number' &&
+            Number.isFinite(logo.height) &&
+            logo.height > 0
+              ? { height: Math.round(logo.height) }
+              : {}),
+          }))
       : undefined;
 
     return {
@@ -2074,6 +2119,7 @@ function parseProformaTypeValue(raw: unknown): ProformaType {
 }
 
 const VALID_PIPELINE_STAGES: ProformaPipelineStage[] = [
+  'En proceso',
   'Cotizada',
   'Darle seguimiento',
   'Negociación',
@@ -2090,7 +2136,7 @@ function normalizeFollowUpData(raw: unknown): ProformaFollowUpData | undefined {
     rawStage as ProformaPipelineStage
   )
     ? (rawStage as ProformaPipelineStage)
-    : 'Cotizada';
+    : 'En proceso';
 
   const notes: ProformaFollowUpNote[] = Array.isArray(obj.notes)
     ? obj.notes
@@ -2231,6 +2277,61 @@ function hydrateProformaFromPartial(
         : undefined)
     : undefined;
 
+  const normalizedAdditionalLogos: LogoAsset[] = Array.isArray(
+    partial.additionalLogos
+  )
+    ? partial.additionalLogos
+        .filter((l): l is LogoAsset => Boolean(l && typeof l === 'object'))
+        .map((l, idx) => {
+          const matchedPreset = l.presetId
+            ? PRESET_FOOTER_LOGOS.find((p) => p.id === l.presetId)
+            : PRESET_FOOTER_LOGOS.find((p) => p.dataUrl === l.dataUrl);
+          const dataUrl = String(
+            l.dataUrl ?? matchedPreset?.dataUrl ?? ''
+          ).trim();
+          if (!dataUrl) return null;
+          const rawPreset = l.sizePreset as string | undefined;
+          const sizePreset: FooterLogoSizePreset | undefined = rawPreset
+            ? normalizeFooterLogoSizePreset(rawPreset)
+            : undefined;
+          return {
+            id:
+              typeof l.id === 'string' && l.id.trim()
+                ? l.id.trim()
+                : `footer-logo-${idx}`,
+            name: String(
+              l.name ?? matchedPreset?.name ?? `Logo ${idx + 1}`
+            ).trim(),
+            dataUrl,
+            ...(matchedPreset
+              ? { presetId: matchedPreset.id }
+              : l.presetId
+                ? { presetId: l.presetId }
+                : {}),
+            ...(sizePreset ? { sizePreset } : {}),
+            ...(typeof l.customWidthPx === 'number' &&
+            Number.isFinite(l.customWidthPx)
+              ? { customWidthPx: clampFooterLogoWidthPx(l.customWidthPx) }
+              : {}),
+            ...(typeof l.customHeightPx === 'number' &&
+            Number.isFinite(l.customHeightPx)
+              ? { customHeightPx: clampFooterLogoHeightPx(l.customHeightPx) }
+              : {}),
+            ...(typeof l.width === 'number' &&
+            Number.isFinite(l.width) &&
+            l.width > 0
+              ? { width: Math.round(l.width) }
+              : {}),
+            ...(typeof l.height === 'number' &&
+            Number.isFinite(l.height) &&
+            l.height > 0
+              ? { height: Math.round(l.height) }
+              : {}),
+          } as LogoAsset;
+        })
+        .filter((l): l is LogoAsset => l !== null)
+    : [];
+
   return {
     ...base,
     ...partial,
@@ -2255,6 +2356,7 @@ function hydrateProformaFromPartial(
       ...base.company,
       ...(partial.company ?? {}),
     }),
+    additionalLogos: normalizedAdditionalLogos,
     clientProject: mergedCp,
     items,
     visualReferences: Array.isArray(partial.visualReferences)

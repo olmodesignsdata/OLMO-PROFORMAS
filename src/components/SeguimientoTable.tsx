@@ -39,6 +39,7 @@ import {
 import { getConnectionButtonClasses } from '../utils/connectionStyles';
 
 export const PIPELINE_STAGES: ProformaPipelineStage[] = [
+  'En proceso',
   'Cotizada',
   'Darle seguimiento',
   'Negociación',
@@ -48,6 +49,8 @@ export const PIPELINE_STAGES: ProformaPipelineStage[] = [
 ];
 
 const STAGE_SELECT_CLASSES: Record<ProformaPipelineStage, string> = {
+  'En proceso':
+    'border-violet-300 bg-violet-50 text-violet-900 dark:border-violet-700/80 dark:bg-violet-950/60 dark:text-violet-200',
   Cotizada:
     'border-zinc-300 bg-zinc-50 text-zinc-800 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100',
   'Darle seguimiento':
@@ -135,7 +138,7 @@ export function getProformaFollowUpData(
 ): ProformaFollowUpData {
   const seg = rec.data.seguimiento;
   const stage: ProformaPipelineStage =
-    seg?.stage && PIPELINE_STAGES.includes(seg.stage) ? seg.stage : 'Cotizada';
+    seg?.stage && PIPELINE_STAGES.includes(seg.stage) ? seg.stage : 'En proceso';
   return {
     stage,
     notes: Array.isArray(seg?.notes) ? seg.notes : [],
@@ -259,6 +262,7 @@ export function SeguimientoTable({
 
   const stageCounts = useMemo(() => {
     const counts: Record<ProformaPipelineStage, number> = {
+      'En proceso': 0,
       Cotizada: 0,
       'Darle seguimiento': 0,
       Negociación: 0,

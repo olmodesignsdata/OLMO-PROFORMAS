@@ -49,9 +49,8 @@ import {
   createEmptyProductLine,
   createInitialProforma,
   DEFAULT_NOTAS_FINALES,
-  GRIFERIA_AUTO_FOOTER_LOGOS,
-  isAutoGriferiaFooterLogo,
   normalizeCompanyDefaults,
+  PresetFooterLogo,
 } from './data/defaults';
 import {
   AppNotification,
@@ -63,9 +62,9 @@ import {
   ClientsImportStrategy,
   CloudSyncConfig,
   CompanyInfo,
-  CustomThemePreset,
   DocumentTranslationOptions,
   EditorTab,
+  FooterLogoSizePreset,
   GoogleSheetsConfig,
   LogoAsset,
   NotificationStateRecord,
@@ -119,20 +118,16 @@ import {
   clearAuthSession,
   clearDraftProforma,
   computeNextConsecutivoFromRecords,
-  DEFAULT_CUSTOM_THEMES,
   deleteProformaFromHistory,
-  loadActiveCustomThemeId,
   loadActiveProformaConfirmed,
   loadAranTemplatesCache,
   loadAuthState,
   loadAutoRefreshMinutes,
   loadClientsImportConfig,
   loadCloudConfig,
-  loadCustomThemes,
   loadDocumentLanguagePrefs,
   loadDraftProforma,
   loadDraftSavedAt,
-  loadFooterLogos,
   loadGoogleSheetsConfig,
   loadIntegrationTabEnabled,
   loadMainLogo,
@@ -147,8 +142,6 @@ import {
   loadSheetShortcutUrls,
   loadTerminosTemplatesCache,
   loadThemeMode,
-  MAX_CUSTOM_THEMES,
-  saveActiveCustomThemeId,
   saveActiveProformaConfirmed,
   saveAranTemplatesCache,
   saveAuthLogin,
@@ -157,10 +150,8 @@ import {
   saveClientsImportConfig,
   saveCloudConfig,
   saveCompanyDefaults,
-  saveCustomThemes,
   saveDocumentLanguagePrefs,
   saveDraftProforma,
-  saveFooterLogos,
   saveGoogleSheetsConfig,
   saveIntegrationTabEnabled,
   saveLocalHistoryList,
@@ -267,6 +258,7 @@ function serializeForDiff(data: ProformaData): string {
     consecutivo: data.consecutivo,
     proformaType: data.proformaType ?? 'mobiliario',
     company: data.company,
+    additionalLogos: data.additionalLogos ?? [],
     clientProject: data.clientProject,
     items: data.items,
     visualReferences: data.visualReferences ?? [],
@@ -278,6 +270,7 @@ function serializeForDiff(data: ProformaData): string {
     paymentSchedule: data.paymentSchedule,
     signatures: data.signatures,
     notasFinales: data.notasFinales,
+    seguimiento: data.seguimiento ?? null,
   });
 }
 
@@ -348,6 +341,19 @@ function hasProformaUserContent(current: ProformaData): boolean {
   );
   if (hasVisualRefs) return true;
 
+  if ((current.additionalLogos ?? []).some((logo) => Boolean(logo?.dataUrl))) {
+    return true;
+  }
+
+  if (
+    current.seguimiento &&
+    (current.seguimiento.stage !== 'En proceso' ||
+      current.seguimiento.notes.length > 0 ||
+      current.seguimiento.reminders.length > 0)
+  ) {
+    return true;
+  }
+
   if (current.items.length > 1) return true;
   const first = current.items[0];
   if (
@@ -402,36 +408,6 @@ function isTextEditingElement(target: EventTarget | null): boolean {
     return !nonTextTypes.has(type);
   }
   return false;
-}
-
-function parseHexRgb(hex: string): { r: number; g: number; b: number } | null {
-  const clean = hex.trim().replace(/^#/, '');
-  if (!/^[0-9A-Fa-f]{6}$/.test(clean)) return null;
-  return {
-    r: parseInt(clean.slice(0, 2), 16),
-    g: parseInt(clean.slice(2, 4), 16),
-    b: parseInt(clean.slice(4, 6), 16),
-  };
-}
-
-function getRelativeLuminance(hex: string): number {
-  const rgb = parseHexRgb(hex);
-  if (!rgb) return 0.9;
-  return (0.299 * rgb.r + 0.587 * rgb.g + 0.114 * rgb.b) / 255;
-}
-
-function getContrastForeground(hex: string): string {
-  return getRelativeLuminance(hex) > 0.58 ? '#18181B' : '#FAFAFA';
-}
-
-function getCustomThemeBorderColor(hex: string): string {
-  const rgb = parseHexRgb(hex);
-  if (!rgb) return '#DCDAD3';
-  const isLight = getRelativeLuminance(hex) > 0.55;
-  const shift = isLight ? -28 : 34;
-  const clampChannel = (n: number) => Math.max(0, Math.min(255, n + shift));
-  const toHex = (n: number) => n.toString(16).padStart(2, '0');
-  return `#${toHex(clampChannel(rgb.r))}${toHex(clampChannel(rgb.g))}${toHex(clampChannel(rgb.b))}`;
 }
 
 function pickNewerSeguimiento(
@@ -587,10 +563,6 @@ export default function App() {
 
   const [mainLogo, setMainLogo] = useState<LogoAsset>(() => loadMainLogo());
 
-  const [footerLogos, setFooterLogos] = useState<Array<LogoAsset | null>>(() =>
-    loadFooterLogos()
-  );
-
   const [sheetsConfig, setSheetsConfig] = useState<GoogleSheetsConfig>(() =>
     loadGoogleSheetsConfig()
   );
@@ -663,19 +635,6 @@ export default function App() {
   );
   const [layoutMode, setLayoutMode] = useState<WorkspaceLayoutMode>('split');
   const [themeMode, setThemeMode] = useState<ThemeMode>(() => loadThemeMode());
-  const [customThemes, setCustomThemes] = useState<CustomThemePreset[]>(() =>
-    loadCustomThemes()
-  );
-  const [activeCustomThemeId, setActiveCustomThemeId] = useState<string>(() =>
-    loadActiveCustomThemeId()
-  );
-  const activeCustomTheme = useMemo(
-    () =>
-      customThemes.find((t) => t.id === activeCustomThemeId) ??
-      customThemes[0] ??
-      DEFAULT_CUSTOM_THEMES[0],
-    [customThemes, activeCustomThemeId]
-  );
   const [autoRefreshMinutes, setAutoRefreshMinutes] =
     useState<AutoRefreshMinutes>(() => loadAutoRefreshMinutes());
   const [isSendingToSheet, setIsSendingToSheet] = useState(false);
@@ -743,6 +702,13 @@ export default function App() {
   >(() => (loadDraftSavedAt() ? 'saved' : 'idle'));
 
   const totals = useMemo(() => computeProformaTotals(proforma), [proforma]);
+  const activeProformaFooterLogos = useMemo(
+    () =>
+      (proforma.additionalLogos ?? []).filter((logo): logo is LogoAsset =>
+        Boolean(logo && logo.dataUrl)
+      ),
+    [proforma.additionalLogos]
+  );
 
   const latestProformaRef = useRef(proforma);
   const latestIsAuthenticatedRef = useRef(authState.isAuthenticated);
@@ -750,7 +716,6 @@ export default function App() {
   const latestTotalsRef = useRef(totals);
   const latestHistoryRef = useRef(history);
   const latestRemoteHistoryRef = useRef(remoteHistory);
-  const latestFooterLogosRef = useRef(footerLogos);
   const latestCloudConfigRef = useRef(cloudConfig);
   const latestSavedClientsRef = useRef(savedClients);
   const latestClientsImportConfigRef = useRef(clientsImportConfig);
@@ -760,10 +725,6 @@ export default function App() {
   const didInitialAranFetchRef = useRef(false);
   const didInitialProformasSyncRef = useRef(false);
   const didInitialClientsSyncRef = useRef(false);
-  const prevFooterSyncContextRef = useRef<{ id: string; type: string }>({
-    id: proforma.id,
-    type: proforma.proformaType ?? 'mobiliario',
-  });
   const isInitialAutosaveMountRef = useRef(true);
   const hasEditedSinceLoadRef = useRef(false);
   const autosaveTimerRef = useRef<number | null>(null);
@@ -815,7 +776,6 @@ export default function App() {
   latestTotalsRef.current = totals;
   latestHistoryRef.current = history;
   latestRemoteHistoryRef.current = remoteHistory;
-  latestFooterLogosRef.current = footerLogos;
   latestCloudConfigRef.current = cloudConfig;
   latestSavedClientsRef.current = savedClients;
   latestClientsImportConfigRef.current = clientsImportConfig;
@@ -873,52 +833,12 @@ export default function App() {
     saveActiveProformaConfirmed(true);
   }, []);
 
-  // Aplicar tema activo en <html> (claro, oscuro, escala de grises o personalizable de 3 colores, sin afectar el documento PDF)
+  // Aplicar tema activo en <html> (claro, oscuro o escala de grises, sin afectar el documento PDF)
   useEffect(() => {
     const root = document.documentElement;
     root.classList.toggle('dark', themeMode === 'dark');
     root.classList.toggle('theme-grayscale', themeMode === 'grayscale');
-    root.classList.toggle('theme-custom', themeMode === 'custom');
-
-    if (themeMode === 'custom' && activeCustomTheme) {
-      root.style.setProperty(
-        '--olmo-custom-primary',
-        activeCustomTheme.primaryColor
-      );
-      root.style.setProperty(
-        '--olmo-custom-secondary',
-        activeCustomTheme.secondaryColor
-      );
-      root.style.setProperty(
-        '--olmo-custom-bg',
-        activeCustomTheme.backgroundColor
-      );
-      root.style.setProperty(
-        '--olmo-custom-primary-fg',
-        getContrastForeground(activeCustomTheme.primaryColor)
-      );
-      root.style.setProperty(
-        '--olmo-custom-secondary-fg',
-        getContrastForeground(activeCustomTheme.secondaryColor)
-      );
-      root.style.setProperty(
-        '--olmo-custom-bg-fg',
-        getContrastForeground(activeCustomTheme.backgroundColor)
-      );
-      root.style.setProperty(
-        '--olmo-custom-border',
-        getCustomThemeBorderColor(activeCustomTheme.secondaryColor)
-      );
-    } else {
-      root.style.removeProperty('--olmo-custom-primary');
-      root.style.removeProperty('--olmo-custom-secondary');
-      root.style.removeProperty('--olmo-custom-bg');
-      root.style.removeProperty('--olmo-custom-primary-fg');
-      root.style.removeProperty('--olmo-custom-secondary-fg');
-      root.style.removeProperty('--olmo-custom-bg-fg');
-      root.style.removeProperty('--olmo-custom-border');
-    }
-  }, [themeMode, activeCustomTheme]);
+  }, [themeMode]);
 
   // Exclusividad de acceso y bloqueo de Editor/Vista Previa sin proforma activa
   useEffect(() => {
@@ -942,51 +862,12 @@ export default function App() {
   }, [mainLogo]);
 
   useEffect(() => {
-    footerLogos.forEach((logo) => {
+    activeProformaFooterLogos.forEach((logo) => {
       if (logo?.dataUrl && !logo.dataUrl.startsWith('data:')) {
         void rasterizeLogoForPdf(logo);
       }
     });
-  }, [footerLogos]);
-
-  // Cargar o limpiar automáticamente los logos del pie de página según el Tipo de Proforma ("Grifería y Losa Sanitaria")
-  useEffect(() => {
-    const currentType = proforma.proformaType ?? 'mobiliario';
-    const prevCtx = prevFooterSyncContextRef.current;
-    if (prevCtx.id === proforma.id && prevCtx.type === currentType) {
-      return;
-    }
-    prevFooterSyncContextRef.current = { id: proforma.id, type: currentType };
-
-    const currentFooter = latestFooterLogosRef.current;
-    let changed = false;
-    let updated: Array<LogoAsset | null>;
-
-    if (currentType === 'griferia') {
-      updated = [0, 1, 2].map((idx) => {
-        const existing = currentFooter[idx] ?? null;
-        if (idx < 2 && !existing) {
-          changed = true;
-          return { ...GRIFERIA_AUTO_FOOTER_LOGOS[idx] };
-        }
-        return existing;
-      });
-    } else {
-      updated = [0, 1, 2].map((idx) => {
-        const existing = currentFooter[idx] ?? null;
-        if (isAutoGriferiaFooterLogo(existing)) {
-          changed = true;
-          return null;
-        }
-        return existing;
-      });
-    }
-
-    if (changed) {
-      saveFooterLogos(updated);
-      setFooterLogos(updated);
-    }
-  }, [proforma.id, proforma.proformaType]);
+  }, [activeProformaFooterLogos]);
 
   const persistLocalBackup = useCallback(
     (forceHistoryBackup: boolean): string | null => {
@@ -1686,7 +1567,9 @@ export default function App() {
           targetData,
           targetTotals,
           mainLogo,
-          footerLogos,
+          Array.isArray(targetData.additionalLogos)
+            ? targetData.additionalLogos
+            : [],
           translationOptions
         );
         if (result.canceled) {
@@ -1731,7 +1614,7 @@ export default function App() {
         );
       }
     },
-    [mainLogo, footerLogos, translationOptions, showToast]
+    [mainLogo, translationOptions, showToast]
   );
 
   const handleDownloadPDF = async (promptPostPdfAction = false) => {
@@ -2815,78 +2698,166 @@ export default function App() {
     showToast('Logo principal restaurado a OLMO B.N.');
   };
 
-  const handleUploadFooterLogo = async (slotIndex: number, file: File) => {
-    if (slotIndex < 0 || slotIndex > 2) return;
-    try {
-      const processed = await processLogoFile(file);
-      const updated = [0, 1, 2].map((i) =>
-        i === slotIndex ? processed : footerLogos[i] ?? null
-      );
-      const saved = saveFooterLogos(updated);
-      setFooterLogos(updated);
-      if (saved) {
-        showToast(
-          `Logo de pie de página (Espacio ${slotIndex + 1}) guardado en el navegador.`
+  const handleTogglePresetFooterLogo = useCallback(
+    (preset: PresetFooterLogo, checked: boolean) => {
+      if (!latestIsProformaConfirmedRef.current) return;
+      hasEditedSinceLoadRef.current = true;
+      updateProforma((prev) => {
+        const currentList = (prev.additionalLogos ?? []).filter(
+          (l): l is LogoAsset => Boolean(l && l.dataUrl)
         );
-      } else {
+        if (checked) {
+          const alreadyExists = currentList.some(
+            (l) => l.presetId === preset.id || l.dataUrl === preset.dataUrl
+          );
+          if (alreadyExists) return prev;
+          const nextLogo: LogoAsset = {
+            id: preset.id,
+            presetId: preset.id,
+            name: preset.name,
+            dataUrl: preset.dataUrl,
+            sizePreset: 'M',
+          };
+          return {
+            ...prev,
+            additionalLogos: [...currentList, nextLogo],
+          };
+        }
+        return {
+          ...prev,
+          additionalLogos: currentList.filter(
+            (l) => l.presetId !== preset.id && l.dataUrl !== preset.dataUrl
+          ),
+        };
+      });
+    },
+    [updateProforma]
+  );
+
+  const handleAddFooterLogoFile = useCallback(
+    async (file: File) => {
+      if (!latestIsProformaConfirmedRef.current) return;
+      try {
+        const processed = await processLogoFile(file);
+        const logoWithSize: LogoAsset = {
+          ...processed,
+          sizePreset: 'M',
+        };
+        hasEditedSinceLoadRef.current = true;
+        updateProforma((prev) => ({
+          ...prev,
+          additionalLogos: [
+            ...(prev.additionalLogos ?? []).filter((l): l is LogoAsset =>
+              Boolean(l && l.dataUrl)
+            ),
+            logoWithSize,
+          ],
+        }));
+        showToast(`Logo "${logoWithSize.name}" agregado al pie de página.`);
+      } catch (err) {
         showToast(
-          'Logo cargado, pero superó el límite de almacenamiento local. Intenta una imagen más liviana.',
+          err instanceof Error ? err.message : 'No se pudo cargar el logo.',
           true
         );
       }
-    } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : 'No se pudo cargar el logo.',
-        true
-      );
-    }
-  };
+    },
+    [updateProforma, showToast]
+  );
 
-  const handleApplyFooterLogoUrl = async (
-    slotIndex: number,
-    url: string
-  ): Promise<{ ok: boolean; error?: string }> => {
-    if (slotIndex < 0 || slotIndex > 2) {
-      return { ok: false, error: 'Espacio de logo inválido.' };
-    }
-    try {
-      const processed = await processLogoUrl(url);
-      const updated = [0, 1, 2].map((i) =>
-        i === slotIndex ? processed : footerLogos[i] ?? null
-      );
-      const saved = saveFooterLogos(updated);
-      setFooterLogos(updated);
-      if (saved) {
-        showToast(
-          `Logo de pie de página (Espacio ${slotIndex + 1}) guardado desde enlace.`
-        );
+  const handleAddFooterLogoUrl = useCallback(
+    async (url: string): Promise<{ ok: boolean; error?: string }> => {
+      if (!latestIsProformaConfirmedRef.current) {
+        return { ok: false, error: 'No hay proforma activa confirmada.' };
       }
-      return { ok: true };
-    } catch (err) {
-      const message =
-        err instanceof Error
-          ? err.message
-          : 'No se pudo cargar el logo desde el enlace.';
-      showToast(message, true);
-      return { ok: false, error: message };
-    }
-  };
+      try {
+        const processed = await processLogoUrl(url);
+        const logoWithSize: LogoAsset = {
+          ...processed,
+          sizePreset: 'M',
+        };
+        hasEditedSinceLoadRef.current = true;
+        updateProforma((prev) => ({
+          ...prev,
+          additionalLogos: [
+            ...(prev.additionalLogos ?? []).filter((l): l is LogoAsset =>
+              Boolean(l && l.dataUrl)
+            ),
+            logoWithSize,
+          ],
+        }));
+        showToast('Logo agregado al pie de página desde enlace.');
+        return { ok: true };
+      } catch (err) {
+        const message =
+          err instanceof Error
+            ? err.message
+            : 'No se pudo cargar el logo desde el enlace.';
+        showToast(message, true);
+        return { ok: false, error: message };
+      }
+    },
+    [updateProforma, showToast]
+  );
 
-  const handleRemoveFooterLogo = (slotIndex: number) => {
-    const updated = [0, 1, 2].map((i) =>
-      i === slotIndex ? null : footerLogos[i] ?? null
-    );
-    saveFooterLogos(updated);
-    setFooterLogos(updated);
-    showToast(`Logo del Espacio ${slotIndex + 1} eliminado del pie de página.`);
-  };
+  const handleChangeFooterLogoSize = useCallback(
+    (logoId: string, preset: FooterLogoSizePreset) => {
+      if (!latestIsProformaConfirmedRef.current) return;
+      hasEditedSinceLoadRef.current = true;
+      updateProforma((prev) => ({
+        ...prev,
+        additionalLogos: (prev.additionalLogos ?? []).map((logo) =>
+          logo.id === logoId
+            ? {
+                ...logo,
+                sizePreset: preset,
+                customWidthPx: undefined,
+                customHeightPx: undefined,
+              }
+            : logo
+        ),
+      }));
+    },
+    [updateProforma]
+  );
 
-  const handleClearFooterLogos = () => {
-    const cleared: Array<LogoAsset | null> = [null, null, null];
-    saveFooterLogos(cleared);
-    setFooterLogos(cleared);
+  const handleUpdateFooterLogo = useCallback(
+    (logoId: string, patch: Partial<LogoAsset>) => {
+      if (!latestIsProformaConfirmedRef.current) return;
+      hasEditedSinceLoadRef.current = true;
+      updateProforma((prev) => ({
+        ...prev,
+        additionalLogos: (prev.additionalLogos ?? []).map((logo) =>
+          logo.id === logoId ? { ...logo, ...patch } : logo
+        ),
+      }));
+    },
+    [updateProforma]
+  );
+
+  const handleRemoveFooterLogoById = useCallback(
+    (logoId: string) => {
+      if (!latestIsProformaConfirmedRef.current) return;
+      hasEditedSinceLoadRef.current = true;
+      updateProforma((prev) => ({
+        ...prev,
+        additionalLogos: (prev.additionalLogos ?? []).filter(
+          (logo) => logo.id !== logoId
+        ),
+      }));
+      showToast('Logo eliminado del pie de página.');
+    },
+    [updateProforma, showToast]
+  );
+
+  const handleClearFooterLogos = useCallback(() => {
+    if (!latestIsProformaConfirmedRef.current) return;
+    hasEditedSinceLoadRef.current = true;
+    updateProforma((prev) => ({
+      ...prev,
+      additionalLogos: [],
+    }));
     showToast('Logos del pie de página limpiados.');
-  };
+  }, [updateProforma, showToast]);
 
   const handleSheetsConfigChange = (next: GoogleSheetsConfig) => {
     setSheetsConfig(next);
@@ -3155,7 +3126,12 @@ export default function App() {
     cloned.isDraft = false;
     cloned.draftCode = undefined;
     cloned.previousConsecutivo = undefined;
-    cloned.seguimiento = undefined;
+    cloned.seguimiento = {
+      stage: 'En proceso',
+      notes: [],
+      reminders: [],
+      updatedAt: new Date().toISOString(),
+    };
     cloned.updatedAt = new Date().toISOString();
     setSessionAutoOverwrite(null);
     setSyncedBaselineForProforma(null);
@@ -4162,79 +4138,6 @@ export default function App() {
     saveThemeMode(next);
   };
 
-  const handleSelectCustomTheme = useCallback((themeId: string) => {
-    setActiveCustomThemeId(themeId);
-    saveActiveCustomThemeId(themeId);
-    setThemeMode('custom');
-    saveThemeMode('custom');
-  }, []);
-
-  const handleSaveCustomTheme = useCallback(
-    (preset: CustomThemePreset) => {
-      const updatedPreset: CustomThemePreset = {
-        ...preset,
-        name: preset.name.trim() || 'Tema personalizado',
-        updatedAt: new Date().toISOString(),
-      };
-      setCustomThemes((prev) => {
-        const exists = prev.some((t) => t.id === updatedPreset.id);
-        const nextList = exists
-          ? prev.map((t) => (t.id === updatedPreset.id ? updatedPreset : t))
-          : [...prev, updatedPreset].slice(0, MAX_CUSTOM_THEMES);
-        return saveCustomThemes(nextList);
-      });
-      setActiveCustomThemeId(updatedPreset.id);
-      saveActiveCustomThemeId(updatedPreset.id);
-      setThemeMode('custom');
-      saveThemeMode('custom');
-    },
-    []
-  );
-
-  const handleCreateCustomTheme = useCallback(
-    (preset: Omit<CustomThemePreset, 'id' | 'updatedAt'>) => {
-      setCustomThemes((prev) => {
-        if (prev.length >= MAX_CUSTOM_THEMES) {
-          showToast(
-            `Solo puedes guardar hasta ${MAX_CUSTOM_THEMES} temas personalizados en este equipo.`,
-            true
-          );
-          return prev;
-        }
-        const created: CustomThemePreset = {
-          ...preset,
-          id: `custom-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-          name: preset.name.trim() || `Tema ${prev.length + 1}`,
-          updatedAt: new Date().toISOString(),
-        };
-        const nextList = saveCustomThemes([...prev, created]);
-        setActiveCustomThemeId(created.id);
-        saveActiveCustomThemeId(created.id);
-        setThemeMode('custom');
-        saveThemeMode('custom');
-        showToast(`Tema "${created.name}" guardado en este equipo.`);
-        return nextList;
-      });
-    },
-    [showToast]
-  );
-
-  const handleDeleteCustomTheme = useCallback(
-    (themeId: string) => {
-      setCustomThemes((prev) => {
-        if (prev.length <= 1) return prev;
-        const filtered = prev.filter((t) => t.id !== themeId);
-        const nextList = saveCustomThemes(filtered);
-        if (activeCustomThemeId === themeId && nextList[0]) {
-          setActiveCustomThemeId(nextList[0].id);
-          saveActiveCustomThemeId(nextList[0].id);
-        }
-        return nextList;
-      });
-    },
-    [activeCustomThemeId]
-  );
-
   const handleSaveSheetShortcutUrls = useCallback((next: SheetShortcutUrls) => {
     setSheetShortcutUrls(next);
     saveSheetShortcutUrls(next);
@@ -4575,12 +4478,6 @@ export default function App() {
             stickyHeaderHeight +
             (shouldShowWorkingBar ? stickyWorkingBarHeight : 0)
           }px`,
-          ...(themeMode === 'custom' && activeCustomTheme
-            ? {
-                backgroundColor: activeCustomTheme.backgroundColor,
-                color: getContrastForeground(activeCustomTheme.backgroundColor),
-              }
-            : {}),
         } as CSSProperties
       }
       className="min-h-screen bg-[#F3F2EE] text-zinc-900 transition-colors duration-150 dark:bg-zinc-950 dark:text-zinc-100"
@@ -4618,12 +4515,6 @@ export default function App() {
         isSheetWebhookConnected={isSheetWebhookConnected}
         themeMode={themeMode}
         onChangeThemeMode={handleChangeThemeMode}
-        customThemes={customThemes}
-        activeCustomThemeId={activeCustomThemeId}
-        onSelectCustomTheme={handleSelectCustomTheme}
-        onSaveCustomTheme={handleSaveCustomTheme}
-        onCreateCustomTheme={handleCreateCustomTheme}
-        onDeleteCustomTheme={handleDeleteCustomTheme}
         notificationsEnabled={notificationsEnabled}
         onToggleNotificationsEnabled={handleToggleNotificationsEnabled}
         notifications={appNotifications}
@@ -4934,7 +4825,7 @@ export default function App() {
                   totals={totals}
                   nextStoredConsecutivo={nextConsecutivo}
                   mainLogo={mainLogo}
-                  footerLogos={footerLogos}
+                  footerLogos={activeProformaFooterLogos}
                   sheetsConfig={sheetsConfig}
                   productTemplates={productTemplates}
                   savedClients={savedClients}
@@ -4946,9 +4837,11 @@ export default function App() {
                   onUploadMainLogo={handleUploadMainLogo}
                   onApplyMainLogoUrl={handleApplyMainLogoUrl}
                   onResetMainLogo={handleResetMainLogo}
-                  onUploadFooterLogo={handleUploadFooterLogo}
-                  onApplyFooterLogoUrl={handleApplyFooterLogoUrl}
-                  onRemoveFooterLogo={handleRemoveFooterLogo}
+                  onTogglePresetFooterLogo={handleTogglePresetFooterLogo}
+                  onAddFooterLogoFile={(file) => void handleAddFooterLogoFile(file)}
+                  onAddFooterLogoUrl={handleAddFooterLogoUrl}
+                  onChangeFooterLogoSize={handleChangeFooterLogoSize}
+                  onRemoveFooterLogoById={handleRemoveFooterLogoById}
                   onClearFooterLogos={handleClearFooterLogos}
                   onSheetsConfigChange={handleSheetsConfigChange}
                   onSaveProductTemplate={handleSaveProductTemplate}
@@ -4987,12 +4880,13 @@ export default function App() {
                     data={proforma}
                     totals={totals}
                     mainLogo={mainLogo}
-                    footerLogos={footerLogos}
+                    footerLogos={activeProformaFooterLogos}
                     canEditVisualRefs={isProformaConfirmed}
                     onChangeVisualReferenceSize={handleChangeVisualReferenceSize}
                     onUpdateVisualReference={handleUpdateVisualReference}
                     onReorderVisualReferences={handleReorderVisualReferences}
                     onChangeTableColumnWidths={handleChangeTableColumnWidths}
+                    onUpdateFooterLogo={handleUpdateFooterLogo}
                     translationOptions={translationOptions}
                     onChangeTranslationOptions={handleChangeTranslationOptions}
                     onNavigateToEditorSection={handleNavigateToEditorSection}
@@ -5012,13 +4906,14 @@ export default function App() {
                 data={proforma}
                 totals={totals}
                 mainLogo={mainLogo}
-                footerLogos={footerLogos}
+                footerLogos={activeProformaFooterLogos}
                 canEditVisualRefs={isProformaConfirmed}
                 showPageThumbnails
                 onChangeVisualReferenceSize={handleChangeVisualReferenceSize}
                 onUpdateVisualReference={handleUpdateVisualReference}
                 onReorderVisualReferences={handleReorderVisualReferences}
                 onChangeTableColumnWidths={handleChangeTableColumnWidths}
+                onUpdateFooterLogo={handleUpdateFooterLogo}
                 translationOptions={translationOptions}
                 onChangeTranslationOptions={handleChangeTranslationOptions}
                 onNavigateToEditorSection={handleNavigateToEditorSection}
@@ -5074,7 +4969,7 @@ export default function App() {
             onNewProforma={handleRequestNewProforma}
             proformasSheetUrl={sheetShortcutUrls.proformasSheetUrl}
             mainLogo={mainLogo}
-            footerLogos={footerLogos}
+            footerLogos={[]}
           />
         )}
 
@@ -5096,7 +4991,6 @@ export default function App() {
             records={history}
             remoteRecords={remoteHistory}
             themeMode={themeMode}
-            customPrimaryColor={activeCustomTheme?.primaryColor}
             hasAppsScriptUrl={Boolean(cloudConfig.webhookUrl.trim())}
             isSyncingSheet={isSyncingRemoteHistory}
             savingFollowUpKey={savingFollowUpKey}
@@ -5817,7 +5711,7 @@ export default function App() {
                             data={existingData}
                             totals={existingTotals}
                             mainLogo={mainLogo}
-                            footerLogos={footerLogos}
+                            footerLogos={existingData.additionalLogos ?? []}
                             translationOptions={translationOptions}
                             compactReadOnly
                             idPrefix="cmp-sheet-"
@@ -5862,7 +5756,7 @@ export default function App() {
                             data={proforma}
                             totals={totals}
                             mainLogo={mainLogo}
-                            footerLogos={footerLogos}
+                            footerLogos={activeProformaFooterLogos}
                             translationOptions={translationOptions}
                             compactReadOnly
                             idPrefix="cmp-new-"
@@ -6001,7 +5895,7 @@ export default function App() {
             : remoteHistory
         }
         mainLogo={mainLogo}
-        footerLogos={footerLogos}
+        footerLogos={[]}
         isLoading={isSyncingRemoteHistory}
         errorMessage={
           remoteHistoryFeedback && !remoteHistoryFeedback.ok

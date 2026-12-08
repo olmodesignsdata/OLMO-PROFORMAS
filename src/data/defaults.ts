@@ -39,28 +39,49 @@ export const DEFAULT_OLMO_MAIN_LOGO: LogoAsset = {
   height: 92,
 };
 
-export const GRIFERIA_AUTO_FOOTER_LOGOS: [LogoAsset, LogoAsset] = [
+export interface PresetFooterLogo {
+  id: string;
+  name: string;
+  dataUrl: string;
+}
+
+export const PRESET_FOOTER_LOGOS: PresetFooterLogo[] = [
   {
-    id: 'auto-griferia-footer-1',
-    name: 'Marca Grifería 1',
-    dataUrl:
-      'https://lh3.googleusercontent.com/d/12aeuImigwxoyXHbcTUOMgIyf0oJVFOCX',
+    id: 'preset-blanco',
+    name: 'BLANCO',
+    dataUrl: '/assets/aistudio/BLANCO_LOGO_918328b2.png',
   },
   {
-    id: 'auto-griferia-footer-2',
-    name: 'Marca Grifería 2',
-    dataUrl:
-      'https://lh3.googleusercontent.com/d/1fUh0lofnga4zL8umsdkmE-Hr9EZ07E1z',
+    id: 'preset-duravit',
+    name: 'DURAVIT',
+    dataUrl: '/assets/aistudio/DURAVIT_LOGO_68069fa1.png',
+  },
+  {
+    id: 'preset-exterpark',
+    name: 'Exterpark',
+    dataUrl: '/assets/aistudio/EXTERPARK_LOGO_9981ee1a.png',
+  },
+  {
+    id: 'preset-konkretus',
+    name: 'KONKRETUS',
+    dataUrl: '/assets/aistudio/KONKRETUS_LOGO_2ca9b78e.png',
+  },
+  {
+    id: 'preset-rubinet',
+    name: 'The Rubinet',
+    dataUrl: '/assets/aistudio/THE_RUBINET_LOGO_a18a3f24.png',
+  },
+  {
+    id: 'preset-yvyra',
+    name: 'YVYRA',
+    dataUrl: '/assets/aistudio/YVYRA_LOGO_26cd207e.png',
+  },
+  {
+    id: 'preset-aran-cucine',
+    name: 'ARAN CUCINE',
+    dataUrl: '/assets/aistudio/ARAN_COCINE_LOGO_264220ad.png',
   },
 ];
-
-export function isAutoGriferiaFooterLogo(logo: LogoAsset | null): boolean {
-  return Boolean(
-    logo &&
-      (logo.id === 'auto-griferia-footer-1' ||
-        logo.id === 'auto-griferia-footer-2')
-  );
-}
 
 export const INITIAL_CONSECUTIVO = 2800;
 
@@ -299,6 +320,12 @@ export function createInitialProforma(consecutivo: number, isBlank = false): Pro
       clienteNombre: '',
     },
     notasFinales: DEFAULT_NOTAS_FINALES,
+    seguimiento: {
+      stage: 'En proceso',
+      notes: [],
+      reminders: [],
+      updatedAt: new Date().toISOString(),
+    },
     updatedAt: new Date().toISOString(),
   };
 }

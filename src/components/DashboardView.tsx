@@ -39,7 +39,6 @@ interface DashboardViewProps {
   records: SavedProformaRecord[];
   remoteRecords: SavedProformaRecord[];
   themeMode: ThemeMode;
-  customPrimaryColor?: string;
   hasAppsScriptUrl: boolean;
   isSyncingSheet: boolean;
   savingFollowUpKey: string | null;
@@ -148,7 +147,6 @@ export function DashboardView({
   records,
   remoteRecords,
   themeMode,
-  customPrimaryColor,
   hasAppsScriptUrl,
   isSyncingSheet,
   savingFollowUpKey,
@@ -426,16 +424,13 @@ export function DashboardView({
 
   const isDark = themeMode === 'dark';
   const isGrayscale = themeMode === 'grayscale';
-  const isCustom = themeMode === 'custom';
   const axisTickColor = isDark ? '#A1A1AA' : '#52525B';
   const gridStroke = isDark ? '#27272A' : '#ECEAE3';
   const barFill = isGrayscale
     ? '#3F3F46'
-    : isCustom && customPrimaryColor
-      ? customPrimaryColor
-      : isDark
-        ? '#C68B59'
-        : '#8C5A32';
+    : isDark
+      ? '#C68B59'
+      : '#8C5A32';
 
   return (
     <div className="w-full space-y-5">

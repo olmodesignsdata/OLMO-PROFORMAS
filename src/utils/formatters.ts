@@ -1,6 +1,8 @@
 import {
   CompanyInfo,
   ComputedTotals,
+  FooterLogoSizePreset,
+  LogoAsset,
   ProformaData,
   ProformaType,
   TableColumnWidths,
@@ -651,4 +653,60 @@ export function adjustTableColumnWidth(
   });
   return out;
 }
+
+export function normalizeFooterLogoSizePreset(
+  preset?: string | null
+): FooterLogoSizePreset {
+  const clean = String(preset ?? '')
+    .trim()
+    .toUpperCase();
+  if (clean === 'P' || clean === 'S' || clean === 'SMALL') return 'P';
+  if (clean === 'G' || clean === 'L' || clean === 'LARGE') return 'G';
+  return 'M';
+}
+
+export function clampFooterLogoWidthPx(value?: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return 125;
+  return Math.max(48, Math.min(240, Math.round(value)));
+}
+
+export function clampFooterLogoHeightPx(value?: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return 32;
+  return Math.max(16, Math.min(68, Math.round(value)));
+}
+
+export function getFooterLogoDimensionsPx(
+  logo: Pick<LogoAsset, 'sizePreset' | 'customWidthPx' | 'customHeightPx'>
+): { widthPx: number; heightPx: number } {
+  const preset = normalizeFooterLogoSizePreset(logo.sizePreset);
+  const presetDefaults =
+    preset === 'P'
+      ? { widthPx: 86, heightPx: 22 }
+      : preset === 'G'
+        ? { widthPx: 170, heightPx: 44 }
+        : { widthPx: 125, heightPx: 32 };
+
+  const widthPx =
+    typeof logo.customWidthPx === 'number' && Number.isFinite(logo.customWidthPx)
+      ? clampFooterLogoWidthPx(logo.customWidthPx)
+      : presetDefaults.widthPx;
+  const heightPx =
+    typeof logo.customHeightPx === 'number' && Number.isFinite(logo.customHeightPx)
+      ? clampFooterLogoHeightPx(logo.customHeightPx)
+      : presetDefaults.heightPx;
+
+  return { widthPx, heightPx };
+}
+
+export function getFooterLogoDimensionsMm(
+  logo: Pick<LogoAsset, 'sizePreset' | 'customWidthPx' | 'customHeightPx'>
+): { maxW: number; maxH: number } {
+  const { widthPx, heightPx } = getFooterLogoDimensionsPx(logo);
+  const scale = 28 / 125; // 125px -> 28mm, 32px -> ~7.2mm
+  return {
+    maxW: Math.round(widthPx * scale * 10) / 10,
+    maxH: Math.round(heightPx * scale * 10) / 10,
+  };
+}
+
 

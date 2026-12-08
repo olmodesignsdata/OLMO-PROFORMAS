@@ -17,10 +17,8 @@ import {
   Lock,
   LogOut,
   Moon,
-  Palette,
   Plus,
   Redo2,
-  Save,
   SlidersHorizontal,
   Sun,
   Trash2,
@@ -33,26 +31,10 @@ import {
   AppNotification,
   AppSection,
   AutoRefreshMinutes,
-  CustomThemePreset,
   ThemeMode,
 } from '../types/proforma';
 import { getConnectionButtonClasses } from '../utils/connectionStyles';
 import { PdfIcon } from './PdfIcon';
-
-const ELEGANT_PALETTE_SWATCHES: Array<{ name: string; hex: string }> = [
-  { name: 'Azul Marino', hex: '#1E3A5F' },
-  { name: 'Azul Pizarra', hex: '#355C7D' },
-  { name: 'Verde Bosque', hex: '#264D3B' },
-  { name: 'Verde Salvia', hex: '#496A58' },
-  { name: 'Madera Nogal', hex: '#543829' },
-  { name: 'Madera Roble', hex: '#7B563B' },
-  { name: 'Terracota OLMO', hex: '#8C5A32' },
-  { name: 'Terracota Arcilla', hex: '#A8583B' },
-  { name: 'Grafito Medio', hex: '#4A4E57' },
-  { name: 'Grafito Oscuro', hex: '#343840' },
-  { name: 'Carbón', hex: '#22252A' },
-  { name: 'Carbón Profundo', hex: '#141619' },
-];
 
 interface TopBarProps {
   activeSection: AppSection;
@@ -78,12 +60,6 @@ interface TopBarProps {
   isSheetWebhookConnected?: boolean;
   themeMode: ThemeMode;
   onChangeThemeMode: (mode: ThemeMode) => void;
-  customThemes: CustomThemePreset[];
-  activeCustomThemeId: string;
-  onSelectCustomTheme: (themeId: string) => void;
-  onSaveCustomTheme: (preset: CustomThemePreset) => void;
-  onCreateCustomTheme: (preset: Omit<CustomThemePreset, 'id' | 'updatedAt'>) => void;
-  onDeleteCustomTheme: (themeId: string) => void;
   notificationsEnabled: boolean;
   onToggleNotificationsEnabled: (enabled: boolean) => void;
   notifications: AppNotification[];
@@ -118,12 +94,6 @@ export function TopBar({
   isSheetWebhookConnected = false,
   themeMode,
   onChangeThemeMode,
-  customThemes,
-  activeCustomThemeId,
-  onSelectCustomTheme,
-  onSaveCustomTheme,
-  onCreateCustomTheme,
-  onDeleteCustomTheme,
   notificationsEnabled,
   onToggleNotificationsEnabled,
   notifications,
@@ -141,40 +111,9 @@ export function TopBar({
   const [showExportSubmenu, setShowExportSubmenu] = useState(false);
   const [showImportSubmenu, setShowImportSubmenu] = useState(false);
   const [showOthersSubmenu, setShowOthersSubmenu] = useState(false);
-  const activeCustomPreset =
-    customThemes.find((t) => t.id === activeCustomThemeId) ?? customThemes[0];
-  const [draftThemeName, setDraftThemeName] = useState(
-    activeCustomPreset?.name ?? 'Tema personalizado'
-  );
-  const [draftPrimaryColor, setDraftPrimaryColor] = useState(
-    activeCustomPreset?.primaryColor ?? '#8C5A32'
-  );
-  const [draftSecondaryColor, setDraftSecondaryColor] = useState(
-    activeCustomPreset?.secondaryColor ?? '#FFFFFF'
-  );
-  const [draftBackgroundColor, setDraftBackgroundColor] = useState(
-    activeCustomPreset?.backgroundColor ?? '#F3F2EE'
-  );
-  const [activeColorSlot, setActiveColorSlot] = useState<
-    'primary' | 'secondary' | 'background'
-  >('primary');
   const notifPanelRef = useRef<HTMLDivElement | null>(null);
   const fileMenuRef = useRef<HTMLDivElement | null>(null);
   const jsonImportInputRef = useRef<HTMLInputElement | null>(null);
-
-  useEffect(() => {
-    if (!activeCustomPreset) return;
-    setDraftThemeName(activeCustomPreset.name);
-    setDraftPrimaryColor(activeCustomPreset.primaryColor);
-    setDraftSecondaryColor(activeCustomPreset.secondaryColor);
-    setDraftBackgroundColor(activeCustomPreset.backgroundColor);
-  }, [
-    activeCustomPreset?.id,
-    activeCustomPreset?.name,
-    activeCustomPreset?.primaryColor,
-    activeCustomPreset?.secondaryColor,
-    activeCustomPreset?.backgroundColor,
-  ]);
 
   useEffect(() => {
     if (!showNotifPanel) return;
@@ -975,11 +914,6 @@ export function TopBar({
                           className="h-3.5 w-3.5 text-zinc-700 dark:text-zinc-300"
                           aria-hidden="true"
                         />
-                      ) : themeMode === 'custom' ? (
-                        <Palette
-                          className="h-3.5 w-3.5 text-[#8C5A32] dark:text-[#C68B59]"
-                          aria-hidden="true"
-                        />
                       ) : (
                         <Sun
                           className="h-3.5 w-3.5 text-[#8C5A32] dark:text-[#C68B59]"
@@ -995,13 +929,13 @@ export function TopBar({
                   <div
                     role="group"
                     aria-label="Seleccionar tema de la interfaz"
-                    className="mt-1.5 grid grid-cols-2 gap-1 rounded-lg border border-[#DCDAD3] bg-[#FAF9F6] p-0.5 dark:border-zinc-700 dark:bg-zinc-800"
+                    className="mt-1.5 grid grid-cols-3 gap-1 rounded-lg border border-[#DCDAD3] bg-[#FAF9F6] p-0.5 dark:border-zinc-700 dark:bg-zinc-800"
                   >
                     <button
                       type="button"
                       onClick={() => onChangeThemeMode('light')}
                       aria-pressed={themeMode === 'light'}
-                      className={`inline-flex items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-[11px] font-medium whitespace-nowrap transition-colors duration-150 cursor-pointer ${
+                      className={`inline-flex items-center justify-center gap-1 rounded-md px-1.5 py-1.5 text-[11px] font-medium whitespace-nowrap transition-colors duration-150 cursor-pointer ${
                         themeMode === 'light'
                           ? 'bg-white text-zinc-900 shadow-xs'
                           : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
@@ -1011,13 +945,13 @@ export function TopBar({
                         className="h-3.5 w-3.5 text-[#8C5A32] dark:text-[#C68B59]"
                         aria-hidden="true"
                       />
-                      <span>Modo Claro</span>
+                      <span>Claro</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => onChangeThemeMode('dark')}
                       aria-pressed={themeMode === 'dark'}
-                      className={`inline-flex items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-[11px] font-medium whitespace-nowrap transition-colors duration-150 cursor-pointer ${
+                      className={`inline-flex items-center justify-center gap-1 rounded-md px-1.5 py-1.5 text-[11px] font-medium whitespace-nowrap transition-colors duration-150 cursor-pointer ${
                         themeMode === 'dark'
                           ? 'bg-zinc-950 text-zinc-100 shadow-xs'
                           : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
@@ -1027,345 +961,22 @@ export function TopBar({
                         className="h-3.5 w-3.5 text-[#8C5A32] dark:text-[#C68B59]"
                         aria-hidden="true"
                       />
-                      <span>Modo Oscuro</span>
+                      <span>Oscuro</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => onChangeThemeMode('grayscale')}
                       aria-pressed={themeMode === 'grayscale'}
-                      className={`inline-flex items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-[11px] font-medium whitespace-nowrap transition-colors duration-150 cursor-pointer ${
+                      className={`inline-flex items-center justify-center gap-1 rounded-md px-1.5 py-1.5 text-[11px] font-medium whitespace-nowrap transition-colors duration-150 cursor-pointer ${
                         themeMode === 'grayscale'
                           ? 'bg-zinc-800 text-white shadow-xs'
                           : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
                       }`}
                     >
                       <Contrast className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Escala grises</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onChangeThemeMode('custom')}
-                      aria-pressed={themeMode === 'custom'}
-                      className={`inline-flex items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-[11px] font-medium whitespace-nowrap transition-colors duration-150 cursor-pointer ${
-                        themeMode === 'custom'
-                          ? 'bg-[#8C5A32] text-white shadow-xs'
-                          : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
-                      }`}
-                    >
-                      <Palette className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Personalizable</span>
+                      <span>Grises</span>
                     </button>
                   </div>
-
-                  {themeMode === 'custom' && (
-                    <div className="mt-2 space-y-2 rounded-lg border border-[#E5E4DF] bg-[#FAF9F6] p-2.5 dark:border-zinc-700 dark:bg-zinc-800/70">
-                      <div className="flex items-center justify-between text-[10.5px] font-semibold text-zinc-700 dark:text-zinc-200">
-                        <span>Temas locales guardados</span>
-                        <span className="font-mono text-[10px] text-zinc-500 tabular-nums dark:text-zinc-400">
-                          {customThemes.length}/3
-                        </span>
-                      </div>
-
-                      <div className="space-y-1">
-                        {customThemes.map((preset) => {
-                          const isSelected = preset.id === activeCustomPreset?.id;
-                          return (
-                            <div
-                              key={preset.id}
-                              className={`flex items-center justify-between gap-1.5 rounded-md border px-2 py-1 text-[11px] transition-colors ${
-                                isSelected
-                                  ? 'border-[#8C5A32] bg-white font-semibold text-zinc-900 dark:border-[#C68B59] dark:bg-zinc-900 dark:text-zinc-100'
-                                  : 'border-[#DCDAD3] bg-white/70 text-zinc-700 hover:bg-white dark:border-zinc-700 dark:bg-zinc-900/50 dark:text-zinc-300'
-                              }`}
-                            >
-                              <button
-                                type="button"
-                                onClick={() => onSelectCustomTheme(preset.id)}
-                                className="flex min-w-0 flex-1 items-center gap-2 text-left cursor-pointer"
-                              >
-                                <span className="inline-flex shrink-0 items-center -space-x-1">
-                                  <span
-                                    className="h-3 w-3 rounded-full border border-black/15"
-                                    style={{ backgroundColor: preset.primaryColor }}
-                                  />
-                                  <span
-                                    className="h-3 w-3 rounded-full border border-black/15"
-                                    style={{ backgroundColor: preset.secondaryColor }}
-                                  />
-                                  <span
-                                    className="h-3 w-3 rounded-full border border-black/15"
-                                    style={{ backgroundColor: preset.backgroundColor }}
-                                  />
-                                </span>
-                                <span className="truncate">{preset.name}</span>
-                              </button>
-                              {customThemes.length > 1 && (
-                                <button
-                                  type="button"
-                                  onClick={() => onDeleteCustomTheme(preset.id)}
-                                  title="Eliminar tema guardado"
-                                  aria-label={`Eliminar tema ${preset.name}`}
-                                  className="rounded p-0.5 text-zinc-400 hover:bg-red-50 hover:text-red-600 cursor-pointer dark:hover:bg-red-950/60"
-                                >
-                                  <Trash2 className="h-3 w-3" />
-                                </button>
-                              )}
-                            </div>
-                          );
-                        })}
-                      </div>
-
-                      <div className="space-y-1.5 border-t border-[#E5E4DF] pt-2 dark:border-zinc-700">
-                        <input
-                          type="text"
-                          value={draftThemeName}
-                          maxLength={28}
-                          onChange={(e) => setDraftThemeName(e.target.value)}
-                          placeholder="Nombre del tema"
-                          aria-label="Nombre del tema personalizado"
-                          className="w-full rounded border border-[#DCDAD3] bg-white px-2 py-1 text-[11px] text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
-                        />
-
-                        <div className="space-y-1.5 rounded-md border border-[#DCDAD3] bg-white p-1.5 dark:border-zinc-700 dark:bg-zinc-900">
-                          <div className="flex items-center justify-between gap-1 text-[10px]">
-                            <span className="font-semibold text-zinc-600 dark:text-zinc-300">
-                              Paleta rápida:
-                            </span>
-                            <div className="inline-flex items-center gap-0.5 rounded bg-[#FAF9F6] p-0.5 dark:bg-zinc-800">
-                              {(
-                                [
-                                  { id: 'primary', label: 'Primario' },
-                                  { id: 'secondary', label: 'Tarjetas' },
-                                  { id: 'background', label: 'Fondo' },
-                                ] as const
-                              ).map((slot) => (
-                                <button
-                                  key={slot.id}
-                                  type="button"
-                                  onClick={() => setActiveColorSlot(slot.id)}
-                                  className={`rounded px-1.5 py-0.5 text-[9.5px] font-semibold transition-colors cursor-pointer ${
-                                    activeColorSlot === slot.id
-                                      ? 'bg-zinc-900 text-white dark:bg-[#C68B59] dark:text-zinc-950'
-                                      : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
-                                  }`}
-                                >
-                                  {slot.label}
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-
-                          <div
-                            role="group"
-                            aria-label="Paleta de 12 colores predefinidos"
-                            className="grid grid-cols-6 gap-1.5"
-                          >
-                            {ELEGANT_PALETTE_SWATCHES.map((swatch) => {
-                              const currentSlotColor =
-                                activeColorSlot === 'primary'
-                                  ? draftPrimaryColor
-                                  : activeColorSlot === 'secondary'
-                                    ? draftSecondaryColor
-                                    : draftBackgroundColor;
-                              const isSelected =
-                                currentSlotColor.toUpperCase() ===
-                                swatch.hex.toUpperCase();
-                              return (
-                                <button
-                                  key={swatch.hex}
-                                  type="button"
-                                  title={`${swatch.name} (${swatch.hex})`}
-                                  aria-label={`Seleccionar ${swatch.name}`}
-                                  aria-pressed={isSelected}
-                                  onClick={() => {
-                                    const nextPrimary =
-                                      activeColorSlot === 'primary'
-                                        ? swatch.hex
-                                        : draftPrimaryColor;
-                                    const nextSecondary =
-                                      activeColorSlot === 'secondary'
-                                        ? swatch.hex
-                                        : draftSecondaryColor;
-                                    const nextBg =
-                                      activeColorSlot === 'background'
-                                        ? swatch.hex
-                                        : draftBackgroundColor;
-                                    if (activeColorSlot === 'primary') {
-                                      setDraftPrimaryColor(swatch.hex);
-                                    } else if (activeColorSlot === 'secondary') {
-                                      setDraftSecondaryColor(swatch.hex);
-                                    } else {
-                                      setDraftBackgroundColor(swatch.hex);
-                                    }
-                                    if (activeCustomPreset) {
-                                      onSaveCustomTheme({
-                                        ...activeCustomPreset,
-                                        name:
-                                          draftThemeName.trim() ||
-                                          activeCustomPreset.name,
-                                        primaryColor: nextPrimary,
-                                        secondaryColor: nextSecondary,
-                                        backgroundColor: nextBg,
-                                      });
-                                    }
-                                  }}
-                                  style={{ backgroundColor: swatch.hex }}
-                                  className={`relative flex h-6 w-full items-center justify-center rounded border transition-transform hover:scale-105 cursor-pointer ${
-                                    isSelected
-                                      ? 'border-zinc-900 ring-2 ring-[#8C5A32] ring-offset-1 dark:border-white dark:ring-[#C68B59]'
-                                      : 'border-black/20 dark:border-white/15'
-                                  }`}
-                                >
-                                  {isSelected && (
-                                    <Check
-                                      className="h-3 w-3 text-white drop-shadow-[0_1px_1px_rgba(0,0,0,0.85)]"
-                                      aria-hidden="true"
-                                    />
-                                  )}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-
-                        <div className="grid grid-cols-3 gap-1.5 text-[10px] text-zinc-600 dark:text-zinc-300">
-                          <label
-                            onClick={() => setActiveColorSlot('primary')}
-                            className={`flex flex-col items-center gap-1 rounded border bg-white p-1 cursor-pointer dark:bg-zinc-900 ${
-                              activeColorSlot === 'primary'
-                                ? 'border-[#8C5A32] dark:border-[#C68B59]'
-                                : 'border-[#DCDAD3] dark:border-zinc-700'
-                            }`}
-                          >
-                            <span className="font-semibold">Primario</span>
-                            <input
-                              type="color"
-                              value={draftPrimaryColor}
-                              onFocus={() => setActiveColorSlot('primary')}
-                              onChange={(e) => {
-                                const nextColor = e.target.value;
-                                setDraftPrimaryColor(nextColor);
-                                if (activeCustomPreset) {
-                                  onSaveCustomTheme({
-                                    ...activeCustomPreset,
-                                    name: draftThemeName.trim() || activeCustomPreset.name,
-                                    primaryColor: nextColor,
-                                    secondaryColor: draftSecondaryColor,
-                                    backgroundColor: draftBackgroundColor,
-                                  });
-                                }
-                              }}
-                              className="h-5 w-full cursor-pointer rounded border-0 bg-transparent p-0"
-                            />
-                          </label>
-                          <label
-                            onClick={() => setActiveColorSlot('secondary')}
-                            className={`flex flex-col items-center gap-1 rounded border bg-white p-1 cursor-pointer dark:bg-zinc-900 ${
-                              activeColorSlot === 'secondary'
-                                ? 'border-[#8C5A32] dark:border-[#C68B59]'
-                                : 'border-[#DCDAD3] dark:border-zinc-700'
-                            }`}
-                          >
-                            <span className="font-semibold">Tarjetas</span>
-                            <input
-                              type="color"
-                              value={draftSecondaryColor}
-                              onFocus={() => setActiveColorSlot('secondary')}
-                              onChange={(e) => {
-                                const nextColor = e.target.value;
-                                setDraftSecondaryColor(nextColor);
-                                if (activeCustomPreset) {
-                                  onSaveCustomTheme({
-                                    ...activeCustomPreset,
-                                    name: draftThemeName.trim() || activeCustomPreset.name,
-                                    primaryColor: draftPrimaryColor,
-                                    secondaryColor: nextColor,
-                                    backgroundColor: draftBackgroundColor,
-                                  });
-                                }
-                              }}
-                              className="h-5 w-full cursor-pointer rounded border-0 bg-transparent p-0"
-                            />
-                          </label>
-                          <label
-                            onClick={() => setActiveColorSlot('background')}
-                            className={`flex flex-col items-center gap-1 rounded border bg-white p-1 cursor-pointer dark:bg-zinc-900 ${
-                              activeColorSlot === 'background'
-                                ? 'border-[#8C5A32] dark:border-[#C68B59]'
-                                : 'border-[#DCDAD3] dark:border-zinc-700'
-                            }`}
-                          >
-                            <span className="font-semibold">Fondo</span>
-                            <input
-                              type="color"
-                              value={draftBackgroundColor}
-                              onFocus={() => setActiveColorSlot('background')}
-                              onChange={(e) => {
-                                const nextColor = e.target.value;
-                                setDraftBackgroundColor(nextColor);
-                                if (activeCustomPreset) {
-                                  onSaveCustomTheme({
-                                    ...activeCustomPreset,
-                                    name: draftThemeName.trim() || activeCustomPreset.name,
-                                    primaryColor: draftPrimaryColor,
-                                    secondaryColor: draftSecondaryColor,
-                                    backgroundColor: nextColor,
-                                  });
-                                }
-                              }}
-                              className="h-5 w-full cursor-pointer rounded border-0 bg-transparent p-0"
-                            />
-                          </label>
-                        </div>
-
-                        <div className="flex items-center gap-1.5 pt-0.5">
-                          {activeCustomPreset && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                onSaveCustomTheme({
-                                  ...activeCustomPreset,
-                                  name:
-                                    draftThemeName.trim() ||
-                                    activeCustomPreset.name,
-                                  primaryColor: draftPrimaryColor,
-                                  secondaryColor: draftSecondaryColor,
-                                  backgroundColor: draftBackgroundColor,
-                                })
-                              }
-                              className="inline-flex flex-1 items-center justify-center gap-1 rounded border border-[#DCDAD3] bg-white px-2 py-1 text-[10.5px] font-semibold text-zinc-800 hover:bg-zinc-100 cursor-pointer dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-700"
-                            >
-                              <Save className="h-3 w-3" />
-                              <span>Actualizar</span>
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            disabled={customThemes.length >= 3}
-                            onClick={() =>
-                              onCreateCustomTheme({
-                                name:
-                                  draftThemeName.trim() ||
-                                  `Tema ${customThemes.length + 1}`,
-                                primaryColor: draftPrimaryColor,
-                                secondaryColor: draftSecondaryColor,
-                                backgroundColor: draftBackgroundColor,
-                              })
-                            }
-                            title={
-                              customThemes.length >= 3
-                                ? 'Máximo 3 temas locales guardados'
-                                : 'Guardar como un nuevo tema local'
-                            }
-                            className="inline-flex flex-1 items-center justify-center gap-1 rounded bg-zinc-900 px-2 py-1 text-[10.5px] font-semibold text-white hover:bg-zinc-800 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer dark:bg-zinc-100 dark:text-zinc-900"
-                          >
-                            <Plus className="h-3 w-3" />
-                            <span>Nuevo ({customThemes.length}/3)</span>
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  )}
                 </div>
 
                 {/* Selector compartido de frecuencia de auto-refresco (visible en todas las pestañas con Archivo) */}

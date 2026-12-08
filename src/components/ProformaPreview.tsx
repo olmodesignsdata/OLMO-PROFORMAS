@@ -26,6 +26,8 @@ import {
   VisualReferenceSize,
 } from '../types/proforma';
 import {
+  clampFooterLogoHeightPx,
+  clampFooterLogoWidthPx,
   clampVisualReferenceHeightPx,
   clampVisualReferenceWidthPct,
   EditableTableColumnKey,
@@ -36,6 +38,7 @@ import {
   getCompanyHeaderLines,
   getCurrencyCode,
   getEditableTableColumnKeys,
+  getFooterLogoDimensionsPx,
   getVisualReferenceBoxHeightPx,
   getVisualReferenceWidthPct,
   isProformaDraft,
@@ -81,6 +84,7 @@ interface ProformaPreviewProps {
     proformaType: ProformaType,
     widths: TableColumnWidths
   ) => void;
+  onUpdateFooterLogo?: (logoId: string, patch: Partial<LogoAsset>) => void;
   onNavigateToEditorSection?: (tab: EditorTab, targetKey: string) => void;
   translationOptions?: DocumentTranslationOptions;
   onChangeTranslationOptions?: (next: DocumentTranslationOptions) => void;
@@ -99,6 +103,7 @@ export function ProformaPreview({
   onUpdateVisualReference,
   onReorderVisualReferences,
   onChangeTableColumnWidths,
+  onUpdateFooterLogo,
   onNavigateToEditorSection,
   translationOptions = DEFAULT_DOCUMENT_TRANSLATION_OPTIONS,
   onChangeTranslationOptions,
@@ -108,6 +113,7 @@ export function ProformaPreview({
   const [draggedRefId, setDraggedRefId] = useState<string | null>(null);
   const [dragOverRefId, setDragOverRefId] = useState<string | null>(null);
   const [resizingRefId, setResizingRefId] = useState<string | null>(null);
+  const [resizingFooterLogoId, setResizingFooterLogoId] = useState<string | null>(null);
   const [resizingColKey, setResizingColKey] = useState<EditableTableColumnKey | null>(null);
 
   type VisualRefCorner = 'nw' | 'ne' | 'sw' | 'se';
@@ -122,6 +128,15 @@ export function ProformaPreview({
     startWidthPct: number;
     startHeightPx: number;
     rowWidthPx: number;
+    zoomFactor: number;
+  } | null>(null);
+
+  const footerLogoResizeSessionRef = useRef<{
+    logoId: string;
+    startX: number;
+    startY: number;
+    startWidthPx: number;
+    startHeightPx: number;
     zoomFactor: number;
   } | null>(null);
 
@@ -163,6 +178,21 @@ export function ProformaPreview({
         return;
       }
 
+      const fSession = footerLogoResizeSessionRef.current;
+      if (fSession && onUpdateFooterLogo) {
+        const scale = Math.max(0.25, fSession.zoomFactor);
+        const dxPx = (e.clientX - fSession.startX) / scale;
+        const dyPx = (e.clientY - fSession.startY) / scale;
+        const nextWidthPx = clampFooterLogoWidthPx(fSession.startWidthPx + dxPx);
+        const nextHeightPx = clampFooterLogoHeightPx(fSession.startHeightPx + dyPx);
+        suppressClickUntilRef.current = Date.now() + 250;
+        onUpdateFooterLogo(fSession.logoId, {
+          customWidthPx: nextWidthPx,
+          customHeightPx: nextHeightPx,
+        });
+        return;
+      }
+
       const session = resizeSessionRef.current;
       if (!session || !onUpdateVisualReference) return;
 
@@ -194,6 +224,11 @@ export function ProformaPreview({
         setResizingColKey(null);
         suppressClickUntilRef.current = Date.now() + 250;
       }
+      if (footerLogoResizeSessionRef.current) {
+        footerLogoResizeSessionRef.current = null;
+        setResizingFooterLogoId(null);
+        suppressClickUntilRef.current = Date.now() + 250;
+      }
       if (resizeSessionRef.current) {
         resizeSessionRef.current = null;
         setResizingRefId(null);
@@ -207,7 +242,27 @@ export function ProformaPreview({
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerup', handlePointerUp);
     };
-  }, [onUpdateVisualReference, onChangeTableColumnWidths]);
+  }, [onUpdateVisualReference, onChangeTableColumnWidths, onUpdateFooterLogo]);
+
+  const startResizeFooterLogo = (
+    logo: LogoAsset,
+    e: ReactPointerEvent<HTMLButtonElement>
+  ) => {
+    if (!onUpdateFooterLogo) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const dims = getFooterLogoDimensionsPx(logo);
+    const zoomFactor = !compactReadOnly ? zoom / 100 : 1;
+    setResizingFooterLogoId(logo.id);
+    footerLogoResizeSessionRef.current = {
+      logoId: logo.id,
+      startX: e.clientX,
+      startY: e.clientY,
+      startWidthPx: dims.widthPx,
+      startHeightPx: dims.heightPx,
+      zoomFactor,
+    };
+  };
 
   const startResizeVisualRef = (
     ref: VisualReferenceItem,
@@ -330,10 +385,95 @@ export function ProformaPreview({
   };
 
   const effectiveMainLogo = mainLogo?.dataUrl ? mainLogo : DEFAULT_OLMO_MAIN_LOGO;
-  const activeFooterLogos = footerLogos.filter(
+  const rawFooterLogos = Array.isArray(viewData.additionalLogos)
+    ? viewData.additionalLogos
+    : footerLogos;
+  const activeFooterLogos = rawFooterLogos.filter(
     (logo): logo is LogoAsset => logo !== null && Boolean(logo.dataUrl)
   );
   const companyHeaderLines = getCompanyHeaderLines(viewData.company);
+
+  const renderFooterLogosBand = (
+    isThumbnail: boolean,
+    allowResizeHandles: boolean
+  ) => {
+    if (activeFooterLogos.length === 0) return null;
+    const logosNav = getClickableSectionProps(
+      'cliente',
+      'section-logos',
+      'Logos de Pie de Página',
+      isThumbnail
+    );
+    const canDragResize =
+      allowResizeHandles &&
+      !isThumbnail &&
+      !compactReadOnly &&
+      Boolean(onUpdateFooterLogo);
+
+    return (
+      <div className="mb-3">
+        <div
+          onClick={logosNav.onClick}
+          title={logosNav.title}
+          className={`flex flex-wrap items-center gap-4 ${logosNav.className ?? ''}`}
+        >
+          {activeFooterLogos.map((logo) => {
+            const dims = getFooterLogoDimensionsPx(logo);
+            const isResizingLogo =
+              canDragResize && resizingFooterLogoId === logo.id;
+            return (
+              <div
+                key={logo.id}
+                style={{
+                  width: `${dims.widthPx}px`,
+                  height: `${dims.heightPx}px`,
+                }}
+                className={`group/flogo relative flex shrink-0 items-center justify-start transition-shadow ${
+                  isResizingLogo
+                    ? 'rounded-xs ring-1 ring-[#8C5A32] bg-[#FAF9F6]/60'
+                    : canDragResize
+                      ? 'rounded-xs hover:ring-1 hover:ring-[#8C5A32]/40'
+                      : ''
+                }`}
+              >
+                <ResilientImage
+                  src={logo.dataUrl}
+                  alt={logo.name || 'Logo aliado'}
+                  crossOrigin="anonymous"
+                  style={{
+                    maxWidth: `${dims.widthPx}px`,
+                    maxHeight: `${dims.heightPx}px`,
+                  }}
+                  className="w-auto h-auto object-contain object-left select-none"
+                />
+                {isResizingLogo && (
+                  <span className="no-print pointer-events-none absolute -top-5 left-0 rounded bg-zinc-900/85 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-white tabular-nums whitespace-nowrap shadow-xs">
+                    {dims.widthPx}×{dims.heightPx}px
+                  </span>
+                )}
+                {canDragResize && (
+                  <button
+                    type="button"
+                    onClick={(e) => e.stopPropagation()}
+                    onPointerDown={(e) => startResizeFooterLogo(logo, e)}
+                    title="Arrastra desde esta esquina para cambiar el tamaño del logo"
+                    aria-label={`Redimensionar logo ${logo.name || 'aliado'}`}
+                    className={`no-print absolute -right-1 -bottom-1 z-10 flex h-3 w-3 cursor-nwse-resize items-center justify-center rounded-xs border border-[#8C5A32] bg-white shadow-xs transition-opacity ${
+                      isResizingLogo
+                        ? 'opacity-100'
+                        : 'opacity-0 group-hover/flogo:opacity-100'
+                    }`}
+                  >
+                    <span className="h-1 w-1 rounded-full bg-[#8C5A32]" />
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    );
+  };
 
   const loadedVisualRefs = [...(viewData.visualReferences ?? [])]
     .filter((ref) => isVisualReferenceActive(ref))
@@ -1063,35 +1203,7 @@ export function ProformaPreview({
 
         {/* Pie Página 1 */}
         <footer className="mt-8 border-t border-[#E5E4DF] pt-3 text-[10.5px] text-zinc-500">
-          {activeFooterLogos.length > 0 && (() => {
-            const logosNav = getClickableSectionProps(
-              'cliente',
-              'section-logos',
-              'Logos de Pie de Página',
-              isThumbnail
-            );
-            return (
-              <div
-                onClick={logosNav.onClick}
-                title={logosNav.title}
-                className={`mb-3 flex flex-wrap items-center gap-5 ${logosNav.className ?? ''}`}
-              >
-                {activeFooterLogos.map((logo) => (
-                  <div
-                    key={logo.id}
-                    className="flex h-8 max-w-[125px] items-center"
-                  >
-                    <ResilientImage
-                      src={logo.dataUrl}
-                      alt={logo.name || 'Logo aliado'}
-                      crossOrigin="anonymous"
-                      className="max-h-8 max-w-[125px] w-auto h-auto object-contain object-left"
-                    />
-                  </div>
-                ))}
-              </div>
-            );
-          })()}
+          {renderFooterLogosBand(isThumbnail, true)}
           <div className="flex items-center justify-end gap-4">
             <span className="font-mono tabular-nums whitespace-nowrap">
               {`Proforma ${isEnglish ? `No. ${viewData.consecutivo}` : formatProformaNumberLabel(viewData)}`} · {docLabels.pageLabel} 1 {docLabels.ofLabel}{' '}
@@ -1451,23 +1563,7 @@ export function ProformaPreview({
         </div>
 
         <footer className="mt-8 border-t border-[#E5E4DF] pt-3 text-[10.5px] text-zinc-500">
-          {activeFooterLogos.length > 0 && (
-            <div className="mb-3 flex flex-wrap items-center gap-5">
-              {activeFooterLogos.map((logo) => (
-                <div
-                  key={logo.id}
-                  className="flex h-8 max-w-[125px] items-center"
-                >
-                  <ResilientImage
-                    src={logo.dataUrl}
-                    alt={logo.name || 'Logo aliado'}
-                    crossOrigin="anonymous"
-                    className="max-h-8 max-w-[125px] w-auto h-auto object-contain object-left"
-                  />
-                </div>
-              ))}
-            </div>
-          )}
+          {renderFooterLogosBand(isThumbnail, false)}
           <div className="flex items-center justify-end gap-4">
             <span className="font-mono tabular-nums whitespace-nowrap">
               {`Proforma ${isEnglish ? `No. ${viewData.consecutivo}` : formatProformaNumberLabel(viewData)}`} · {docLabels.pageLabel}{' '}
@@ -1556,8 +1652,8 @@ export function ProformaPreview({
               >
                 <h2 className="inline-block border-b-2 border-[#8C5A32] pb-1 text-[12px] font-bold tracking-wider text-zinc-900">
                   {isEnglish
-                    ? 'GENERAL TECHNICAL SPECIFICATIONS & CABINETRY FINISHES'
-                    : 'ESPECIFICACIONES TÉCNICAS GENERALES Y ACABADOS DE MOBILIARIO'}
+                    ? 'GENERAL TECHNICAL SPECIFICATIONS & PRODUCT FINISHES'
+                    : 'ESPECIFICACIONES TECNICAS GENERALES Y ACABADOS DE PRODUCTOS'}
                 </h2>
                 <div className="mt-3.5 w-full max-w-none space-y-4">
                   {viewData.specBlocks.map((block) => (
@@ -1588,23 +1684,7 @@ export function ProformaPreview({
 
         {/* Pie Página 2 */}
         <footer className="mt-8 border-t border-[#E5E4DF] pt-3 text-[10.5px] text-zinc-500">
-          {activeFooterLogos.length > 0 && (
-            <div className="mb-3 flex flex-wrap items-center gap-5">
-              {activeFooterLogos.map((logo) => (
-                <div
-                  key={logo.id}
-                  className="flex h-8 max-w-[125px] items-center"
-                >
-                  <ResilientImage
-                    src={logo.dataUrl}
-                    alt={logo.name || 'Logo aliado'}
-                    crossOrigin="anonymous"
-                    className="max-h-8 max-w-[125px] w-auto h-auto object-contain object-left"
-                  />
-                </div>
-              ))}
-            </div>
-          )}
+          {renderFooterLogosBand(isThumbnail, false)}
           <div className="flex items-center justify-end gap-4">
             <span className="font-mono tabular-nums whitespace-nowrap">
               {`Proforma ${isEnglish ? `No. ${viewData.consecutivo}` : formatProformaNumberLabel(viewData)}`} · {docLabels.pageLabel}{' '}
@@ -1875,23 +1955,7 @@ export function ProformaPreview({
 
           {/* Pie Página 3 */}
           <footer className="mt-8 border-t border-[#E5E4DF] pt-3 text-[10.5px] text-zinc-500">
-            {activeFooterLogos.length > 0 && (
-              <div className="mb-3 flex flex-wrap items-center gap-5">
-                {activeFooterLogos.map((logo) => (
-                  <div
-                    key={logo.id}
-                    className="flex h-8 max-w-[125px] items-center"
-                  >
-                    <ResilientImage
-                      src={logo.dataUrl}
-                      alt={logo.name || 'Logo aliado'}
-                      crossOrigin="anonymous"
-                      className="max-h-8 max-w-[125px] w-auto h-auto object-contain object-left"
-                    />
-                  </div>
-                ))}
-              </div>
-            )}
+            {renderFooterLogosBand(isThumbnail, false)}
             <div className="flex items-center justify-end gap-4">
               <span className="font-mono tabular-nums whitespace-nowrap">
                 {`Proforma ${isEnglish ? `No. ${viewData.consecutivo}` : formatProformaNumberLabel(viewData)}`} · {docLabels.pageLabel}{' '}

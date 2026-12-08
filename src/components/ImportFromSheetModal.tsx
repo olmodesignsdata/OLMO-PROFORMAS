@@ -23,6 +23,7 @@ import {
   formatDateSpanish,
   formatMoney,
   formatProformaNumberLabel,
+  resolveFooterLogosForData,
 } from '../utils/formatters';
 import {
   clampPreviewZoom,
@@ -437,7 +438,7 @@ export function ImportFromSheetModal({
                             data={previewData}
                             totals={previewTotals}
                             mainLogo={effectiveMainLogo}
-                            footerLogos={footerLogos}
+                            footerLogos={resolveFooterLogosForData(previewData)}
                             compactReadOnly
                             idPrefix="import-sheet-preview-"
                           />

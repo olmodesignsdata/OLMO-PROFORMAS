@@ -19,7 +19,6 @@ import {
   ClientsImportConfig,
   CloudSyncConfig,
   CompanyInfo,
-  CustomThemePreset,
   DocumentTranslationOptions,
   GoogleSheetsConfig,
   LogoAsset,
@@ -54,8 +53,6 @@ const KEYS = {
   NOTIFICATIONS_ENABLED: 'olmo_proforma_notifications_enabled_v1',
   NOTIFICATION_STATE: 'olmo_proforma_notification_state_v1',
   THEME_MODE: 'olmo_proforma_theme_mode_v1',
-  CUSTOM_THEMES: 'olmo_proforma_custom_themes_v1',
-  ACTIVE_CUSTOM_THEME_ID: 'olmo_proforma_active_custom_theme_v1',
   HISTORY_SIDE_PREVIEW_ENABLED: 'olmo_proforma_history_side_preview_v1',
   INTEGRATION_TAB_ENABLED: 'olmo_proforma_integration_tab_enabled_v1',
   ACTIVE_PROFORMA_CONFIRMED: 'olmo_proforma_active_confirmed_v1',
@@ -594,24 +591,30 @@ export function saveMainLogo(logo: LogoAsset | null): boolean {
 export function loadFooterLogos(): Array<LogoAsset | null> {
   try {
     const raw = localStorage.getItem(KEYS.FOOTER_LOGOS);
-    if (!raw) return [null, null, null];
+    if (!raw) return [];
     const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [null, null, null];
-    return [0, 1, 2].map((i) => {
-      const item = parsed[i];
-      if (item && typeof item.dataUrl === 'string' && item.dataUrl.trim()) {
-        return item as LogoAsset;
-      }
-      return null;
-    });
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is LogoAsset =>
+        item !== null &&
+        typeof item === 'object' &&
+        typeof item.dataUrl === 'string' &&
+        item.dataUrl.trim().length > 0
+    );
   } catch {
-    return [null, null, null];
+    return [];
   }
 }
 
 export function saveFooterLogos(logos: Array<LogoAsset | null>): boolean {
   try {
-    const normalized = [0, 1, 2].map((i) => logos[i] ?? null);
+    const normalized = logos.filter(
+      (item): item is LogoAsset =>
+        item !== null &&
+        typeof item === 'object' &&
+        typeof item.dataUrl === 'string' &&
+        item.dataUrl.trim().length > 0
+    );
     localStorage.setItem(KEYS.FOOTER_LOGOS, JSON.stringify(normalized));
     return true;
   } catch {
@@ -868,12 +871,7 @@ export function saveAranTemplatesCache(templates: AranSpecTemplate[]): void {
 export function loadThemeMode(): ThemeMode {
   try {
     const raw = localStorage.getItem(KEYS.THEME_MODE);
-    if (
-      raw === 'light' ||
-      raw === 'dark' ||
-      raw === 'grayscale' ||
-      raw === 'custom'
-    ) {
+    if (raw === 'light' || raw === 'dark' || raw === 'grayscale') {
       return raw;
     }
     return 'light';
@@ -885,75 +883,6 @@ export function loadThemeMode(): ThemeMode {
 export function saveThemeMode(mode: ThemeMode): void {
   try {
     localStorage.setItem(KEYS.THEME_MODE, mode);
-  } catch {
-    // ignore
-  }
-}
-
-export const MAX_CUSTOM_THEMES = 3;
-
-export const DEFAULT_CUSTOM_THEMES: CustomThemePreset[] = [
-  {
-    id: 'custom-1',
-    name: 'Terracota OLMO',
-    primaryColor: '#8C5A32',
-    secondaryColor: '#FFFFFF',
-    backgroundColor: '#F3F2EE',
-  },
-];
-
-function isValidHexColor(val: unknown): val is string {
-  return typeof val === 'string' && /^#[0-9A-Fa-f]{6}$/.test(val.trim());
-}
-
-export function loadCustomThemes(): CustomThemePreset[] {
-  try {
-    const raw = localStorage.getItem(KEYS.CUSTOM_THEMES);
-    if (!raw) return DEFAULT_CUSTOM_THEMES.map((t) => ({ ...t }));
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) {
-      return DEFAULT_CUSTOM_THEMES.map((t) => ({ ...t }));
-    }
-    const valid = parsed
-      .filter(
-        (item): item is CustomThemePreset =>
-          Boolean(item) &&
-          typeof item.id === 'string' &&
-          item.id.trim().length > 0 &&
-          typeof item.name === 'string' &&
-          isValidHexColor(item.primaryColor) &&
-          isValidHexColor(item.secondaryColor) &&
-          isValidHexColor(item.backgroundColor)
-      )
-      .slice(0, MAX_CUSTOM_THEMES);
-    return valid.length > 0 ? valid : DEFAULT_CUSTOM_THEMES.map((t) => ({ ...t }));
-  } catch {
-    return DEFAULT_CUSTOM_THEMES.map((t) => ({ ...t }));
-  }
-}
-
-export function saveCustomThemes(themes: CustomThemePreset[]): CustomThemePreset[] {
-  const safe = themes.slice(0, MAX_CUSTOM_THEMES);
-  try {
-    localStorage.setItem(KEYS.CUSTOM_THEMES, JSON.stringify(safe));
-  } catch {
-    // ignore
-  }
-  return safe;
-}
-
-export function loadActiveCustomThemeId(): string {
-  try {
-    const raw = localStorage.getItem(KEYS.ACTIVE_CUSTOM_THEME_ID);
-    return raw && raw.trim() ? raw.trim() : DEFAULT_CUSTOM_THEMES[0].id;
-  } catch {
-    return DEFAULT_CUSTOM_THEMES[0].id;
-  }
-}
-
-export function saveActiveCustomThemeId(themeId: string): void {
-  try {
-    localStorage.setItem(KEYS.ACTIVE_CUSTOM_THEME_ID, themeId);
   } catch {
     // ignore
   }

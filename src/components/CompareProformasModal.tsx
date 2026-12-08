@@ -3,8 +3,6 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   DEFAULT_OLMO_MAIN_LOGO,
   getProformaTypeMeta,
-  GRIFERIA_AUTO_FOOTER_LOGOS,
-  isAutoGriferiaFooterLogo,
 } from '../data/defaults';
 import {
   ComputedTotals,
@@ -49,17 +47,10 @@ function resolveFooterLogosForProforma(
   data: ProformaData,
   baseFooterLogos: Array<LogoAsset | null>
 ): Array<LogoAsset | null> {
-  if (data.proformaType === 'griferia') {
-    const hasCustomNonAuto = baseFooterLogos.some(
-      (logo) => logo !== null && !isAutoGriferiaFooterLogo(logo)
-    );
-    return hasCustomNonAuto
-      ? baseFooterLogos
-      : [...GRIFERIA_AUTO_FOOTER_LOGOS, null];
+  if (Array.isArray(data.additionalLogos)) {
+    return data.additionalLogos;
   }
-  return baseFooterLogos.map((logo) =>
-    logo && isAutoGriferiaFooterLogo(logo) ? null : logo
-  );
+  return baseFooterLogos;
 }
 
 export function CompareProformasModal({

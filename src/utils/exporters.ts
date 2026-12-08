@@ -23,6 +23,7 @@ import {
   formatProformaNumberLabel,
   getCompanyHeaderLines,
   getCurrencyCode,
+  getFooterLogoDimensionsMm,
   getVisualReferenceBoxHeightPx,
   getVisualReferenceWidthPct,
   isProformaDraft,
@@ -287,20 +288,25 @@ export async function generateProformaPDF(
     customMainRaster ??
     (isDefaultMainLogo ? null : await rasterizeLogoForPdf(DEFAULT_OLMO_MAIN_LOGO));
 
-  const loadedFooterAssets = footerLogos.filter(
+  const rawFooterList = Array.isArray(data.additionalLogos)
+    ? data.additionalLogos
+    : footerLogos;
+  const loadedFooterAssets = rawFooterList.filter(
     (item): item is LogoAsset => item !== null && Boolean(item.dataUrl)
   );
-  const rasterFooterResults = await Promise.all(
-    loadedFooterAssets.map(async (l) => {
-      const raster = await rasterizeLogoForPdf(l);
-      if (!raster && !l.dataUrl.startsWith('data:')) {
-        skippedExternalImages++;
-      }
-      return raster;
-    })
-  );
-  const rasterFooterLogos = rasterFooterResults.filter(
-    (item): item is RasterizedPdfLogo => item !== null
+  const rasterFooterEntries = (
+    await Promise.all(
+      loadedFooterAssets.map(async (asset) => {
+        const raster = await rasterizeLogoForPdf(asset);
+        if (!raster && !asset.dataUrl.startsWith('data:')) {
+          skippedExternalImages++;
+        }
+        return raster ? { asset, raster } : null;
+      })
+    )
+  ).filter(
+    (item): item is { asset: LogoAsset; raster: RasterizedPdfLogo } =>
+      item !== null
   );
 
   const rasterItemImages: Array<RasterizedPdfLogo | null> =
@@ -391,8 +397,61 @@ export async function generateProformaPDF(
     }
   }
 
-  const hasFooterLogos = rasterFooterLogos.length > 0;
-  const bottomReservedMm = hasFooterLogos ? 26 : 20;
+  const footerGapX = 4.5;
+  const footerGapY = 2.2;
+  const footerRows: Array<{
+    items: Array<{ dataUrl: string; w: number; h: number }>;
+    rowH: number;
+  }> = [];
+  let currentFooterRow: Array<{ dataUrl: string; w: number; h: number }> = [];
+  let currentFooterRowW = 0;
+  let currentFooterRowH = 0;
+
+  rasterFooterEntries.forEach(({ asset, raster }) => {
+    const dims = getFooterLogoDimensionsMm(asset);
+    const fitted = fitLogoInBox(
+      raster.width,
+      raster.height,
+      Math.min(contentWidth, dims.maxW),
+      dims.maxH
+    );
+    const neededW =
+      currentFooterRow.length > 0 ? fitted.w + footerGapX : fitted.w;
+    if (
+      currentFooterRow.length > 0 &&
+      currentFooterRowW + neededW > contentWidth
+    ) {
+      footerRows.push({ items: currentFooterRow, rowH: currentFooterRowH });
+      currentFooterRow = [{ dataUrl: raster.dataUrl, w: fitted.w, h: fitted.h }];
+      currentFooterRowW = fitted.w;
+      currentFooterRowH = fitted.h;
+    } else {
+      currentFooterRow.push({
+        dataUrl: raster.dataUrl,
+        w: fitted.w,
+        h: fitted.h,
+      });
+      currentFooterRowW += neededW;
+      currentFooterRowH = Math.max(currentFooterRowH, fitted.h);
+    }
+  });
+  if (currentFooterRow.length > 0) {
+    footerRows.push({ items: currentFooterRow, rowH: currentFooterRowH });
+  }
+
+  const hasFooterLogos = footerRows.length > 0;
+  const footerLogosBlockH = hasFooterLogos
+    ? footerRows.reduce((sum, r) => sum + r.rowH, 0) +
+      footerGapY * Math.max(0, footerRows.length - 1)
+    : 0;
+  const footerBandTopPadding = 1.8;
+  const pageNumBandH = 10.5;
+  const footerTotalHeightMm = hasFooterLogos
+    ? footerBandTopPadding + footerLogosBlockH + pageNumBandH
+    : 13.5;
+  const bottomReservedMm = hasFooterLogos
+    ? Math.max(26, Math.ceil(footerTotalHeightMm + 4.5))
+    : 20;
 
   const isDraftDoc = isProformaDraft(data);
   const draftDisplayLabel = formatProformaNumberLabel(data);
@@ -1138,8 +1197,8 @@ export async function generateProformaPDF(
   doc.setTextColor(...charcoal);
   doc.text(
     isEnglish
-      ? 'GENERAL TECHNICAL SPECIFICATIONS & CABINETRY FINISHES'
-      : 'ESPECIFICACIONES TÉCNICAS GENERALES Y ACABADOS DE MOBILIARIO',
+      ? 'GENERAL TECHNICAL SPECIFICATIONS & PRODUCT FINISHES'
+      : 'ESPECIFICACIONES TECNICAS GENERALES Y ACABADOS DE PRODUCTOS',
     margin,
     y
   );
@@ -1381,8 +1440,14 @@ export async function generateProformaPDF(
   }
 
   // Firmas al pie de página 3
-  const signatureBlockY = Math.max(y + 12, pageHeight - (hasFooterLogos ? 60 : 54));
-  if (signatureBlockY + 34 > pageHeight - (hasFooterLogos ? 24 : 16)) {
+  const signatureBlockY = Math.max(
+    y + 12,
+    pageHeight - (hasFooterLogos ? footerTotalHeightMm + 38.5 : 54)
+  );
+  if (
+    signatureBlockY + 34 >
+    pageHeight - (hasFooterLogos ? footerTotalHeightMm + 2.5 : 16)
+  ) {
     doc.addPage();
     drawContinuationHeader(
       isEnglish ? 'Acceptance & Signatures' : 'Aceptación y Firmas'
@@ -1483,41 +1548,32 @@ export async function generateProformaPDF(
     doc.setPage(i);
 
     if (hasFooterLogos) {
-      const dividerY = pageHeight - 21.5;
+      const dividerY = pageHeight - footerTotalHeightMm;
       doc.setDrawColor(...lightBorder);
       doc.setLineWidth(0.25);
       doc.line(margin, dividerY, pageWidth - margin, dividerY);
 
-      const logoBandTopY = pageHeight - 20;
-      const logoMaxH = 7.2;
-      const logoMaxW = 28;
-      const logoGap = 5.5;
-      let logoCursorX = margin;
-
-      rasterFooterLogos.forEach((fLogo) => {
-        const fitted = fitLogoInBox(
-          fLogo.width,
-          fLogo.height,
-          logoMaxW,
-          logoMaxH
-        );
-        if (logoCursorX + fitted.w <= pageWidth - margin) {
-          const drawY = logoBandTopY + (logoMaxH - fitted.h) / 2;
+      let rowTopY = dividerY + footerBandTopPadding;
+      footerRows.forEach((row) => {
+        let logoCursorX = margin;
+        row.items.forEach((fLogo) => {
+          const drawY = rowTopY + (row.rowH - fLogo.h) / 2;
           doc.addImage(
             fLogo.dataUrl,
             'PNG',
             logoCursorX,
             drawY,
-            fitted.w,
-            fitted.h,
+            fLogo.w,
+            fLogo.h,
             undefined,
             'FAST'
           );
-          logoCursorX += fitted.w + logoGap;
-        }
+          logoCursorX += fLogo.w + footerGapX;
+        });
+        rowTopY += row.rowH + footerGapY;
       });
 
-      const footerY = pageHeight - 8.5;
+      const footerY = pageHeight - 7.5;
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(7.5);
       doc.setTextColor(...mutedText);
