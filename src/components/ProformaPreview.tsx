@@ -14,6 +14,7 @@ import {
 import {
   DEFAULT_OLMO_MAIN_LOGO,
   resolveShowProductImageColumn,
+  resolveTerminosBlocks,
 } from '../data/defaults';
 import {
   ComputedTotals,
@@ -1513,6 +1514,16 @@ export function ProformaPreview({
               'Términos y Condiciones',
               isThumbnail
             );
+            const termsBlocks = resolveTerminosBlocks(viewData).filter(
+              (b) =>
+                b.titulo.trim() ||
+                b.subtitulo.trim() ||
+                b.contenido.trim()
+            );
+            const isSingleUntitledBlock =
+              termsBlocks.length === 1 &&
+              !termsBlocks[0].titulo.trim() &&
+              !termsBlocks[0].subtitulo.trim();
             return (
               <section
                 onClick={termsNav.onClick}
@@ -1522,9 +1533,38 @@ export function ProformaPreview({
                 <h2 className="inline-block border-b-2 border-[#8C5A32] pb-1 text-[12px] font-bold tracking-wider text-zinc-900">
                   {docLabels.termsSectionTitle}
                 </h2>
-                <div className="mt-3 w-full max-w-none space-y-2.5 text-[11.5px] leading-relaxed text-zinc-700 whitespace-pre-line break-words">
-                  {normalizeSpreadsheetParagraphs(viewData.terminosCondiciones)}
-                </div>
+                {isSingleUntitledBlock ? (
+                  <div className="mt-3 w-full max-w-none space-y-2.5 text-[11.5px] leading-relaxed text-zinc-700 whitespace-pre-line break-words">
+                    {normalizeSpreadsheetParagraphs(termsBlocks[0].contenido)}
+                  </div>
+                ) : (
+                  <div className="mt-3.5 w-full max-w-none space-y-3.5">
+                    {termsBlocks.map((block) => (
+                      <div
+                        key={block.id}
+                        className="proforma-row w-full max-w-none border border-[#E5E4DF]"
+                      >
+                        {(block.titulo.trim() || block.subtitulo.trim()) && (
+                          <div className="border-b border-[#E5E4DF] bg-[#FAF9F6] px-4 py-2">
+                            {block.titulo.trim() && (
+                              <h3 className="text-[11.5px] font-bold text-zinc-900">
+                                {block.titulo}
+                              </h3>
+                            )}
+                            {block.subtitulo.trim() && (
+                              <p className="text-[10.5px] text-zinc-500">
+                                {block.subtitulo}
+                              </p>
+                            )}
+                          </div>
+                        )}
+                        <div className="w-full max-w-none px-4 py-3 text-[11px] leading-relaxed text-zinc-700 whitespace-pre-line break-words">
+                          {normalizeSpreadsheetParagraphs(block.contenido)}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </section>
             );
           })()}

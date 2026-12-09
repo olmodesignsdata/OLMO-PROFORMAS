@@ -70,6 +70,14 @@ export interface SpecBlock {
   contenido: string;
 }
 
+export interface TerminoBlock {
+  id: string;
+  titulo: string;
+  subtitulo: string;
+  contenido: string;
+  tipoCotizacion?: string;
+}
+
 export interface BankAccountInfo {
   entidadBancaria: string;
   nombre: string;
@@ -170,6 +178,7 @@ export interface ProformaData {
   visualReferences?: VisualReferenceItem[];
   taxRate: number;
   terminosCondiciones: string;
+  terminosBlocks?: TerminoBlock[];
   specBlocks: SpecBlock[];
   bankAccount: BankAccountInfo;
   paymentSchedule: PaymentScheduleItem[];

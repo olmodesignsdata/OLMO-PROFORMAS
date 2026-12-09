@@ -43,12 +43,15 @@ import {
   DEFAULT_PAYMENT_SCHEDULE,
   DEFAULT_SPEC_BLOCKS,
   DEFAULT_SPECS_SHEET_URL,
+  DEFAULT_TERMINO_BLOCKS,
   DEFAULT_TERMINOS_CONDICIONES,
   getDefaultShowImageColumn,
+  joinTerminosBlocksToString,
   PRESET_FOOTER_LOGOS,
   PresetFooterLogo,
   PROFORMA_TYPE_OPTIONS,
   resolveShowProductImageColumn,
+  resolveTerminosBlocks,
 } from '../data/defaults';
 import {
   AranSpecTemplate,
@@ -68,6 +71,7 @@ import {
   ProformaType,
   SavedClient,
   SpecBlock,
+  TerminoBlock,
   TerminoTemplate,
   VisualReferenceItem,
   VisualReferenceSize,
@@ -393,7 +397,8 @@ export function EditorPanel({
   const [collapsedProductIds, setCollapsedProductIds] = useState<Record<string, boolean>>({});
   const [highlightedProductId, setHighlightedProductId] = useState<string | null>(null);
   const [selectedAranByBlockId, setSelectedAranByBlockId] = useState<Record<string, string>>({});
-  const [selectedTerminoId, setSelectedTerminoId] = useState('');
+  const [selectedTerminoByBlockId, setSelectedTerminoByBlockId] = useState<Record<string, string>>({});
+  const terminosBlocks = useMemo(() => resolveTerminosBlocks(data), [data]);
 
   const [mainLogoUrlInput, setMainLogoUrlInput] = useState('');
   const [mainLogoUrlLoading, setMainLogoUrlLoading] = useState(false);
@@ -656,9 +661,10 @@ export function EditorPanel({
     }
 
     if (target === 'terminos') {
-      setSelectedTerminoId('');
+      setSelectedTerminoByBlockId({});
       onChange((prev) => ({
         ...prev,
+        terminosBlocks: [],
         terminosCondiciones: '',
       }));
       flashBanner('Se limpiaron los términos y condiciones.');
@@ -1211,20 +1217,43 @@ export function EditorPanel({
       nextType
     );
     const defaultShowImg = getDefaultShowImageColumn(nextType);
+    let updatedFirstBlockId = '';
 
     onChange((prev) => {
       const prevType: ProformaType = prev.proformaType ?? 'mobiliario';
+      let nextTerminosUpdate: Partial<
+        Pick<ProformaData, 'terminosBlocks' | 'terminosCondiciones'>
+      > = {};
+      if (matchedTermino) {
+        const currentBlocks = resolveTerminosBlocks(prev);
+        const normalizedContent = normalizeSpreadsheetParagraphs(
+          matchedTermino.contenido
+        );
+        const firstId =
+          currentBlocks[0]?.id ??
+          `term-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
+        updatedFirstBlockId = firstId;
+        const nextFirstBlock: TerminoBlock = {
+          id: firstId,
+          titulo: matchedTermino.titulo,
+          subtitulo: '',
+          contenido: normalizedContent,
+          tipoCotizacion: matchedTermino.tipoCotizacion,
+        };
+        const nextBlocks =
+          currentBlocks.length > 0
+            ? [nextFirstBlock, ...currentBlocks.slice(1)]
+            : [nextFirstBlock];
+        nextTerminosUpdate = {
+          terminosBlocks: nextBlocks,
+          terminosCondiciones: joinTerminosBlocksToString(nextBlocks),
+        };
+      }
       return {
         ...prev,
         proformaType: nextType,
         showProductImageColumn: defaultShowImg,
-        ...(matchedTermino
-          ? {
-              terminosCondiciones: normalizeSpreadsheetParagraphs(
-                matchedTermino.contenido
-              ),
-            }
-          : {}),
+        ...nextTerminosUpdate,
         items: prev.items.map((item) => {
           if (nextType === 'cielos_pisos') {
             const qty = Number(item.cantidad) > 0 ? Number(item.cantidad) : 1;
@@ -1261,23 +1290,16 @@ export function EditorPanel({
     });
 
     if (matchedTermino) {
-      setSelectedTerminoId(matchedTermino.id);
+      if (updatedFirstBlockId) {
+        setSelectedTerminoByBlockId((prev) => ({
+          ...prev,
+          [updatedFirstBlockId]: matchedTermino.id,
+        }));
+      }
       flashBanner(
         `Términos y condiciones actualizados desde "${matchedTermino.titulo}".`
       );
     }
-  };
-
-  const applyTerminoTemplate = (terminoId: string) => {
-    setSelectedTerminoId(terminoId);
-    if (!terminoId) return;
-    const tpl = terminosTemplates.find((item) => item.id === terminoId);
-    if (!tpl) return;
-    onChange((prev) => ({
-      ...prev,
-      terminosCondiciones: normalizeSpreadsheetParagraphs(tpl.contenido),
-    }));
-    flashBanner(`Términos "${tpl.titulo}" cargados desde TERMINOS_Y_CONDICIONES.`);
   };
 
   const updateItem = (
@@ -1843,6 +1865,103 @@ export function EditorPanel({
     }));
   };
 
+  const updateTerminoBlock = (
+    id: string,
+    field: 'titulo' | 'subtitulo' | 'contenido',
+    value: string
+  ) => {
+    onChange((prev) => {
+      const nextBlocks = resolveTerminosBlocks(prev).map((b) =>
+        b.id === id ? { ...b, [field]: value } : b
+      );
+      return {
+        ...prev,
+        terminosBlocks: nextBlocks,
+        terminosCondiciones: joinTerminosBlocksToString(nextBlocks),
+      };
+    });
+  };
+
+  const addTerminoBlock = () => {
+    const newBlock: TerminoBlock = {
+      id: `term-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      titulo: '',
+      subtitulo: '',
+      contenido: '',
+    };
+    onChange((prev) => {
+      const nextBlocks = [...resolveTerminosBlocks(prev), newBlock];
+      return {
+        ...prev,
+        terminosBlocks: nextBlocks,
+        terminosCondiciones: joinTerminosBlocksToString(nextBlocks),
+      };
+    });
+  };
+
+  const removeTerminoBlock = (id: string) => {
+    setSelectedTerminoByBlockId((prev) => {
+      if (!(id in prev)) return prev;
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
+    onChange((prev) => {
+      const nextBlocks = resolveTerminosBlocks(prev).filter((b) => b.id !== id);
+      return {
+        ...prev,
+        terminosBlocks: nextBlocks,
+        terminosCondiciones: joinTerminosBlocksToString(nextBlocks),
+      };
+    });
+  };
+
+  const moveTerminoBlock = (id: string, direction: 'up' | 'down') => {
+    onChange((prev) => {
+      const list = [...resolveTerminosBlocks(prev)];
+      const idx = list.findIndex((b) => b.id === id);
+      if (idx === -1) return prev;
+      const targetIdx = direction === 'up' ? idx - 1 : idx + 1;
+      if (targetIdx < 0 || targetIdx >= list.length) return prev;
+      [list[idx], list[targetIdx]] = [list[targetIdx], list[idx]];
+      return {
+        ...prev,
+        terminosBlocks: list,
+        terminosCondiciones: joinTerminosBlocksToString(list),
+      };
+    });
+  };
+
+  const applyTerminoTemplateToBlock = (blockId: string, templateId: string) => {
+    setSelectedTerminoByBlockId((prev) => ({
+      ...prev,
+      [blockId]: templateId,
+    }));
+    if (!templateId) return;
+    const tpl = terminosTemplates.find((item) => item.id === templateId);
+    if (!tpl) return;
+
+    onChange((prev) => {
+      const nextBlocks = resolveTerminosBlocks(prev).map((b) =>
+        b.id === blockId
+          ? {
+              ...b,
+              titulo: tpl.titulo,
+              subtitulo: '',
+              tipoCotizacion: tpl.tipoCotizacion,
+              contenido: normalizeSpreadsheetParagraphs(tpl.contenido),
+            }
+          : b
+      );
+      return {
+        ...prev,
+        terminosBlocks: nextBlocks,
+        terminosCondiciones: joinTerminosBlocksToString(nextBlocks),
+      };
+    });
+    flashBanner(`Términos "${tpl.titulo}" aplicados desde TERMINOS_Y_CONDICIONES.`);
+  };
+
   const updateSpecBlock = (
     id: string,
     field: keyof SpecBlock,
@@ -1858,10 +1977,10 @@ export function EditorPanel({
 
   const addSpecBlock = () => {
     const newBlock: SpecBlock = {
-      id: `spec-${Date.now()}`,
-      titulo: 'Nueva Sección Técnica',
-      subtitulo: 'Detalles de materiales y acabados',
-      contenido: '• Detalle técnico o exclusión del mobiliario...',
+      id: `spec-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      titulo: '',
+      subtitulo: '',
+      contenido: '',
     };
     onChange((prev) => ({
       ...prev,
@@ -1880,6 +1999,21 @@ export function EditorPanel({
       ...prev,
       specBlocks: prev.specBlocks.filter((b) => b.id !== id),
     }));
+  };
+
+  const moveSpecBlock = (id: string, direction: 'up' | 'down') => {
+    onChange((prev) => {
+      const list = [...prev.specBlocks];
+      const idx = list.findIndex((b) => b.id === id);
+      if (idx === -1) return prev;
+      const targetIdx = direction === 'up' ? idx - 1 : idx + 1;
+      if (targetIdx < 0 || targetIdx >= list.length) return prev;
+      [list[idx], list[targetIdx]] = [list[targetIdx], list[idx]];
+      return {
+        ...prev,
+        specBlocks: list,
+      };
+    });
   };
 
   const applyAranTemplateToBlock = (blockId: string, templateId: string) => {
@@ -1905,28 +2039,6 @@ export function EditorPanel({
       ),
     }));
     flashBanner(`Plantilla "${tpl.titulo}" aplicada desde ESPECIFICACIONES.`);
-  };
-
-  const addSpecBlockFromAran = (templateId: string) => {
-    if (!templateId) return;
-    const tpl = aranTemplates.find((item) => item.id === templateId);
-    if (!tpl) return;
-    const newId = `spec-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
-    const newBlock: SpecBlock = {
-      id: newId,
-      titulo: tpl.titulo,
-      subtitulo: tpl.subtitulo,
-      contenido: normalizeSpreadsheetParagraphs(tpl.contenido),
-    };
-    setSelectedAranByBlockId((prev) => ({
-      ...prev,
-      [newId]: tpl.id,
-    }));
-    onChange((prev) => ({
-      ...prev,
-      specBlocks: [...prev.specBlocks, newBlock],
-    }));
-    flashBanner(`Bloque "${tpl.titulo}" agregado desde ESPECIFICACIONES.`);
   };
 
   const updateBank = (field: keyof BankAccountInfo, value: string) => {
@@ -5415,7 +5527,26 @@ export function EditorPanel({
               />
             </div>
 
-            {/* Términos y Condiciones (plegable, desplegada por defecto) */}
+            {!isAranConnected && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-red-300 bg-red-50 px-3 py-2 text-[11px] text-red-900 dark:border-red-800 dark:bg-red-950/60 dark:text-red-200">
+                <span className="flex items-center gap-1.5">
+                  <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>
+                    {aranLastMessage ||
+                      'Falta configurar la URL del script "ESPECIFICACIONES" en Integración.'}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  onClick={onGoToIntegration}
+                  className="rounded border border-red-400 bg-white px-2 py-0.5 font-semibold text-red-800 hover:bg-red-100 dark:border-red-700 dark:bg-red-900/50 dark:text-red-100 dark:hover:bg-red-900 cursor-pointer"
+                >
+                  Ir a Integración
+                </button>
+              </div>
+            )}
+
+            {/* Términos y Condiciones (múltiples bloques, plegable) */}
             <div
               data-undo-target="section-terminos"
               className={`scroll-mt-36 ${undoFlashClass('section-terminos')}`}
@@ -5429,91 +5560,208 @@ export function EditorPanel({
                 <span className="font-display text-sm font-semibold text-zinc-900 dark:text-zinc-100">
                   Términos y Condiciones
                 </span>
-                {openSections['section-terminos'] ? (
-                  <ChevronUp className="h-4 w-4 text-zinc-500 dark:text-zinc-400" aria-hidden="true" />
-                ) : (
-                  <ChevronDown className="h-4 w-4 text-zinc-500 dark:text-zinc-400" aria-hidden="true" />
-                )}
+                <span className="flex items-center gap-2 shrink-0">
+                  <span className="text-[11px] text-zinc-500 dark:text-zinc-400 tabular-nums">
+                    {terminosBlocks.length} bloque(s)
+                  </span>
+                  {openSections['section-terminos'] ? (
+                    <ChevronUp className="h-4 w-4 text-zinc-500 dark:text-zinc-400" aria-hidden="true" />
+                  ) : (
+                    <ChevronDown className="h-4 w-4 text-zinc-500 dark:text-zinc-400" aria-hidden="true" />
+                  )}
+                </span>
               </button>
 
               {openSections['section-terminos'] && (
-              <div className="mt-3 space-y-2.5">
-              <div className="flex flex-wrap items-center justify-end gap-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  {renderClearSectionButton(
-                    'terminos',
-                    'Términos y Condiciones',
-                    'Se vaciará el texto actual de Términos y Condiciones y la selección de plantilla.'
+                <div className="mt-3">
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                      Agrega, reordena o carga bloques de términos desde el Sheet dentro de cada bloque.
+                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {renderClearSectionButton(
+                        'terminos',
+                        'Términos y Condiciones',
+                        'Se eliminarán todos los bloques de Términos y Condiciones de esta proforma.'
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedTerminoByBlockId({});
+                          const restored = DEFAULT_TERMINO_BLOCKS.map((b) => ({
+                            ...b,
+                          }));
+                          onChange((prev) => ({
+                            ...prev,
+                            terminosBlocks: restored,
+                            terminosCondiciones: DEFAULT_TERMINOS_CONDICIONES,
+                          }));
+                        }}
+                        className="inline-flex items-center gap-1 text-xs font-medium text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 cursor-pointer"
+                      >
+                        <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                        <span>Restaurar</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={addTerminoBlock}
+                        className="inline-flex items-center gap-1 rounded-md border border-[#DCDAD3] bg-[#FAF9F6] px-2.5 py-1.5 text-xs font-medium text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
+                      >
+                        <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Agregar bloque</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {terminosBlocks.length === 0 ? (
+                    <div className="rounded-lg border border-dashed border-[#DCDAD3] bg-[#FAF9F6] px-4 py-6 text-center dark:border-zinc-700 dark:bg-zinc-800/40">
+                      <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                        No hay bloques de Términos y Condiciones en esta proforma.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={addTerminoBlock}
+                        className="mt-3 inline-flex items-center gap-1 rounded-md border border-[#DCDAD3] bg-white px-3 py-1.5 text-xs font-medium text-zinc-800 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
+                      >
+                        <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Agregar bloque en blanco</span>
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="space-y-4">
+                      {terminosBlocks.map((block, index) => (
+                        <div
+                          key={block.id}
+                          className="rounded-lg border border-[#E5E4DF] p-4 dark:border-zinc-800 dark:bg-zinc-800/30"
+                        >
+                          <div className="mb-3 rounded-md border border-[#E5E4DF] bg-[#FAF9F6] p-2.5 dark:border-zinc-700/80 dark:bg-zinc-900/60">
+                            <label
+                              htmlFor={`terminos-block-select-${block.id}`}
+                              className="mb-1 block text-[11px] font-medium text-zinc-600 dark:text-zinc-400"
+                            >
+                              Cargar desde hoja &ldquo;TERMINOS_Y_CONDICIONES&rdquo; (opcional)
+                            </label>
+                            <select
+                              id={`terminos-block-select-${block.id}`}
+                              value={selectedTerminoByBlockId[block.id] ?? ''}
+                              disabled={terminosTemplates.length === 0}
+                              onChange={(e) =>
+                                applyTerminoTemplateToBlock(block.id, e.target.value)
+                              }
+                              className={`${inputClass} py-1.5 text-xs disabled:opacity-60`}
+                            >
+                              <option value="">
+                                {terminosTemplates.length > 0
+                                  ? '— Elegir registro de TERMINOS_Y_CONDICIONES para rellenar este bloque —'
+                                  : isSyncingAran
+                                    ? 'Cargando opciones desde TERMINOS_Y_CONDICIONES...'
+                                    : 'Sin filas cargadas en TERMINOS_Y_CONDICIONES (edición manual libre)'}
+                              </option>
+                              {terminosTemplates.map((tpl) => (
+                                <option key={tpl.id} value={tpl.id}>
+                                  {tpl.tipoCotizacion
+                                    ? `${tpl.tipoCotizacion} — ${tpl.titulo}`
+                                    : tpl.titulo}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <div className="mb-3 flex items-start justify-between gap-3">
+                            <div className="grid flex-1 grid-cols-1 gap-3 sm:grid-cols-2">
+                              <div>
+                                <label className={labelClass}>
+                                  Título del bloque (opcional)
+                                </label>
+                                <input
+                                  type="text"
+                                  placeholder="Ej. Condiciones Generales"
+                                  value={block.titulo}
+                                  onChange={(e) =>
+                                    updateTerminoBlock(
+                                      block.id,
+                                      'titulo',
+                                      e.target.value
+                                    )
+                                  }
+                                  className={`${inputClass} font-semibold`}
+                                />
+                              </div>
+                              <div>
+                                <label className={labelClass}>
+                                  Subtítulo (opcional)
+                                </label>
+                                <input
+                                  type="text"
+                                  placeholder="Ej. Plazos y alcances"
+                                  value={block.subtitulo}
+                                  onChange={(e) =>
+                                    updateTerminoBlock(
+                                      block.id,
+                                      'subtitulo',
+                                      e.target.value
+                                    )
+                                  }
+                                  className={inputClass}
+                                />
+                              </div>
+                            </div>
+                            <div className="mt-5 flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                disabled={index === 0}
+                                onClick={() => moveTerminoBlock(block.id, 'up')}
+                                title="Subir bloque"
+                                aria-label="Subir bloque de términos"
+                                className="rounded p-1.5 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 disabled:opacity-30 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100 cursor-pointer disabled:cursor-not-allowed"
+                              >
+                                <ArrowUp className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={index === terminosBlocks.length - 1}
+                                onClick={() => moveTerminoBlock(block.id, 'down')}
+                                title="Bajar bloque"
+                                aria-label="Bajar bloque de términos"
+                                className="rounded p-1.5 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 disabled:opacity-30 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100 cursor-pointer disabled:cursor-not-allowed"
+                              >
+                                <ArrowDown className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => removeTerminoBlock(block.id)}
+                                title="Eliminar bloque"
+                                aria-label="Eliminar bloque de términos"
+                                className="rounded p-1.5 text-zinc-400 hover:bg-red-50 hover:text-red-700 dark:text-zinc-500 dark:hover:bg-red-950/60 dark:hover:text-red-300 cursor-pointer"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </button>
+                            </div>
+                          </div>
+
+                          <div>
+                            <label className={labelClass}>
+                              Contenido de términos y condiciones
+                            </label>
+                            <textarea
+                              rows={6}
+                              placeholder="Escribe aquí las cláusulas o selecciona un registro arriba para rellenar este bloque..."
+                              value={block.contenido}
+                              onChange={(e) =>
+                                updateTerminoBlock(
+                                  block.id,
+                                  'contenido',
+                                  e.target.value
+                                )
+                              }
+                              className={`${inputClass} resize-y text-xs leading-relaxed`}
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
                   )}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedTerminoId('');
-                      onChange((prev) => ({
-                        ...prev,
-                        terminosCondiciones: DEFAULT_TERMINOS_CONDICIONES,
-                      }));
-                    }}
-                    className="inline-flex items-center gap-1 text-xs font-medium text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 cursor-pointer"
-                  >
-                    <RotateCcw className="h-3 w-3" aria-hidden="true" />
-                    <span>Restaurar predeterminados</span>
-                  </button>
                 </div>
-              </div>
-
-              <div className="rounded-lg border border-[#E5E4DF] bg-[#FAF9F6] p-3 space-y-1.5 dark:border-zinc-800 dark:bg-zinc-800/50">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <label
-                    htmlFor="terminos-template-select"
-                    className="text-xs font-semibold text-zinc-800 dark:text-zinc-200"
-                  >
-                    Cargar desde pestaña &ldquo;TERMINOS_Y_CONDICIONES&rdquo; (según tipo o manual)
-                  </label>
-                  <span className="text-[11px] text-zinc-500 dark:text-zinc-400 tabular-nums">
-                    {terminosTemplates.length > 0
-                      ? `${terminosTemplates.length} plantilla(s)`
-                      : isSyncingAran
-                        ? 'Consultando...'
-                        : 'Sin filas cargadas'}
-                  </span>
-                </div>
-                <select
-                  id="terminos-template-select"
-                  value={selectedTerminoId}
-                  disabled={terminosTemplates.length === 0}
-                  onChange={(e) => applyTerminoTemplate(e.target.value)}
-                  className={`${inputClass} py-1.5 text-xs disabled:opacity-60`}
-                >
-                  <option value="">
-                    {terminosTemplates.length > 0
-                      ? '— Elegir términos de TERMINOS_Y_CONDICIONES (editable abajo) —'
-                      : isSyncingAran
-                        ? 'Cargando términos desde Google Sheets...'
-                        : 'Sin filas cargadas en TERMINOS_Y_CONDICIONES (edición manual libre)'}
-                  </option>
-                  {terminosTemplates.map((tpl) => (
-                    <option key={tpl.id} value={tpl.id}>
-                      {tpl.tipoCotizacion
-                        ? `${tpl.tipoCotizacion} — ${tpl.titulo}`
-                        : tpl.titulo}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <textarea
-                rows={10}
-                value={data.terminosCondiciones}
-                onChange={(e) =>
-                  onChange((prev) => ({
-                    ...prev,
-                    terminosCondiciones: e.target.value,
-                  }))
-                }
-                className={`${inputClass} resize-y text-xs leading-relaxed`}
-              />
-              </div>
               )}
             </div>
 
@@ -5558,12 +5806,13 @@ export function EditorPanel({
                   )}
                   <button
                     type="button"
-                    onClick={() =>
+                    onClick={() => {
+                      setSelectedAranByBlockId({});
                       onChange((prev) => ({
                         ...prev,
                         specBlocks: DEFAULT_SPEC_BLOCKS.map((b) => ({ ...b })),
-                      }))
-                    }
+                      }));
+                    }}
                     className="inline-flex items-center gap-1 text-xs font-medium text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 cursor-pointer"
                   >
                     <RotateCcw className="h-3 w-3" aria-hidden="true" />
@@ -5580,67 +5829,23 @@ export function EditorPanel({
                 </div>
               </div>
 
-              {/* Barra rápida para agregar un bloque nuevo directamente desde la hoja ESPECIFICACIONES */}
-              <div className="mb-4 rounded-lg border border-[#E5E4DF] bg-[#FAF9F6] p-3 space-y-2 dark:border-zinc-800 dark:bg-zinc-800/50">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <label
-                    htmlFor="aran-add-new-block-select"
-                    className="text-xs font-semibold text-zinc-800 dark:text-zinc-200"
+              {data.specBlocks.length === 0 ? (
+                <div className="rounded-lg border border-dashed border-[#DCDAD3] bg-[#FAF9F6] px-4 py-6 text-center dark:border-zinc-700 dark:bg-zinc-800/40">
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                    No hay bloques de especificaciones técnicas en esta proforma.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={addSpecBlock}
+                    className="mt-3 inline-flex items-center gap-1 rounded-md border border-[#DCDAD3] bg-white px-3 py-1.5 text-xs font-medium text-zinc-800 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
                   >
-                    Agregar bloque nuevo desde hoja &ldquo;ESPECIFICACIONES&rdquo;
-                  </label>
-                  <span className="text-[11px] text-zinc-500 dark:text-zinc-400 tabular-nums">
-                    {aranTemplates.length > 0
-                      ? `${aranTemplates.length} fila(s) disponible(s)`
-                      : isSyncingAran
-                        ? 'Consultando Google Sheets...'
-                        : 'Sin filas cargadas'}
-                  </span>
+                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Agregar bloque en blanco</span>
+                  </button>
                 </div>
-
-                <select
-                  id="aran-add-new-block-select"
-                  value=""
-                  disabled={aranTemplates.length === 0}
-                  onChange={(e) => addSpecBlockFromAran(e.target.value)}
-                  className={`${inputClass} text-xs disabled:opacity-60`}
-                >
-                  <option value="">
-                    {aranTemplates.length > 0
-                      ? '— Seleccionar "Titulo" de ESPECIFICACIONES para crear bloque nuevo —'
-                      : isSyncingAran
-                        ? 'Cargando plantillas desde ESPECIFICACIONES...'
-                        : 'No hay plantillas cargadas desde ESPECIFICACIONES (puedes crear bloques manuales)'}
-                  </option>
-                  {aranTemplates.map((tpl) => (
-                    <option key={tpl.id} value={tpl.id}>
-                      {tpl.titulo}
-                    </option>
-                  ))}
-                </select>
-
-                {!isAranConnected && (
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-red-300 bg-red-50 px-3 py-2 text-[11px] text-red-900 dark:border-red-800 dark:bg-red-950/60 dark:text-red-200">
-                    <span className="flex items-center gap-1.5">
-                      <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      <span>
-                        {aranLastMessage ||
-                          'Falta configurar la URL del script "ESPECIFICACIONES" en Integración.'}
-                      </span>
-                    </span>
-                    <button
-                      type="button"
-                      onClick={onGoToIntegration}
-                      className="rounded border border-red-400 bg-white px-2 py-0.5 font-semibold text-red-800 hover:bg-red-100 dark:border-red-700 dark:bg-red-900/50 dark:text-red-100 dark:hover:bg-red-900 cursor-pointer"
-                    >
-                      Ir a Integración
-                    </button>
-                  </div>
-                )}
-              </div>
-
+              ) : (
               <div className="space-y-4">
-                {data.specBlocks.map((block) => (
+                {data.specBlocks.map((block, index) => (
                   <div
                     key={block.id}
                     className="rounded-lg border border-[#E5E4DF] p-4 dark:border-zinc-800 dark:bg-zinc-800/30"
@@ -5682,6 +5887,7 @@ export function EditorPanel({
                           <label className={labelClass}>Título del bloque</label>
                           <input
                             type="text"
+                            placeholder="Ej. Mobiliario General — Acabados"
                             value={block.titulo}
                             onChange={(e) =>
                               updateSpecBlock(block.id, 'titulo', e.target.value)
@@ -5693,6 +5899,7 @@ export function EditorPanel({
                           <label className={labelClass}>Subtítulo</label>
                           <input
                             type="text"
+                            placeholder="Ej. Estructuras, tableros y herrajes"
                             value={block.subtitulo}
                             onChange={(e) =>
                               updateSpecBlock(
@@ -5705,15 +5912,37 @@ export function EditorPanel({
                           />
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => removeSpecBlock(block.id)}
-                        title="Eliminar bloque"
-                        aria-label="Eliminar bloque técnico"
-                        className="mt-5 rounded p-1.5 text-zinc-400 hover:bg-red-50 hover:text-red-700 dark:text-zinc-500 dark:hover:bg-red-950/60 dark:hover:text-red-300 cursor-pointer"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
+                      <div className="mt-5 flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          disabled={index === 0}
+                          onClick={() => moveSpecBlock(block.id, 'up')}
+                          title="Subir bloque"
+                          aria-label="Subir bloque técnico"
+                          className="rounded p-1.5 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 disabled:opacity-30 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100 cursor-pointer disabled:cursor-not-allowed"
+                        >
+                          <ArrowUp className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={index === data.specBlocks.length - 1}
+                          onClick={() => moveSpecBlock(block.id, 'down')}
+                          title="Bajar bloque"
+                          aria-label="Bajar bloque técnico"
+                          className="rounded p-1.5 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 disabled:opacity-30 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100 cursor-pointer disabled:cursor-not-allowed"
+                        >
+                          <ArrowDown className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => removeSpecBlock(block.id)}
+                          title="Eliminar bloque"
+                          aria-label="Eliminar bloque técnico"
+                          className="rounded p-1.5 text-zinc-400 hover:bg-red-50 hover:text-red-700 dark:text-zinc-500 dark:hover:bg-red-950/60 dark:hover:text-red-300 cursor-pointer"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
                     </div>
                     <div>
                       <label className={labelClass}>
@@ -5721,6 +5950,7 @@ export function EditorPanel({
                       </label>
                       <textarea
                         rows={5}
+                        placeholder="Detalla aquí las especificaciones técnicas o selecciona una plantilla arriba en este bloque..."
                         value={block.contenido}
                         onChange={(e) =>
                           updateSpecBlock(block.id, 'contenido', e.target.value)
@@ -5731,6 +5961,7 @@ export function EditorPanel({
                   </div>
                 ))}
               </div>
+              )}
               </div>
               )}
             </div>

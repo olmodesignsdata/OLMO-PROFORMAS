@@ -4,6 +4,7 @@ import {
   DEFAULT_OLMO_MAIN_LOGO,
   getProformaTypeMeta,
   resolveShowProductImageColumn,
+  resolveTerminosBlocks,
 } from '../data/defaults';
 import {
   ComputedTotals,
@@ -1084,31 +1085,75 @@ export async function generateProformaPDF(
   doc.line(margin, y, margin + 45, y);
   y += 4.5;
 
-  const normalizedTerminos = normalizeSpreadsheetParagraphs(
-    data.terminosCondiciones
+  const terminosBlocks = resolveTerminosBlocks(data).filter(
+    (b) => b.titulo.trim() || b.subtitulo.trim() || b.contenido.trim()
   );
-  const termParagraphs = normalizedTerminos
-    .split(/\n\s*\n+/)
-    .map((p) => p.trim())
-    .filter(Boolean);
 
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.2);
-  doc.setTextColor(...charcoal);
+  terminosBlocks.forEach((block, blockIdx) => {
+    const hasHeader = Boolean(block.titulo.trim() || block.subtitulo.trim());
+    const normalizedTerminos = normalizeSpreadsheetParagraphs(
+      block.contenido || ''
+    );
+    const termParagraphs = normalizedTerminos
+      .split(/\n\s*\n+/)
+      .map((p) => p.trim())
+      .filter(Boolean);
 
-  termParagraphs.forEach((para) => {
-    const subLines = para.split('\n').map((l) => l.trim()).filter(Boolean);
-    subLines.forEach((subLine, sIdx) => {
-      const wrapped = doc.splitTextToSize(subLine, contentWidth);
-      const lineSpacing = sIdx === subLines.length - 1 ? 2.5 : 0.8;
-      const needed = wrapped.length * 3.8 + lineSpacing;
+    if (hasHeader) {
       ensureSpace(
-        needed,
+        18,
         isEnglish ? 'Terms & Conditions (cont.)' : 'Términos y Condiciones (cont.)'
       );
-      doc.text(wrapped, margin, y);
-      y += needed;
+      doc.setFillColor(...subtleBg);
+      doc.setDrawColor(...lightBorder);
+      doc.setLineWidth(0.25);
+      const headerHeight = block.subtitulo.trim() ? 9.5 : 6.5;
+      doc.rect(margin, y, contentWidth, headerHeight, 'FD');
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8.5);
+      doc.setTextColor(...charcoal);
+      doc.text(
+        block.titulo.trim() ||
+          (isEnglish ? 'Terms & Conditions' : 'Términos y Condiciones'),
+        margin + 3,
+        y + 4.2
+      );
+
+      if (block.subtitulo.trim()) {
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(7.5);
+        doc.setTextColor(...mutedText);
+        doc.text(block.subtitulo.trim(), margin + 3, y + 7.8);
+      }
+      y += headerHeight + 3;
+    }
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.2);
+    doc.setTextColor(...charcoal);
+
+    const textX = hasHeader ? margin + 2 : margin;
+    const textWidth = hasHeader ? contentWidth - 4 : contentWidth;
+
+    termParagraphs.forEach((para) => {
+      const subLines = para.split('\n').map((l) => l.trim()).filter(Boolean);
+      subLines.forEach((subLine, sIdx) => {
+        const wrapped = doc.splitTextToSize(subLine, textWidth);
+        const lineSpacing = sIdx === subLines.length - 1 ? 2.5 : 0.8;
+        const needed = wrapped.length * 3.8 + lineSpacing;
+        ensureSpace(
+          needed,
+          isEnglish ? 'Terms & Conditions (cont.)' : 'Términos y Condiciones (cont.)'
+        );
+        doc.text(wrapped, textX, y);
+        y += needed;
+      });
     });
+
+    if (blockIdx < terminosBlocks.length - 1) {
+      y += 2.5;
+    }
   });
 
   y += 4;

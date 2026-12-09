@@ -2866,6 +2866,22 @@ function translateSpecBlock(
   };
 }
 
+function translateTerminoBlock(
+  block: NonNullable<ProformaData['terminosBlocks']>[number],
+  forceEnglishAll: boolean
+): NonNullable<ProformaData['terminosBlocks']>[number] {
+  return {
+    ...block,
+    titulo: block.titulo
+      ? translateSpanishTextToEnglish(block.titulo, forceEnglishAll)
+      : '',
+    subtitulo: block.subtitulo
+      ? translateSpanishTextToEnglish(block.subtitulo, forceEnglishAll)
+      : '',
+    contenido: translateTerminos(block.contenido, forceEnglishAll),
+  };
+}
+
 export function translateDocumentItemText(
   value: string | undefined,
   options?: DocumentTranslationOptions
@@ -2936,6 +2952,13 @@ export function getTranslatedProformaForDocument(
     items: translatedItems,
     visualReferences: translatedVisualReferences,
     terminosCondiciones: translateTerminos(data.terminosCondiciones, fullTranslate),
+    ...(Array.isArray(data.terminosBlocks)
+      ? {
+          terminosBlocks: data.terminosBlocks.map((b) =>
+            translateTerminoBlock(b, fullTranslate)
+          ),
+        }
+      : {}),
     specBlocks: data.specBlocks.map((b) => translateSpecBlock(b, fullTranslate)),
     bankAccount: {
       ...data.bankAccount,

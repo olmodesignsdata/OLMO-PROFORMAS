@@ -1,6 +1,7 @@
 import {
   createInitialProforma,
   normalizeCompanyDefaults,
+  resolveTerminosBlocks,
 } from '../data/defaults';
 import {
   AranSpecTemplate,
@@ -784,6 +785,14 @@ export function sanitizeProformaForSheetDatosJson(
     terminosCondiciones: candidate.terminosCondiciones
       .replace(/[ \t]{2,}/g, ' ')
       .trim(),
+    ...(Array.isArray(candidate.terminosBlocks)
+      ? {
+          terminosBlocks: candidate.terminosBlocks.map((b) => ({
+            ...b,
+            contenido: b.contenido.replace(/[ \t]{2,}/g, ' ').trim(),
+          })),
+        }
+      : {}),
     specBlocks: (candidate.specBlocks ?? []).map((b) => ({
       ...b,
       contenido: b.contenido.replace(/[ \t]{2,}/g, ' ').trim(),
@@ -2550,6 +2559,25 @@ function hydrateProformaFromPartial(
       typeof partial.terminosCondiciones === 'string'
         ? partial.terminosCondiciones
         : base.terminosCondiciones,
+    terminosBlocks: Array.isArray(partial.terminosBlocks)
+      ? partial.terminosBlocks
+          .filter((b): b is NonNullable<typeof b> =>
+            Boolean(b && typeof b === 'object')
+          )
+          .map((b, idx) => ({
+            id: typeof b.id === 'string' && b.id.trim() ? b.id : `term-${idx}`,
+            titulo: String(b.titulo ?? ''),
+            subtitulo: String(b.subtitulo ?? ''),
+            contenido: String(b.contenido ?? ''),
+            ...(typeof b.tipoCotizacion === 'string' && b.tipoCotizacion.trim()
+              ? { tipoCotizacion: b.tipoCotizacion.trim() }
+              : {}),
+          }))
+      : typeof partial.terminosCondiciones === 'string'
+        ? resolveTerminosBlocks({
+            terminosCondiciones: partial.terminosCondiciones,
+          })
+        : base.terminosBlocks,
     specBlocks:
       Array.isArray(partial.specBlocks) && partial.specBlocks.length > 0
         ? partial.specBlocks

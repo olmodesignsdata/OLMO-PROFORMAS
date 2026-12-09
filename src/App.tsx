@@ -53,6 +53,7 @@ import {
   DEFAULT_NOTAS_FINALES,
   normalizeCompanyDefaults,
   PresetFooterLogo,
+  resolveTerminosBlocks,
 } from './data/defaults';
 import {
   AppNotification,
@@ -208,6 +209,7 @@ function normalizeProformaClientContact(data: ProformaData): ProformaData {
     !Array.isArray(data.additionalLogos);
 
   const hasMissingNotasFinales = typeof data.notasFinales !== 'string';
+  const hasMissingTerminosBlocks = !Array.isArray(data.terminosBlocks);
 
   if (
     typeof cp.telefono === 'string' &&
@@ -217,7 +219,8 @@ function normalizeProformaClientContact(data: ProformaData): ProformaData {
     !hasCompanyChanges &&
     !hasLegacyClientSigner &&
     !needsTypeOrRefs &&
-    !hasMissingNotasFinales
+    !hasMissingNotasFinales &&
+    !hasMissingTerminosBlocks
   ) {
     return data;
   }
@@ -253,6 +256,7 @@ function normalizeProformaClientContact(data: ProformaData): ProformaData {
     notasFinales: hasMissingNotasFinales
       ? DEFAULT_NOTAS_FINALES
       : data.notasFinales,
+    terminosBlocks: resolveTerminosBlocks(data),
     clientProject: {
       cliente: typeof cp.cliente === 'string' ? cp.cliente : '',
       contacto: typeof cp.contacto === 'string' ? cp.contacto : '',
@@ -286,6 +290,7 @@ function serializeForDiff(data: ProformaData): string {
     tableColumnWidthsByType: data.tableColumnWidthsByType ?? {},
     taxRate: data.taxRate,
     terminosCondiciones: data.terminosCondiciones,
+    terminosBlocks: resolveTerminosBlocks(data),
     specBlocks: data.specBlocks,
     bankAccount: data.bankAccount,
     paymentSchedule: data.paymentSchedule,

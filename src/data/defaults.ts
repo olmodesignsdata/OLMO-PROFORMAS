@@ -7,6 +7,7 @@ import {
   ProformaData,
   ProformaType,
   SpecBlock,
+  TerminoBlock,
 } from '../types/proforma';
 
 export const DEFAULT_OLMO_MAIN_LOGO_URL =
@@ -253,6 +254,59 @@ export const DEFAULT_TERMINOS_CONDICIONES = `1. VALIDEZ DE LA PROFORMA: La prese
 
 7. GARANTÍA: OLMO otorga garantía de 2 años por defectos de fabricación e instalación en condiciones normales de uso residencial, y traslada la garantía de fábrica en herrajes europeos. No cubre daños por humedad excesiva, filtraciones, golpes, uso indebido o intervención de terceros.`;
 
+export const DEFAULT_TERMINO_BLOCKS: TerminoBlock[] = [
+  {
+    id: 'term-general',
+    titulo: '',
+    subtitulo: '',
+    contenido: DEFAULT_TERMINOS_CONDICIONES,
+    tipoCotizacion: 'General',
+  },
+];
+
+export function joinTerminosBlocksToString(
+  blocks?: TerminoBlock[] | null
+): string {
+  if (!Array.isArray(blocks) || blocks.length === 0) return '';
+  return blocks
+    .map((b) => {
+      const head = [b.titulo?.trim(), b.subtitulo?.trim()]
+        .filter(Boolean)
+        .join(' — ');
+      const body = String(b.contenido ?? '').trim();
+      if (head && body) return `${head}\n${body}`;
+      return head || body;
+    })
+    .filter(Boolean)
+    .join('\n\n');
+}
+
+export function resolveTerminosBlocks(
+  data?: Pick<ProformaData, 'terminosCondiciones' | 'terminosBlocks'> | null
+): TerminoBlock[] {
+  if (Array.isArray(data?.terminosBlocks)) {
+    return data.terminosBlocks.map((b, idx) => ({
+      id: typeof b?.id === 'string' && b.id.trim() ? b.id : `term-${idx + 1}`,
+      titulo: String(b?.titulo ?? ''),
+      subtitulo: String(b?.subtitulo ?? ''),
+      contenido: String(b?.contenido ?? ''),
+      ...(typeof b?.tipoCotizacion === 'string' && b.tipoCotizacion.trim()
+        ? { tipoCotizacion: b.tipoCotizacion.trim() }
+        : {}),
+    }));
+  }
+  const raw = String(data?.terminosCondiciones ?? '');
+  if (!raw.trim()) return [];
+  return [
+    {
+      id: 'term-legacy-1',
+      titulo: '',
+      subtitulo: '',
+      contenido: raw,
+    },
+  ];
+}
+
 export const DEFAULT_SPEC_BLOCKS: SpecBlock[] = [
   {
     id: 'spec-general',
@@ -329,6 +383,7 @@ export function createInitialProforma(consecutivo: number, isBlank = false): Pro
     visualReferences: [],
     taxRate: 13,
     terminosCondiciones: DEFAULT_TERMINOS_CONDICIONES,
+    terminosBlocks: DEFAULT_TERMINO_BLOCKS.map((b) => ({ ...b })),
     specBlocks: DEFAULT_SPEC_BLOCKS.map((b) => ({ ...b })),
     bankAccount: { ...DEFAULT_BANK_ACCOUNT },
     paymentSchedule: DEFAULT_PAYMENT_SCHEDULE.map((p) => ({ ...p })),

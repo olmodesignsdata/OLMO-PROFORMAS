@@ -27,7 +27,10 @@ function findChangedFieldKey(prev: ProformaData, next: ProformaData): string {
     return 'doc.tableColumnWidths';
   }
   if (prev.taxRate !== next.taxRate) return 'doc.taxRate';
-  if (prev.terminosCondiciones !== next.terminosCondiciones) {
+  if (
+    prev.terminosCondiciones !== next.terminosCondiciones ||
+    prev.terminosBlocks !== next.terminosBlocks
+  ) {
     return 'doc.terminosCondiciones';
   }
   if (prev.notasFinales !== next.notasFinales) return 'doc.notasFinales';
