@@ -2396,7 +2396,7 @@ export function EditorPanel({
                   >
                     <Users className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>
-                      Directorio ({savedClients.length})
+                      Base de Datos ({savedClients.length})
                     </span>
                   </button>
                   {renderClearSectionButton(
@@ -2472,7 +2472,7 @@ export function EditorPanel({
                       onClick={onGoToClientsDirectory}
                       className="font-semibold text-[#8C5A32] hover:underline dark:text-amber-400 cursor-pointer"
                     >
-                      Clientes
+                      Base de Datos
                     </button>
                     .
                   </p>
@@ -5381,6 +5381,40 @@ export function EditorPanel({
             ================================================================ */}
         {activeTab === 'terminos' && (
           <div className="space-y-4">
+            {/* Barra superior centrada con únicamente Actualizar Sheet y Abrir Sheet */}
+            <div className="flex flex-wrap items-center justify-center gap-2.5 pb-1">
+              <button
+                type="button"
+                onClick={onSyncAranTemplates}
+                disabled={isSyncingAran}
+                title={
+                  isAranConnected
+                    ? 'Sincronizar Términos y Condiciones y Especificaciones Técnicas desde Google Sheets'
+                    : 'Sin URL o error en script de ESPECIFICACIONES / TERMINOS_Y_CONDICIONES: revisa la pestaña Integración'
+                }
+                className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-semibold transition-colors disabled:opacity-50 cursor-pointer ${getConnectionButtonClasses(isAranConnected, 'outline')}`}
+              >
+                {isSyncingAran ? (
+                  <Loader2
+                    className="h-3.5 w-3.5 animate-spin"
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+                <span>
+                  {isSyncingAran ? 'Actualizando...' : 'Actualizar Sheet'}
+                </span>
+              </button>
+
+              <GoogleSheetShortcutButton
+                label="Abrir Sheet"
+                sheetUrl={specsSheetUrl}
+                defaultSheetUrl={DEFAULT_SPECS_SHEET_URL}
+                size="sm"
+              />
+            </div>
+
             {/* Términos y Condiciones (plegable, desplegada por defecto) */}
             <div
               data-undo-target="section-terminos"
@@ -5424,37 +5458,6 @@ export function EditorPanel({
                   >
                     <RotateCcw className="h-3 w-3" aria-hidden="true" />
                     <span>Restaurar predeterminados</span>
-                  </button>
-                  <GoogleSheetShortcutButton
-                    label="Abrir Sheet Términos y Condiciones"
-                    sheetUrl={DEFAULT_SPECS_SHEET_URL}
-                    defaultSheetUrl={DEFAULT_SPECS_SHEET_URL}
-                    size="sm"
-                  />
-                  <button
-                    type="button"
-                    onClick={onSyncAranTemplates}
-                    disabled={isSyncingAran}
-                    title={
-                      isAranConnected
-                        ? 'Conectado con hoja TERMINOS_Y_CONDICIONES: recargar catálogo desde Google Sheets sin sobrescribir cambios actuales'
-                        : 'Sin URL o error en script de ESPECIFICACIONES / TERMINOS_Y_CONDICIONES: revisa la pestaña Integración'
-                    }
-                    className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors disabled:opacity-50 cursor-pointer ${getConnectionButtonClasses(isAranConnected, 'outline')}`}
-                  >
-                    {isSyncingAran ? (
-                      <Loader2
-                        className="h-3.5 w-3.5 animate-spin"
-                        aria-hidden="true"
-                      />
-                    ) : (
-                      <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                    )}
-                    <span>
-                      {isSyncingAran
-                        ? 'Cargando Términos...'
-                        : `TERMINOS_Y_CONDICIONES (${terminosTemplates.length})`}
-                    </span>
                   </button>
                 </div>
               </div>
@@ -5565,37 +5568,6 @@ export function EditorPanel({
                   >
                     <RotateCcw className="h-3 w-3" aria-hidden="true" />
                     <span>Restaurar</span>
-                  </button>
-                  <GoogleSheetShortcutButton
-                    label="Abrir Sheet Especificaciones"
-                    sheetUrl={specsSheetUrl}
-                    defaultSheetUrl={DEFAULT_SPECS_SHEET_URL}
-                    size="sm"
-                  />
-                  <button
-                    type="button"
-                    onClick={onSyncAranTemplates}
-                    disabled={isSyncingAran}
-                    title={
-                      isAranConnected
-                        ? 'Conectado con hoja ESPECIFICACIONES y TERMINOS_Y_CONDICIONES: recargar desde Google Sheets'
-                        : 'Sin URL o error en script de ESPECIFICACIONES: revisa la pestaña Integración'
-                    }
-                    className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors disabled:opacity-50 cursor-pointer ${getConnectionButtonClasses(isAranConnected, 'outline')}`}
-                  >
-                    {isSyncingAran ? (
-                      <Loader2
-                        className="h-3.5 w-3.5 animate-spin"
-                        aria-hidden="true"
-                      />
-                    ) : (
-                      <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                    )}
-                    <span>
-                      {isSyncingAran
-                        ? 'Cargando Especificaciones...'
-                        : `ESPECIFICACIONES (${aranTemplates.length})`}
-                    </span>
                   </button>
                   <button
                     type="button"

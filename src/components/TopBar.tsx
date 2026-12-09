@@ -185,7 +185,7 @@ export function TopBar({
 
   const navItems: Array<{ id: AppSection; label: string }> = [
     { id: 'history', label: 'PROFORMAS' },
-    { id: 'clients', label: 'CLIENTES' },
+    { id: 'clients', label: 'BASE DE DATOS' },
     ...(isProformaConfirmed
       ? [
           { id: 'editor' as const, label: 'EDITOR' },

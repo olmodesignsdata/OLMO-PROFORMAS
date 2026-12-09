@@ -260,6 +260,109 @@ function doPost(e) {
       return jsonResponse({ ok: true, sheet: sheetName, cliente: c.cliente || "" });
     }
 
+    const isTerminoReq =
+      payload.entity === "termino" ||
+      rawAction === "create_termino" ||
+      rawAction === "update_termino" ||
+      rawLegacyAction === "create_termino" ||
+      rawLegacyAction === "update_termino" ||
+      Boolean(payload.terminoData);
+
+    if (isTerminoReq) {
+      const sheetName = payload.sheetName || "TERMINOS_Y_CONDICIONES";
+      const t = payload.terminoData || payload;
+      let sheet = ss.getSheetByName(sheetName);
+      if (!sheet) {
+        sheet = ss.insertSheet(sheetName);
+        sheet.appendRow(["Tipo de Cotizacion", "Titulo", "Contenido"]);
+        sheet.getRange(1, 1, 1, 3).setFontWeight("bold");
+      }
+      removeBlankRows_(sheet, 3);
+      const values = sheet.getDataRange().getValues();
+      const cleanTipo = String(t.tipoCotizacion || "").trim();
+      const cleanTitulo = String(t.titulo || "").trim();
+      const cleanContenido = String(t.contenido || "");
+      const origTitulo = String(t.originalTitulo || t.previousTitulo || payload.originalTitulo || payload.previousTitulo || "").trim().toLowerCase();
+      const origTipo = String(t.originalTipoCotizacion || payload.originalTipoCotizacion || "").trim().toLowerCase();
+      const isCreateOnly = rawAction === "create" || rawAction === "create_termino" || rawLegacyAction === "create_termino";
+
+      let matchedRow = -1;
+      if (!isCreateOnly) {
+        const searchTitulo = origTitulo || cleanTitulo.toLowerCase();
+        for (var tr = 1; tr < values.length; tr++) {
+          var rowTipo = String(values[tr][0] || "").trim().toLowerCase();
+          var rowTitulo = String(values[tr][1] || "").trim().toLowerCase();
+          if (searchTitulo && rowTitulo === searchTitulo && (!origTipo || rowTipo === origTipo)) {
+            matchedRow = tr + 1;
+            break;
+          }
+        }
+        if (matchedRow === -1 && searchTitulo) {
+          for (var tr2 = 1; tr2 < values.length; tr2++) {
+            if (String(values[tr2][1] || "").trim().toLowerCase() === searchTitulo) {
+              matchedRow = tr2 + 1;
+              break;
+            }
+          }
+        }
+      }
+
+      const rowValues = [cleanTipo, cleanTitulo, cleanContenido];
+      if (matchedRow > 0) {
+        sheet.getRange(matchedRow, 1, 1, 3).setValues([rowValues]);
+      } else {
+        sheet.appendRow(rowValues);
+      }
+      removeBlankRows_(sheet, 3);
+      return jsonResponse({ ok: true, sheet: sheetName, titulo: cleanTitulo });
+    }
+
+    const isSpecReq =
+      payload.entity === "especificacion" ||
+      rawAction === "create_especificacion" ||
+      rawAction === "update_especificacion" ||
+      rawLegacyAction === "create_especificacion" ||
+      rawLegacyAction === "update_especificacion" ||
+      Boolean(payload.especificacionData);
+
+    if (isSpecReq) {
+      const sheetName = payload.sheetName || "ESPECIFICACIONES";
+      const sp = payload.especificacionData || payload;
+      let sheet = ss.getSheetByName(sheetName);
+      if (!sheet) {
+        sheet = ss.insertSheet(sheetName);
+        sheet.appendRow(["Titulo", "Subtitulo", "Especificaciones y acabados"]);
+        sheet.getRange(1, 1, 1, 3).setFontWeight("bold");
+      }
+      removeBlankRows_(sheet, 3);
+      const values = sheet.getDataRange().getValues();
+      const cleanTitulo = String(sp.titulo || "").trim();
+      const cleanSubtitulo = String(sp.subtitulo || "").trim();
+      const cleanContenido = String(sp.contenido || "");
+      const origTitulo = String(sp.originalTitulo || sp.previousTitulo || payload.originalTitulo || payload.previousTitulo || "").trim().toLowerCase();
+      const isCreateOnly = rawAction === "create" || rawAction === "create_especificacion" || rawLegacyAction === "create_especificacion";
+
+      let matchedRow = -1;
+      if (!isCreateOnly) {
+        const searchTitulo = origTitulo || cleanTitulo.toLowerCase();
+        for (var sr = 1; sr < values.length; sr++) {
+          if (searchTitulo && String(values[sr][0] || "").trim().toLowerCase() === searchTitulo) {
+            matchedRow = sr + 1;
+            break;
+          }
+        }
+      }
+
+      const rowValues = [cleanTitulo, cleanSubtitulo, cleanContenido];
+      if (matchedRow > 0) {
+        sheet.getRange(matchedRow, 1, 1, 3).setValues([rowValues]);
+      } else {
+        sheet.appendRow(rowValues);
+      }
+      removeBlankRows_(sheet, 3);
+      return jsonResponse({ ok: true, sheet: sheetName, titulo: cleanTitulo });
+    }
+
     let sheet = ss.getSheetByName("PROFORMAS");
     if (!sheet) {
       sheet = ss.insertSheet("PROFORMAS");
@@ -3457,4 +3560,324 @@ export async function fetchAranSpecTemplatesFromAppsScript(
     secretToken
   );
   return result.specs;
+}
+
+export interface TerminoSheetPayload {
+  id?: string;
+  tipoCotizacion: string;
+  titulo: string;
+  contenido: string;
+  originalTitulo?: string;
+  originalTipoCotizacion?: string;
+}
+
+export interface SpecSheetPayload {
+  id?: string;
+  titulo: string;
+  subtitulo: string;
+  contenido: string;
+  originalTitulo?: string;
+}
+
+export async function saveTerminoTemplateToGoogleSheet(
+  appsScriptUrl: string,
+  termino: TerminoSheetPayload,
+  mode: 'update' | 'create',
+  secretToken?: string
+): Promise<{ ok: boolean; message: string; opaque?: boolean }> {
+  const validated = validateHttpUrl(appsScriptUrl);
+  if (typeof validated === 'string') {
+    return {
+      ok: false,
+      message:
+        'Configura una URL válida de Google Apps Script (/exec) para Términos y Especificaciones antes de guardar en Sheet.',
+    };
+  }
+
+  const cleanTitulo = termino.titulo.trim();
+  const cleanTipo = termino.tipoCotizacion.trim();
+  const cleanContenido = termino.contenido.trim();
+  if (!cleanTitulo && !cleanContenido) {
+    return {
+      ok: false,
+      message:
+        'Ingresa al menos un título o contenido para guardar el registro en TERMINOS_Y_CONDICIONES.',
+    };
+  }
+
+  const url = validated.toString();
+  const origTitulo = termino.originalTitulo?.trim() || '';
+  const origTipo = termino.originalTipoCotizacion?.trim() || '';
+  const terminoData = {
+    id: termino.id?.trim() || '',
+    tipoCotizacion: cleanTipo,
+    titulo: cleanTitulo,
+    contenido: termino.contenido,
+    originalTitulo: origTitulo,
+    previousTitulo: origTitulo,
+    originalTipoCotizacion: origTipo,
+  };
+
+  const payload = {
+    ...(secretToken?.trim() ? { token: secretToken.trim() } : {}),
+    entity: 'termino',
+    sheetName: 'TERMINOS_Y_CONDICIONES',
+    action: mode === 'update' ? 'update' : 'create',
+    legacyAction: mode === 'update' ? 'update_termino' : 'create_termino',
+    event: mode === 'update' ? 'termino_update' : 'termino_create',
+    id: terminoData.id,
+    tipoCotizacion: cleanTipo,
+    titulo: cleanTitulo,
+    contenido: termino.contenido,
+    originalTitulo: origTitulo,
+    previousTitulo: origTitulo,
+    originalTipoCotizacion: origTipo,
+    sentAt: new Date().toISOString(),
+    terminoData,
+  };
+
+  const serialized = JSON.stringify(payload);
+  const label = cleanTitulo || cleanTipo || 'Términos y Condiciones';
+
+  return enqueuePostSync(async () => {
+    try {
+      const response = await fetch(url, {
+        method: 'POST',
+        mode: 'cors',
+        redirect: 'follow',
+        headers: {
+          'Content-Type': 'text/plain;charset=utf-8',
+        },
+        body: serialized,
+      });
+
+      if (response.type === 'opaque') {
+        return {
+          ok: true,
+          opaque: true,
+          message: `"${label}" enviado a la pestaña "TERMINOS_Y_CONDICIONES" en Google Sheets.`,
+        };
+      }
+
+      if (!response.ok) {
+        return {
+          ok: false,
+          message: `Google Apps Script respondió con estado HTTP ${response.status} al guardar en TERMINOS_Y_CONDICIONES.`,
+        };
+      }
+
+      const text = await response.text();
+      const trimmedLower = text.trim().toLowerCase();
+      if (
+        trimmedLower.startsWith('<!doctype html') ||
+        trimmedLower.startsWith('<html')
+      ) {
+        return {
+          ok: false,
+          message:
+            'El Apps Script devolvió HTML en lugar de JSON al guardar en TERMINOS_Y_CONDICIONES. Verifica los permisos de la Web App.',
+        };
+      }
+
+      try {
+        const parsed = JSON.parse(text);
+        if (parsed && parsed.ok === false) {
+          return {
+            ok: false,
+            message:
+              parsed.error ||
+              'El Apps Script rechazó el guardado en TERMINOS_Y_CONDICIONES.',
+          };
+        }
+      } catch {
+        // Respuesta HTTP 200 no JSON
+      }
+
+      return {
+        ok: true,
+        opaque: false,
+        message:
+          mode === 'update'
+            ? `"${label}" actualizado en la pestaña "TERMINOS_Y_CONDICIONES".`
+            : `Nuevo registro "${label}" guardado en la pestaña "TERMINOS_Y_CONDICIONES".`,
+      };
+    } catch {
+      try {
+        await fetch(url, {
+          method: 'POST',
+          mode: 'no-cors',
+          redirect: 'follow',
+          headers: {
+            'Content-Type': 'text/plain;charset=utf-8',
+          },
+          body: serialized,
+        });
+
+        return {
+          ok: true,
+          opaque: true,
+          message: `"${label}" enviado a Google Apps Script (modo no-cors) para "TERMINOS_Y_CONDICIONES".`,
+        };
+      } catch (fallbackErr) {
+        return {
+          ok: false,
+          message:
+            fallbackErr instanceof Error
+              ? `No se pudo enviar "${label}" a Google Sheets (${fallbackErr.message}).`
+              : 'Error de conexión al guardar en TERMINOS_Y_CONDICIONES.',
+        };
+      }
+    }
+  });
+}
+
+export async function saveSpecTemplateToGoogleSheet(
+  appsScriptUrl: string,
+  spec: SpecSheetPayload,
+  mode: 'update' | 'create',
+  secretToken?: string
+): Promise<{ ok: boolean; message: string; opaque?: boolean }> {
+  const validated = validateHttpUrl(appsScriptUrl);
+  if (typeof validated === 'string') {
+    return {
+      ok: false,
+      message:
+        'Configura una URL válida de Google Apps Script (/exec) para Especificaciones antes de guardar en Sheet.',
+    };
+  }
+
+  const cleanTitulo = spec.titulo.trim();
+  const cleanSubtitulo = spec.subtitulo.trim();
+  const cleanContenido = spec.contenido.trim();
+  if (!cleanTitulo && !cleanSubtitulo && !cleanContenido) {
+    return {
+      ok: false,
+      message:
+        'Ingresa al menos un título o especificación para guardar el registro en ESPECIFICACIONES.',
+    };
+  }
+
+  const url = validated.toString();
+  const origTitulo = spec.originalTitulo?.trim() || '';
+  const especificacionData = {
+    id: spec.id?.trim() || '',
+    titulo: cleanTitulo,
+    subtitulo: cleanSubtitulo,
+    contenido: spec.contenido,
+    originalTitulo: origTitulo,
+    previousTitulo: origTitulo,
+  };
+
+  const payload = {
+    ...(secretToken?.trim() ? { token: secretToken.trim() } : {}),
+    entity: 'especificacion',
+    sheetName: 'ESPECIFICACIONES',
+    action: mode === 'update' ? 'update' : 'create',
+    legacyAction:
+      mode === 'update' ? 'update_especificacion' : 'create_especificacion',
+    event:
+      mode === 'update' ? 'especificacion_update' : 'especificacion_create',
+    id: especificacionData.id,
+    titulo: cleanTitulo,
+    subtitulo: cleanSubtitulo,
+    contenido: spec.contenido,
+    originalTitulo: origTitulo,
+    previousTitulo: origTitulo,
+    sentAt: new Date().toISOString(),
+    especificacionData,
+  };
+
+  const serialized = JSON.stringify(payload);
+  const label = cleanTitulo || cleanSubtitulo || 'Especificación Técnica';
+
+  return enqueuePostSync(async () => {
+    try {
+      const response = await fetch(url, {
+        method: 'POST',
+        mode: 'cors',
+        redirect: 'follow',
+        headers: {
+          'Content-Type': 'text/plain;charset=utf-8',
+        },
+        body: serialized,
+      });
+
+      if (response.type === 'opaque') {
+        return {
+          ok: true,
+          opaque: true,
+          message: `"${label}" enviado a la pestaña "ESPECIFICACIONES" en Google Sheets.`,
+        };
+      }
+
+      if (!response.ok) {
+        return {
+          ok: false,
+          message: `Google Apps Script respondió con estado HTTP ${response.status} al guardar en ESPECIFICACIONES.`,
+        };
+      }
+
+      const text = await response.text();
+      const trimmedLower = text.trim().toLowerCase();
+      if (
+        trimmedLower.startsWith('<!doctype html') ||
+        trimmedLower.startsWith('<html')
+      ) {
+        return {
+          ok: false,
+          message:
+            'El Apps Script devolvió HTML en lugar de JSON al guardar en ESPECIFICACIONES. Verifica los permisos de la Web App.',
+        };
+      }
+
+      try {
+        const parsed = JSON.parse(text);
+        if (parsed && parsed.ok === false) {
+          return {
+            ok: false,
+            message:
+              parsed.error ||
+              'El Apps Script rechazó el guardado en ESPECIFICACIONES.',
+          };
+        }
+      } catch {
+        // Respuesta HTTP 200 no JSON
+      }
+
+      return {
+        ok: true,
+        opaque: false,
+        message:
+          mode === 'update'
+            ? `"${label}" actualizado en la pestaña "ESPECIFICACIONES".`
+            : `Nuevo registro "${label}" guardado en la pestaña "ESPECIFICACIONES".`,
+      };
+    } catch {
+      try {
+        await fetch(url, {
+          method: 'POST',
+          mode: 'no-cors',
+          redirect: 'follow',
+          headers: {
+            'Content-Type': 'text/plain;charset=utf-8',
+          },
+          body: serialized,
+        });
+
+        return {
+          ok: true,
+          opaque: true,
+          message: `"${label}" enviado a Google Apps Script (modo no-cors) para "ESPECIFICACIONES".`,
+        };
+      } catch (fallbackErr) {
+        return {
+          ok: false,
+          message:
+            fallbackErr instanceof Error
+              ? `No se pudo enviar "${label}" a Google Sheets (${fallbackErr.message}).`
+              : 'Error de conexión al guardar en ESPECIFICACIONES.',
+        };
+      }
+    }
+  });
 }

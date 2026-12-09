@@ -25,6 +25,8 @@ import {
   ClientDraftPayload,
   ClientsImportSummary,
   ClientsView,
+  SaveSpecTemplateOptions,
+  SaveTerminoTemplateOptions,
 } from './components/ClientsView';
 import { DashboardView } from './components/DashboardView';
 import { EditorPanel } from './components/EditorPanel';
@@ -91,6 +93,8 @@ import {
   fetchRemoteProformasFromAppsScript,
   hasPendingPostSync,
   parseProformaFromJsonInput,
+  saveSpecTemplateToGoogleSheet,
+  saveTerminoTemplateToGoogleSheet,
   sendClientToGoogleSheet,
   sendProformaToWebhook,
 } from './utils/cloudSync';
@@ -3569,6 +3573,133 @@ export default function App() {
     [showToast]
   );
 
+  const handleSaveTerminoTemplate = useCallback(
+    async (
+      payload: { tipoCotizacion: string; titulo: string; contenido: string },
+      options: SaveTerminoTemplateOptions
+    ): Promise<{ ok: boolean; message: string; savedId?: string }> => {
+      const currentConfig = latestCloudConfigRef.current;
+      const targetUrl = (currentConfig.aranScriptUrl ?? '').trim();
+      const savedId =
+        options.mode === 'update' && options.targetId
+          ? options.targetId
+          : `term-local-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+
+      const cleanTitulo =
+        payload.titulo.trim() ||
+        payload.tipoCotizacion.trim() ||
+        'Términos y Condiciones';
+      const nextRecord: TerminoTemplate = {
+        id: savedId,
+        tipoCotizacion: payload.tipoCotizacion.trim(),
+        titulo: cleanTitulo,
+        contenido: payload.contenido,
+      };
+
+      const res = await saveTerminoTemplateToGoogleSheet(
+        targetUrl,
+        {
+          id: savedId,
+          tipoCotizacion: nextRecord.tipoCotizacion,
+          titulo: nextRecord.titulo,
+          contenido: nextRecord.contenido,
+          originalTitulo: options.originalTitulo,
+          originalTipoCotizacion: options.originalTipoCotizacion,
+        },
+        options.mode,
+        currentConfig.secretToken
+      );
+
+      if (!res.ok) {
+        showToast(res.message, true);
+        return { ok: false, message: res.message };
+      }
+
+      setTerminosTemplates((prev) => {
+        const idx =
+          options.mode === 'update' && options.targetId
+            ? prev.findIndex((item) => item.id === options.targetId)
+            : -1;
+        const nextList =
+          idx >= 0
+            ? prev.map((item, i) => (i === idx ? nextRecord : item))
+            : [...prev, nextRecord];
+        saveTerminosTemplatesCache(nextList);
+        return nextList;
+      });
+
+      showToast(res.message);
+      if (res.opaque === false) {
+        void handleSyncAranTemplates(true);
+      }
+      return { ok: true, message: res.message, savedId };
+    },
+    [handleSyncAranTemplates, showToast]
+  );
+
+  const handleSaveSpecTemplate = useCallback(
+    async (
+      payload: { titulo: string; subtitulo: string; contenido: string },
+      options: SaveSpecTemplateOptions
+    ): Promise<{ ok: boolean; message: string; savedId?: string }> => {
+      const currentConfig = latestCloudConfigRef.current;
+      const targetUrl = (currentConfig.aranScriptUrl ?? '').trim();
+      const savedId =
+        options.mode === 'update' && options.targetId
+          ? options.targetId
+          : `spec-local-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+
+      const cleanTitulo =
+        payload.titulo.trim() ||
+        payload.subtitulo.trim() ||
+        'Especificación Técnica';
+      const nextRecord: AranSpecTemplate = {
+        id: savedId,
+        titulo: cleanTitulo,
+        subtitulo: payload.subtitulo.trim(),
+        contenido: payload.contenido,
+      };
+
+      const res = await saveSpecTemplateToGoogleSheet(
+        targetUrl,
+        {
+          id: savedId,
+          titulo: nextRecord.titulo,
+          subtitulo: nextRecord.subtitulo,
+          contenido: nextRecord.contenido,
+          originalTitulo: options.originalTitulo,
+        },
+        options.mode,
+        currentConfig.secretToken
+      );
+
+      if (!res.ok) {
+        showToast(res.message, true);
+        return { ok: false, message: res.message };
+      }
+
+      setAranTemplates((prev) => {
+        const idx =
+          options.mode === 'update' && options.targetId
+            ? prev.findIndex((item) => item.id === options.targetId)
+            : -1;
+        const nextList =
+          idx >= 0
+            ? prev.map((item, i) => (i === idx ? nextRecord : item))
+            : [...prev, nextRecord];
+        saveAranTemplatesCache(nextList);
+        return nextList;
+      });
+
+      showToast(res.message);
+      if (res.opaque === false) {
+        void handleSyncAranTemplates(true);
+      }
+      return { ok: true, message: res.message, savedId };
+    },
+    [handleSyncAranTemplates, showToast]
+  );
+
   useEffect(() => {
     if (!authState.isAuthenticated) return;
     if (didInitialAranFetchRef.current) return;
@@ -4418,7 +4549,7 @@ export default function App() {
         createdAt: nowIso,
         read: false,
         actionSection: 'clients',
-        actionLabel: 'Ir a Clientes',
+        actionLabel: 'Ir a Base de Datos',
       });
     }
 
@@ -4980,6 +5111,15 @@ export default function App() {
             onSyncClientsFromSheet={() => handleSyncClientsFromSheet(false)}
             onClearClientsSyncFeedback={() => setClientsSyncFeedback(null)}
             clientsSheetUrl={sheetShortcutUrls.clientsSheetUrl}
+            terminosTemplates={terminosTemplates}
+            aranTemplates={aranTemplates}
+            specsSheetUrl={sheetShortcutUrls.specsSheetUrl}
+            aranScriptUrl={cloudConfig.aranScriptUrl ?? ''}
+            aranLastStatus={cloudConfig.aranLastStatus}
+            isSyncingSpecsAndTerminos={isSyncingAran}
+            onSyncSpecsAndTerminos={() => handleSyncAranTemplates(false)}
+            onSaveTerminoTemplate={handleSaveTerminoTemplate}
+            onSaveSpecTemplate={handleSaveSpecTemplate}
           />
         )}
 
