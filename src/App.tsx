@@ -4,6 +4,7 @@ import {
   CloudUpload,
   FileJson,
   FilePlus2,
+  GripVertical,
   Loader2,
   Save,
   Trash2,
@@ -72,6 +73,7 @@ import {
   LogoAsset,
   NotificationStateRecord,
   ProductLineItem,
+  ProductMergeableColumn,
   ProductTemplate,
   ProformaData,
   ProformaFollowUpData,
@@ -101,12 +103,15 @@ import {
 } from './utils/cloudSync';
 import { generateProformaPDF } from './utils/exporters';
 import {
+  computeProductCellMergeMap,
   computeProformaTotals,
   formatDateSpanish,
   formatMoney,
   formatProformaNumberLabel,
   isProformaDraft,
   isVisualReferenceActive,
+  normalizeMergedWithPrev,
+  sanitizeMergedItemsOrder,
 } from './utils/formatters';
 import {
   ClientImportRow,
@@ -462,16 +467,51 @@ function applyServerDriveImageUrls(
   const nextItems = local.items.map((item, idx) => {
     const match =
       server.items.find((s) => s.id === item.id) ?? server.items[idx];
-    const srvImg = match?.imagen?.trim();
+    if (!match) return item;
+    const srvImg = match.imagen?.trim();
     const curImg = item.imagen?.trim() ?? '';
+    const srvImgs = Array.isArray(match.imagenes) ? match.imagenes : null;
+    let itemChanged = false;
+    let nextImagen = item.imagen;
     if (
       srvImg &&
       isHttp(srvImg) &&
       curImg.startsWith('data:image/') &&
       srvImg !== curImg
     ) {
+      nextImagen = srvImg;
+      itemChanged = true;
+    }
+    let nextImagenes = item.imagenes;
+    if (Array.isArray(item.imagenes) && item.imagenes.length > 0) {
+      const patchedArr = item.imagenes.map((src, imgIdx) => {
+        const cur = (src ?? '').trim();
+        const srvCandidate = (
+          srvImgs?.[imgIdx] ?? (imgIdx === 0 ? srvImg : undefined) ?? ''
+        ).trim();
+        if (
+          srvCandidate &&
+          isHttp(srvCandidate) &&
+          cur.startsWith('data:image/') &&
+          srvCandidate !== cur
+        ) {
+          itemChanged = true;
+          return srvCandidate;
+        }
+        return src;
+      });
+      if (itemChanged) {
+        nextImagenes = patchedArr;
+        nextImagen = patchedArr[0] ?? nextImagen;
+      }
+    }
+    if (itemChanged) {
       changed = true;
-      return { ...item, imagen: srvImg };
+      return {
+        ...item,
+        imagen: nextImagen,
+        ...(nextImagenes ? { imagenes: nextImagenes } : {}),
+      };
     }
     return item;
   });
@@ -665,6 +705,27 @@ export default function App() {
     loadIntegrationTabEnabled()
   );
   const [layoutMode, setLayoutMode] = useState<WorkspaceLayoutMode>('split');
+  const [splitEditorPct, setSplitEditorPct] = useState<number>(() => {
+    try {
+      const raw = window.localStorage.getItem('olmo_split_editor_pct_v1');
+      if (raw) {
+        const parsed = parseFloat(raw);
+        if (Number.isFinite(parsed)) {
+          return Math.min(72, Math.max(28, parsed));
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return 48;
+  });
+  const [isDraggingSplit, setIsDraggingSplit] = useState(false);
+  const [isXlViewport, setIsXlViewport] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1280 : true
+  );
+  const splitContainerRef = useRef<HTMLDivElement | null>(null);
+  const latestSplitPctRef = useRef(splitEditorPct);
+  latestSplitPctRef.current = splitEditorPct;
   const [themeMode, setThemeMode] = useState<ThemeMode>(() => loadThemeMode());
   const [autoRefreshMinutes, setAutoRefreshMinutes] =
     useState<AutoRefreshMinutes>(() => loadAutoRefreshMinutes());
@@ -717,6 +778,74 @@ export default function App() {
     setOverwriteSheetZoom(DEFAULT_COMPARE_PREVIEW_ZOOM);
     setOverwriteNewZoom(DEFAULT_COMPARE_PREVIEW_ZOOM);
   }, [overwriteSheetConfirm]);
+
+  useEffect(() => {
+    if (
+      typeof window === 'undefined' ||
+      typeof window.matchMedia !== 'function'
+    ) {
+      return;
+    }
+    const mq = window.matchMedia('(min-width: 1280px)');
+    const syncViewport = () => setIsXlViewport(mq.matches);
+    syncViewport();
+    mq.addEventListener('change', syncViewport);
+    return () => mq.removeEventListener('change', syncViewport);
+  }, []);
+
+  useEffect(() => {
+    if (!isDraggingSplit) return;
+    const prevCursor = document.body.style.cursor;
+    const prevSelect = document.body.style.userSelect;
+    document.body.style.cursor = 'col-resize';
+    document.body.style.userSelect = 'none';
+
+    const updateSplitFromClientX = (clientX: number) => {
+      const container = splitContainerRef.current;
+      if (!container) return;
+      const rect = container.getBoundingClientRect();
+      if (rect.width <= 0) return;
+      const rawPct = ((clientX - rect.left) / rect.width) * 100;
+      const clamped = Math.min(
+        72,
+        Math.max(28, Math.round(rawPct * 10) / 10)
+      );
+      setSplitEditorPct(clamped);
+    };
+
+    const handlePointerMove = (e: PointerEvent) => {
+      updateSplitFromClientX(e.clientX);
+    };
+    const handleMouseMove = (e: MouseEvent) => {
+      updateSplitFromClientX(e.clientX);
+    };
+    const finishSplitDrag = () => {
+      setIsDraggingSplit(false);
+      try {
+        window.localStorage.setItem(
+          'olmo_split_editor_pct_v1',
+          String(latestSplitPctRef.current)
+        );
+      } catch {
+        // ignore storage errors
+      }
+    };
+
+    window.addEventListener('pointermove', handlePointerMove);
+    window.addEventListener('mousemove', handleMouseMove);
+    window.addEventListener('pointerup', finishSplitDrag);
+    window.addEventListener('mouseup', finishSplitDrag);
+    window.addEventListener('blur', finishSplitDrag);
+    return () => {
+      document.body.style.cursor = prevCursor;
+      document.body.style.userSelect = prevSelect;
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('pointerup', finishSplitDrag);
+      window.removeEventListener('mouseup', finishSplitDrag);
+      window.removeEventListener('blur', finishSplitDrag);
+    };
+  }, [isDraggingSplit]);
   const [pendingLoadDraft, setPendingLoadDraft] = useState<{
     data: ProformaData;
     sourceLabel: string;
@@ -2660,6 +2789,73 @@ export default function App() {
     [updateProforma]
   );
 
+  const handleToggleProductCellMerge = useCallback(
+    (itemId: string, col: ProductMergeableColumn) => {
+      if (!latestIsProformaConfirmedRef.current) return;
+      hasEditedSinceLoadRef.current = true;
+      updateProforma((prev) => {
+        const targetIdx = prev.items.findIndex((it) => it.id === itemId);
+        if (targetIdx <= 0) return prev;
+        const target = prev.items[targetIdx];
+        const nextMap = { ...(target.mergedWithPrev ?? {}) };
+        if (nextMap[col] === true) {
+          delete nextMap[col];
+        } else {
+          nextMap[col] = true;
+        }
+        const cleanMap = normalizeMergedWithPrev(nextMap);
+        const nextItems = prev.items.map((it, idx) => {
+          if (idx !== targetIdx) return it;
+          const copy = { ...it };
+          if (cleanMap) {
+            copy.mergedWithPrev = cleanMap;
+          } else {
+            delete copy.mergedWithPrev;
+          }
+          return copy;
+        });
+        return {
+          ...prev,
+          items: sanitizeMergedItemsOrder(nextItems),
+        };
+      });
+    },
+    [updateProforma]
+  );
+
+  const handleUnmergeProductCellSpan = useCallback(
+    (anchorItemId: string, col: ProductMergeableColumn) => {
+      if (!latestIsProformaConfirmedRef.current) return;
+      hasEditedSinceLoadRef.current = true;
+      updateProforma((prev) => {
+        const anchorIdx = prev.items.findIndex((it) => it.id === anchorItemId);
+        if (anchorIdx < 0) return prev;
+        const mergeMap = computeProductCellMergeMap(prev.items);
+        const span = mergeMap[anchorIdx]?.[col]?.rowSpan ?? 1;
+        if (span <= 1) return prev;
+        const endIdx = anchorIdx + span - 1;
+        const nextItems = prev.items.map((it, idx) => {
+          if (idx <= anchorIdx || idx > endIdx) return it;
+          const nextMap = { ...(it.mergedWithPrev ?? {}) };
+          delete nextMap[col];
+          const cleanMap = normalizeMergedWithPrev(nextMap);
+          const copy = { ...it };
+          if (cleanMap) {
+            copy.mergedWithPrev = cleanMap;
+          } else {
+            delete copy.mergedWithPrev;
+          }
+          return copy;
+        });
+        return {
+          ...prev,
+          items: sanitizeMergedItemsOrder(nextItems),
+        };
+      });
+    },
+    [updateProforma]
+  );
+
   const handleReorderVisualReferences = useCallback(
     (fromId: string, toId: string) => {
       if (!latestIsProformaConfirmedRef.current) return;
@@ -2928,6 +3124,12 @@ export default function App() {
       valor: item.valor >= 0 ? item.valor : 0,
       valorUnitario: item.valorUnitario,
       imagen: item.imagen,
+      ...(Array.isArray(item.imagenes) && item.imagenes.length > 1
+        ? { imagenes: item.imagenes }
+        : {}),
+      ...(item.imagenLayout === 'vertical'
+        ? { imagenLayout: 'vertical' }
+        : {}),
       createdAt: new Date().toISOString(),
     };
 
@@ -4970,17 +5172,23 @@ export default function App() {
           activeSection === 'editor' && (
           <div className="w-full">
             <div
-              className={`grid grid-cols-1 gap-6 ${
+              ref={splitContainerRef}
+              className={
                 layoutMode === 'split'
-                  ? 'xl:grid-cols-12 xl:items-start'
-                  : 'mx-auto max-w-[920px]'
-              }`}
+                  ? 'flex flex-col gap-6 xl:flex-row xl:items-start xl:gap-0'
+                  : 'mx-auto max-w-[1160px]'
+              }
             >
               <section
                 aria-label="Formulario de captura de proforma"
-                className={`no-print olmo-editor-scroll ${
+                style={
+                  layoutMode === 'split' && isXlViewport
+                    ? { width: `calc(${splitEditorPct}% - 10px)` }
+                    : undefined
+                }
+                className={`no-print olmo-editor-scroll w-full ${
                   layoutMode === 'split'
-                    ? 'xl:col-span-5 xl:sticky xl:top-[calc(var(--olmo-workspace-top,155px)+12px)] xl:max-h-[calc(100vh-var(--olmo-workspace-top,155px)-24px)] xl:overflow-y-auto xl:pr-1'
+                    ? 'xl:shrink-0 xl:sticky xl:top-[calc(var(--olmo-workspace-top,155px)+12px)] xl:max-h-[calc(100vh-var(--olmo-workspace-top,155px)-24px)] xl:overflow-y-auto xl:pr-1'
                     : ''
                 }`}
               >
@@ -5046,9 +5254,79 @@ export default function App() {
               </section>
 
               {layoutMode === 'split' && (
+                <div
+                  role="separator"
+                  aria-orientation="vertical"
+                  aria-label="Divisor ajustable entre Editor y Vista Previa"
+                  aria-valuemin={28}
+                  aria-valuemax={72}
+                  aria-valuenow={Math.round(splitEditorPct)}
+                  tabIndex={0}
+                  title="Arrastra para ajustar el ancho de Editor y Vista Previa (doble clic para centrar)"
+                  onPointerDown={(e) => {
+                    e.preventDefault();
+                    setIsDraggingSplit(true);
+                  }}
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    setIsDraggingSplit(true);
+                  }}
+                  onDoubleClick={() => {
+                    setSplitEditorPct(48);
+                    try {
+                      window.localStorage.setItem('olmo_split_editor_pct_v1', '48');
+                    } catch {
+                      // ignore storage errors
+                    }
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+                      e.preventDefault();
+                      const delta = e.key === 'ArrowLeft' ? -2 : 2;
+                      setSplitEditorPct((prev) => {
+                        const next = Math.min(
+                          72,
+                          Math.max(28, Math.round((prev + delta) * 10) / 10)
+                        );
+                        try {
+                          window.localStorage.setItem(
+                            'olmo_split_editor_pct_v1',
+                            String(next)
+                          );
+                        } catch {
+                          // ignore storage errors
+                        }
+                        return next;
+                      });
+                    }
+                  }}
+                  className={`no-print group hidden xl:flex xl:w-5 xl:shrink-0 xl:sticky xl:top-[calc(var(--olmo-workspace-top,155px)+12px)] xl:h-[calc(100vh-var(--olmo-workspace-top,155px)-36px)] cursor-col-resize select-none items-center justify-center focus:outline-none ${
+                    isDraggingSplit ? 'z-20' : ''
+                  }`}
+                >
+                  <div
+                    className={`h-full w-0.5 rounded-full transition-colors ${
+                      isDraggingSplit
+                        ? 'bg-[#8C5A32] dark:bg-amber-400'
+                        : 'bg-[#E5E4DF] group-hover:bg-[#8C5A32]/70 dark:bg-zinc-800 dark:group-hover:bg-amber-400/70'
+                    }`}
+                  />
+                  <div
+                    className={`absolute flex h-10 w-3.5 items-center justify-center rounded-full border shadow-xs transition-colors ${
+                      isDraggingSplit
+                        ? 'border-[#8C5A32] bg-[#8C5A32] text-white dark:border-amber-400 dark:bg-amber-500 dark:text-zinc-950'
+                        : 'border-[#DCDAD3] bg-white text-zinc-400 group-hover:border-[#8C5A32] group-hover:text-[#8C5A32] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-500 dark:group-hover:border-amber-400 dark:group-hover:text-amber-400'
+                    }`}
+                  >
+                    <GripVertical className="h-3.5 w-3.5" aria-hidden="true" />
+                  </div>
+                </div>
+              )}
+
+              {layoutMode === 'split' && (
                 <section
                   aria-label="Vista previa del documento en 3 páginas"
-                  className="xl:col-span-7"
+                  className="w-full min-w-0 xl:flex-1"
                 >
                   <ProformaPreview
                     data={proforma}
@@ -5061,6 +5339,8 @@ export default function App() {
                     onReorderVisualReferences={handleReorderVisualReferences}
                     onChangeTableColumnWidths={handleChangeTableColumnWidths}
                     onUpdateFooterLogo={handleUpdateFooterLogo}
+                    onToggleProductCellMerge={handleToggleProductCellMerge}
+                    onUnmergeProductCellSpan={handleUnmergeProductCellSpan}
                     translationOptions={translationOptions}
                     onChangeTranslationOptions={handleChangeTranslationOptions}
                     onNavigateToEditorSection={handleNavigateToEditorSection}
@@ -5088,6 +5368,8 @@ export default function App() {
                 onReorderVisualReferences={handleReorderVisualReferences}
                 onChangeTableColumnWidths={handleChangeTableColumnWidths}
                 onUpdateFooterLogo={handleUpdateFooterLogo}
+                onToggleProductCellMerge={handleToggleProductCellMerge}
+                onUnmergeProductCellSpan={handleUnmergeProductCellSpan}
                 translationOptions={translationOptions}
                 onChangeTranslationOptions={handleChangeTranslationOptions}
                 onNavigateToEditorSection={handleNavigateToEditorSection}

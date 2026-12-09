@@ -4,6 +4,10 @@ import {
   ComputedTotals,
   FooterLogoSizePreset,
   LogoAsset,
+  ProductCellMergedMap,
+  ProductImageLayout,
+  ProductLineItem,
+  ProductMergeableColumn,
   ProformaData,
   ProformaType,
   TableColumnWidths,
@@ -11,6 +15,129 @@ import {
   VisualReferenceSize,
 } from '../types/proforma';
 import { extractGoogleDriveFileId } from './logoUtils';
+
+export const PRODUCT_MERGEABLE_COLUMNS: readonly ProductMergeableColumn[] = [
+  'producto',
+  'imagen',
+  'descripcion',
+  'cantidad',
+  'valor',
+];
+
+export interface ProductCellSpanState {
+  isMergedChild: boolean;
+  anchorIndex: number;
+  rowSpan: number;
+  anchorItemId?: string;
+}
+
+export function normalizeMergedWithPrev(
+  raw: unknown
+): ProductCellMergedMap | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const obj = raw as Record<string, unknown>;
+  const normalized: ProductCellMergedMap = {};
+  let hasAny = false;
+  for (const col of PRODUCT_MERGEABLE_COLUMNS) {
+    if (obj[col] === true) {
+      normalized[col] = true;
+      hasAny = true;
+    }
+  }
+  return hasAny ? normalized : undefined;
+}
+
+export function sanitizeMergedItemsOrder(
+  items: ProductLineItem[]
+): ProductLineItem[] {
+  return items.map((item, idx) => {
+    const cleanMerge =
+      idx === 0 ? undefined : normalizeMergedWithPrev(item.mergedWithPrev);
+    if (cleanMerge === item.mergedWithPrev) return item;
+    if (!cleanMerge && item.mergedWithPrev === undefined) return item;
+    const next = { ...item };
+    if (cleanMerge) {
+      next.mergedWithPrev = cleanMerge;
+    } else {
+      delete next.mergedWithPrev;
+    }
+    return next;
+  });
+}
+
+export function computeProductCellMergeMap(
+  items: ProductLineItem[]
+): Array<Record<ProductMergeableColumn, ProductCellSpanState>> {
+  const safeItems = Array.isArray(items) ? items : [];
+  const result: Array<Record<ProductMergeableColumn, ProductCellSpanState>> =
+    safeItems.map(() => ({
+      producto: { isMergedChild: false, anchorIndex: 0, rowSpan: 1 },
+      imagen: { isMergedChild: false, anchorIndex: 0, rowSpan: 1 },
+      descripcion: { isMergedChild: false, anchorIndex: 0, rowSpan: 1 },
+      cantidad: { isMergedChild: false, anchorIndex: 0, rowSpan: 1 },
+      valor: { isMergedChild: false, anchorIndex: 0, rowSpan: 1 },
+    }));
+
+  for (const col of PRODUCT_MERGEABLE_COLUMNS) {
+    let currentAnchorIdx = 0;
+    for (let i = 0; i < safeItems.length; i++) {
+      const item = safeItems[i];
+      const wantsMergePrev = i > 0 && item?.mergedWithPrev?.[col] === true;
+      if (wantsMergePrev) {
+        result[i][col] = {
+          isMergedChild: true,
+          anchorIndex: currentAnchorIdx,
+          rowSpan: 0,
+          anchorItemId: safeItems[currentAnchorIdx]?.id,
+        };
+        result[currentAnchorIdx][col].rowSpan += 1;
+      } else {
+        currentAnchorIdx = i;
+        result[i][col] = {
+          isMergedChild: false,
+          anchorIndex: i,
+          rowSpan: 1,
+          anchorItemId: item?.id,
+        };
+      }
+    }
+  }
+
+  return result;
+}
+
+export function getProductItemImages(
+  item: Pick<ProductLineItem, 'imagen' | 'imagenes'> | null | undefined
+): string[] {
+  if (!item) return [];
+  if (Array.isArray(item.imagenes)) {
+    const cleaned = item.imagenes
+      .map((src) => (typeof src === 'string' ? src.trim() : ''))
+      .filter((src) => src.length > 0);
+    if (cleaned.length > 0) return cleaned;
+  }
+  const single = typeof item.imagen === 'string' ? item.imagen.trim() : '';
+  return single ? [single] : [];
+}
+
+export function buildItemImagesPatch(images: string[]): {
+  imagen: string;
+  imagenes?: string[];
+} {
+  const clean = images
+    .map((src) => (typeof src === 'string' ? src.trim() : ''))
+    .filter((src) => src.length > 0);
+  return {
+    imagen: clean[0] ?? '',
+    imagenes: clean.length > 1 ? clean : undefined,
+  };
+}
+
+export function getProductItemImageLayout(
+  item: Pick<ProductLineItem, 'imagenLayout'> | null | undefined
+): ProductImageLayout {
+  return item?.imagenLayout === 'vertical' ? 'vertical' : 'horizontal';
+}
 
 export function getCurrencySymbol(moneda: string): string {
   if (moneda.includes('₡') || moneda.toUpperCase().includes('CRC')) return '₡';
@@ -74,12 +201,16 @@ export function computeProformaTotals(data: ProformaData): ComputedTotals {
       )
     : [];
 
-  const subtotal = safeItems.reduce((acc, item) => {
+  const mergeMap = computeProductCellMergeMap(safeItems);
+
+  const subtotal = safeItems.reduce((acc, item, idx) => {
+    if (mergeMap[idx]?.valor.isMergedChild) return acc;
     const val = Number(item.valor);
     return acc + (Number.isFinite(val) ? val : 0);
   }, 0);
 
-  const totalUnidades = safeItems.reduce((acc, item) => {
+  const totalUnidades = safeItems.reduce((acc, item, idx) => {
+    if (mergeMap[idx]?.cantidad.isMergedChild) return acc;
     const qty = Number(item.cantidad);
     return acc + (Number.isFinite(qty) ? qty : 0);
   }, 0);
@@ -87,16 +218,18 @@ export function computeProformaTotals(data: ProformaData): ComputedTotals {
   const nonEmptyUnits = Array.from(
     new Set(
       safeItems
+        .filter((_, idx) => !mergeMap[idx]?.cantidad.isMergedChild)
         .map((i) => String(i.unidad ?? '').trim())
         .filter((u) => u.length > 0)
     )
   );
   const isCielosPisos = data?.proformaType === 'cielos_pisos';
-  const unitSuffix = isCielosPisos
-    ? 'm²'
-    : nonEmptyUnits.length === 1
+  const unitSuffix =
+    nonEmptyUnits.length === 1
       ? nonEmptyUnits[0]
-      : 'und(s)';
+      : isCielosPisos
+        ? 'm²'
+        : 'und(s)';
   const roundedQty = Math.round(totalUnidades * 100) / 100;
   const unidadResumen = `${Number.isInteger(roundedQty) ? roundedQty : roundedQty.toFixed(2)} ${unitSuffix}`;
 

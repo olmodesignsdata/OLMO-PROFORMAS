@@ -26,6 +26,7 @@ import {
   Plus,
   RefreshCw,
   RotateCcw,
+  Rows2,
   Search,
   Trash2,
   Unlock,
@@ -64,7 +65,9 @@ import {
   GoogleSheetsConfig,
   LogoAsset,
   PaymentScheduleItem,
+  ProductImageLayout,
   ProductLineItem,
+  ProductMergeableColumn,
   ProductTemplate,
   ProformaData,
   ProformaPipelineStage,
@@ -81,14 +84,20 @@ import { DEFAULT_DOCUMENT_TRANSLATION_OPTIONS } from '../utils/documentTranslato
 import { findBestTerminoForProformaType } from '../utils/cloudSync';
 import { getConnectionButtonClasses } from '../utils/connectionStyles';
 import {
+  buildItemImagesPatch,
+  computeProductCellMergeMap,
   formatMoney,
   getCurrencyCode,
   getFooterLogoDimensionsPx,
+  getProductItemImageLayout,
+  getProductItemImages,
   getVisualReferenceWidthPct,
   isVisualReferenceActive,
   normalizeFooterLogoSizePreset,
   normalizeSpreadsheetParagraphs,
   normalizeVisualReferenceSize,
+  PRODUCT_MERGEABLE_COLUMNS,
+  sanitizeMergedItemsOrder,
 } from '../utils/formatters';
 import {
   extractImagesFromExcelBuffer,
@@ -349,15 +358,47 @@ export function EditorPanel({
       setShowCompanyDrawer(true);
       return;
     }
-    if (
-      targetKey === 'section-terminos' ||
-      targetKey === 'section-specs' ||
-      targetKey === 'section-banco' ||
-      targetKey === 'section-pagos' ||
-      targetKey === 'section-firmas'
-    ) {
+    if (targetKey.startsWith('item.')) {
+      const itemId = targetKey.split('.')[1];
+      if (itemId) {
+        setCollapsedProductIds((prev) =>
+          prev[itemId] ? { ...prev, [itemId]: false } : prev
+        );
+        setProductSearchQuery((curr) => (curr.trim() ? '' : curr));
+        setHighlightedProductId(itemId);
+        window.setTimeout(() => {
+          setHighlightedProductId((curr) => (curr === itemId ? null : curr));
+        }, 1600);
+      }
+      return;
+    }
+    if (targetKey === 'section-terminos' || targetKey.startsWith('termino.')) {
       setOpenSections((prev) =>
-        prev[targetKey] ? prev : { ...prev, [targetKey]: true }
+        prev['section-terminos'] ? prev : { ...prev, 'section-terminos': true }
+      );
+      return;
+    }
+    if (targetKey === 'section-specs' || targetKey.startsWith('spec.')) {
+      setOpenSections((prev) =>
+        prev['section-specs'] ? prev : { ...prev, 'section-specs': true }
+      );
+      return;
+    }
+    if (targetKey === 'section-banco' || targetKey.startsWith('bank.')) {
+      setOpenSections((prev) =>
+        prev['section-banco'] ? prev : { ...prev, 'section-banco': true }
+      );
+      return;
+    }
+    if (targetKey === 'section-pagos' || targetKey.startsWith('payment.')) {
+      setOpenSections((prev) =>
+        prev['section-pagos'] ? prev : { ...prev, 'section-pagos': true }
+      );
+      return;
+    }
+    if (targetKey === 'section-firmas' || targetKey.startsWith('sig.')) {
+      setOpenSections((prev) =>
+        prev['section-firmas'] ? prev : { ...prev, 'section-firmas': true }
       );
     }
   }, []);
@@ -395,6 +436,9 @@ export function EditorPanel({
   const [visualRefError, setVisualRefError] = useState<string | null>(null);
   const [productSearchQuery, setProductSearchQuery] = useState('');
   const [collapsedProductIds, setCollapsedProductIds] = useState<Record<string, boolean>>({});
+  const [unlockedUnitIds, setUnlockedUnitIds] = useState<Record<string, boolean>>({});
+  const [draggedItemId, setDraggedItemId] = useState<string | null>(null);
+  const [dragOverItemId, setDragOverItemId] = useState<string | null>(null);
   const [highlightedProductId, setHighlightedProductId] = useState<string | null>(null);
   const [selectedAranByBlockId, setSelectedAranByBlockId] = useState<Record<string, string>>({});
   const [selectedTerminoByBlockId, setSelectedTerminoByBlockId] = useState<Record<string, string>>({});
@@ -452,6 +496,7 @@ export function EditorPanel({
   const itemImageFileInputRefs = useRef<Record<string, HTMLInputElement | null>>(
     {}
   );
+  const pendingReplaceImageIdxRef = useRef<Record<string, number | null>>({});
   const productCardRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const manualUnitItemIdsRef = useRef<Set<string>>(new Set());
   const editorRootRef = useRef<HTMLDivElement | null>(null);
@@ -545,41 +590,84 @@ export function EditorPanel({
     }
   }, [activeTab, isActiveInViewport, layoutMode, applyEditorScrollTop, undoHighlight?.token]);
 
-  // Resaltar, desplegar si estaba plegado y desplazar hacia el elemento afectado tras Deshacer / Rehacer o clic desde Vista Previa
+  // Resaltar, desplegar si estaba plegado, enfocar campo y desplazar hacia el elemento afectado tras Deshacer / Rehacer o clic desde Vista Previa
   useEffect(() => {
     if (!undoHighlight || !isActiveInViewport) return;
     lastHandledUndoTokenRef.current = undoHighlight.token;
     const targetKey = undoHighlight.targetKey;
     expandSectionForTargetKey(targetKey);
     let timerId: number | null = null;
+    let retryTimerId: number | null = null;
     let raf2Id: number | null = null;
+
+    const findFocusableControl = (el: HTMLElement): HTMLElement | null => {
+      if (
+        (el instanceof HTMLInputElement ||
+          el instanceof HTMLTextAreaElement ||
+          el instanceof HTMLSelectElement) &&
+        !el.disabled &&
+        el.type !== 'hidden' &&
+        el.type !== 'file'
+      ) {
+        return el;
+      }
+      if (targetKey === 'doc.consecutivo') {
+        const cInput = el.querySelector<HTMLInputElement>('#consecutivo-input');
+        if (cInput && !cInput.disabled) return cInput;
+      }
+      if (targetKey.startsWith('termino.') || targetKey.startsWith('spec.')) {
+        const txtArea = el.querySelector<HTMLTextAreaElement>('textarea:not([disabled])');
+        if (txtArea) return txtArea;
+      }
+      return el.querySelector<HTMLElement>(
+        'input:not([disabled]):not([type="hidden"]):not([type="file"]):not([type="search"]), textarea:not([disabled]), select:not([disabled])'
+      );
+    };
+
+    const locateAndFocus = (allowRetry: boolean) => {
+      const root = editorRootRef.current;
+      if (!root) return;
+      const targetEl = root.querySelector<HTMLElement>(
+        `[data-undo-target="${targetKey}"]`
+      );
+      if (!targetEl) {
+        if (allowRetry) {
+          retryTimerId = window.setTimeout(() => locateAndFocus(false), 70);
+        }
+        return;
+      }
+      isRestoringScrollRef.current = true;
+      targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      const focusable = findFocusableControl(targetEl);
+      if (focusable) {
+        try {
+          focusable.focus({ preventScroll: true });
+        } catch {
+          focusable.focus();
+        }
+      }
+      window.setTimeout(() => {
+        isRestoringScrollRef.current = false;
+        onSaveTabScrollPositionRef.current?.(
+          activeTabRef.current,
+          getCurrentEditorScrollTop()
+        );
+      }, 420);
+      setActiveUndoTarget(targetKey);
+      timerId = window.setTimeout(() => {
+        setActiveUndoTarget((curr) => (curr === targetKey ? null : curr));
+      }, 1850);
+    };
+
     const raf1 = requestAnimationFrame(() => {
       raf2Id = requestAnimationFrame(() => {
-        const root = editorRootRef.current;
-        if (!root) return;
-        const targetEl = root.querySelector<HTMLElement>(
-          `[data-undo-target="${targetKey}"]`
-        );
-        if (targetEl) {
-          isRestoringScrollRef.current = true;
-          targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          window.setTimeout(() => {
-            isRestoringScrollRef.current = false;
-            onSaveTabScrollPositionRef.current?.(
-              activeTabRef.current,
-              getCurrentEditorScrollTop()
-            );
-          }, 420);
-        }
-        setActiveUndoTarget(targetKey);
-        timerId = window.setTimeout(() => {
-          setActiveUndoTarget((curr) => (curr === targetKey ? null : curr));
-        }, 1850);
+        locateAndFocus(true);
       });
     });
     return () => {
       cancelAnimationFrame(raf1);
       if (raf2Id !== null) cancelAnimationFrame(raf2Id);
+      if (retryTimerId !== null) window.clearTimeout(retryTimerId);
       if (timerId !== null) window.clearTimeout(timerId);
     };
   }, [undoHighlight, isActiveInViewport, getCurrentEditorScrollTop, expandSectionForTargetKey]);
@@ -752,6 +840,11 @@ export function EditorPanel({
         return haystack.includes(q);
       });
   }, [data.items, productSearchQuery]);
+
+  const productMergeMap = useMemo(
+    () => computeProductCellMergeMap(data.items),
+    [data.items]
+  );
 
   const handleMainLogoFileChange = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -1305,10 +1398,10 @@ export function EditorPanel({
   const updateItem = (
     id: string,
     field: keyof ProductLineItem,
-    value: string | number | boolean
+    value: string | number | boolean | string[] | ProductImageLayout | undefined
   ) => {
     if (field === 'unidad') {
-      const unitStr = String(value).trim();
+      const unitStr = String(value ?? '').trim();
       if (unitStr && unitStr !== 'und(s)' && !/^(m²|m2|m\^2)$/i.test(unitStr)) {
         manualUnitItemIdsRef.current.add(id);
       } else if (!unitStr || unitStr === 'und(s)') {
@@ -1347,56 +1440,120 @@ export function EditorPanel({
     const safeVal = Number.isFinite(numericValue)
       ? Math.max(0, numericValue)
       : 0;
+    onChange((prev) => {
+      const mergeMap = computeProductCellMergeMap(prev.items);
+      return {
+        ...prev,
+        items: prev.items.map((item, idx) => {
+          if (item.id !== id) return item;
+          const rowMerge = mergeMap[idx];
+          if (field === 'cantidad' && rowMerge?.cantidad.isMergedChild) {
+            return item;
+          }
+          if (
+            (field === 'valor' || field === 'valorUnitario') &&
+            rowMerge?.valor.isMergedChild
+          ) {
+            return item;
+          }
+          if (field === 'cantidad') {
+            const unitPrice = getEffectiveUnitPrice(item);
+            const nextTotal = rowMerge?.valor.isMergedChild
+              ? item.valor
+              : Math.round(safeVal * unitPrice * 100) / 100;
+            return {
+              ...item,
+              cantidad: safeVal,
+              ...(isCielosPisos && !item.unidad.trim() ? { unidad: 'm²' } : {}),
+              ...(!rowMerge?.valor.isMergedChild
+                ? { valorUnitario: unitPrice, valor: nextTotal }
+                : {}),
+            };
+          }
+          if (field === 'valorUnitario') {
+            const qty = Number.isFinite(Number(item.cantidad))
+              ? Math.max(0, Number(item.cantidad))
+              : 0;
+            const nextTotal = Math.round(qty * safeVal * 100) / 100;
+            return {
+              ...item,
+              ...(isCielosPisos && !item.unidad.trim() ? { unidad: 'm²' } : {}),
+              valorUnitario: safeVal,
+              valor: nextTotal,
+            };
+          }
+          if (rowMerge?.cantidad.isMergedChild) {
+            return {
+              ...item,
+              valor: safeVal,
+              valorUnitario: safeVal,
+            };
+          }
+          const qty = Number.isFinite(Number(item.cantidad))
+            ? Number(item.cantidad)
+            : 0;
+          const nextUnit =
+            qty > 0
+              ? Math.round((safeVal / qty) * 100) / 100
+              : getEffectiveUnitPrice(item);
+          return {
+            ...item,
+            valor: safeVal,
+            valorUnitario: nextUnit,
+          };
+        }),
+      };
+    });
+  };
+
+  const applyItemImagesChange = (
+    itemId: string,
+    buildNext: (currentImages: string[]) => string[]
+  ) => {
     onChange((prev) => ({
       ...prev,
-      items: prev.items.map((item) => {
-        if (item.id !== id) return item;
-        if (field === 'cantidad') {
-          const unitPrice = getEffectiveUnitPrice(item);
-          const nextTotal = Math.round(safeVal * unitPrice * 100) / 100;
-          return {
-            ...item,
-            cantidad: safeVal,
-            ...(isCielosPisos ? { unidad: 'm²' } : {}),
-            valorUnitario: unitPrice,
-            valor: nextTotal,
-          };
-        }
-        if (field === 'valorUnitario') {
-          const qty = Number.isFinite(Number(item.cantidad))
-            ? Math.max(0, Number(item.cantidad))
-            : 0;
-          const nextTotal = Math.round(qty * safeVal * 100) / 100;
-          return {
-            ...item,
-            ...(isCielosPisos ? { unidad: 'm²' } : {}),
-            valorUnitario: safeVal,
-            valor: nextTotal,
-          };
-        }
-        const qty = Number.isFinite(Number(item.cantidad))
-          ? Number(item.cantidad)
-          : 0;
-        const nextUnit =
-          qty > 0
-            ? Math.round((safeVal / qty) * 100) / 100
-            : getEffectiveUnitPrice(item);
+      items: prev.items.map((it) => {
+        if (it.id !== itemId) return it;
+        const nextList = buildNext(getProductItemImages(it));
+        const patch = buildItemImagesPatch(nextList);
         return {
-          ...item,
-          valor: safeVal,
-          valorUnitario: nextUnit,
+          ...it,
+          imagen: patch.imagen,
+          imagenes: patch.imagenes,
         };
       }),
     }));
   };
 
-  const handleItemImageUpload = async (itemId: string, file: File) => {
+  const handleItemImageUpload = async (itemId: string, files: File[]) => {
+    if (!files || files.length === 0) return;
     setItemImageErrors((prev) => ({ ...prev, [itemId]: null }));
+    const replaceIdx = pendingReplaceImageIdxRef.current[itemId] ?? null;
+    pendingReplaceImageIdxRef.current[itemId] = null;
     try {
-      const processed = await processProductImageFile(file);
-      updateItem(itemId, 'imagen', processed.dataUrl);
-      setItemImageUrlInputs((prev) => ({ ...prev, [itemId]: '' }));
-      flashBanner('Imagen de producto cargada.');
+      const processedList = await Promise.all(
+        files.map((f) => processProductImageFile(f))
+      );
+      const uploadedUrls = processedList.map((p) => p.dataUrl).filter(Boolean);
+      if (uploadedUrls.length === 0) return;
+      applyItemImagesChange(itemId, (curr) => {
+        if (replaceIdx !== null && replaceIdx >= 0 && replaceIdx < curr.length) {
+          const next = [...curr];
+          next[replaceIdx] = uploadedUrls[0];
+          if (uploadedUrls.length > 1) {
+            next.push(...uploadedUrls.slice(1));
+          }
+          return next;
+        }
+        return [...curr, ...uploadedUrls];
+      });
+      flashBanner(
+        replaceIdx !== null
+          ? 'Imagen de producto reemplazada.'
+          : uploadedUrls.length > 1
+            ? `${uploadedUrls.length} imágenes agregadas al producto.`
+            : 'Imagen agregada al producto.'
+      );
     } catch (err) {
       setItemImageErrors((prev) => ({
         ...prev,
@@ -1406,23 +1563,25 @@ export function EditorPanel({
     }
   };
 
-  const handleLoadItemImageUrl = async (itemId: string, currentItemUrl?: string) => {
-    const rawUrl = (
-      itemImageUrlInputs[itemId] ??
-      (currentItemUrl && !currentItemUrl.startsWith('data:')
-        ? currentItemUrl
-        : '')
-    ).trim();
+  const handleLoadItemImageUrl = async (itemId: string) => {
+    const rawUrl = (itemImageUrlInputs[itemId] ?? '').trim();
+    if (!rawUrl) {
+      setItemImageErrors((prev) => ({
+        ...prev,
+        [itemId]: 'Pega una URL de imagen o enlace de Google Drive para agregar.',
+      }));
+      return;
+    }
     setItemImageErrors((prev) => ({ ...prev, [itemId]: null }));
     setItemImageLoading((prev) => ({ ...prev, [itemId]: true }));
     try {
       const resolved = await resolveAndValidateImageUrl(rawUrl);
-      updateItem(itemId, 'imagen', resolved.url);
-      setItemImageUrlInputs((prev) => ({ ...prev, [itemId]: resolved.url }));
+      applyItemImagesChange(itemId, (curr) => [...curr, resolved.url]);
+      setItemImageUrlInputs((prev) => ({ ...prev, [itemId]: '' }));
       flashBanner(
         resolved.isGoogleDrive
-          ? 'Imagen de Google Drive cargada en el producto.'
-          : 'Imagen desde URL cargada en el producto.'
+          ? 'Imagen de Google Drive agregada al producto.'
+          : 'Imagen desde URL agregada al producto.'
       );
     } catch (err) {
       setItemImageErrors((prev) => ({
@@ -1435,6 +1594,13 @@ export function EditorPanel({
     } finally {
       setItemImageLoading((prev) => ({ ...prev, [itemId]: false }));
     }
+  };
+
+  const removeItemImageAt = (itemId: string, imgIdx: number) => {
+    applyItemImagesChange(itemId, (curr) =>
+      curr.filter((_, idx) => idx !== imgIdx)
+    );
+    setItemImageErrors((prev) => ({ ...prev, [itemId]: null }));
   };
 
   const starterVisualRefs: VisualReferenceItem[] = [
@@ -1818,6 +1984,12 @@ export function EditorPanel({
       valor: tpl.valor >= 0 ? tpl.valor : 0,
       valorUnitario: tpl.valorUnitario,
       imagen: tpl.imagen,
+      ...(Array.isArray(tpl.imagenes) && tpl.imagenes.length > 1
+        ? { imagenes: tpl.imagenes }
+        : {}),
+      ...(tpl.imagenLayout === 'vertical'
+        ? { imagenLayout: 'vertical' }
+        : {}),
     };
     onChange((prev) => {
       const isOnlyEmptyRow =
@@ -1835,33 +2007,36 @@ export function EditorPanel({
   const duplicateItem = (index: number) => {
     const source = data.items[index];
     if (!source) return;
+    const { mergedWithPrev: _dropMerge, ...restSource } = source;
     const copy: ProductLineItem = {
-      ...source,
+      ...restSource,
       id: `item-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       producto: `${source.producto} (Copia)`,
     };
     onChange((prev) => {
       const next = [...prev.items];
       next.splice(index + 1, 0, copy);
-      return { ...prev, items: next };
+      return { ...prev, items: sanitizeMergedItemsOrder(next) };
     });
   };
 
-  const moveItem = (index: number, direction: -1 | 1) => {
-    const target = index + direction;
-    if (target < 0 || target >= data.items.length) return;
+  const reorderItems = (fromId: string, toId: string) => {
+    if (!fromId || !toId || fromId === toId) return;
     onChange((prev) => {
+      const fromIdx = prev.items.findIndex((it) => it.id === fromId);
+      const toIdx = prev.items.findIndex((it) => it.id === toId);
+      if (fromIdx < 0 || toIdx < 0) return prev;
       const next = [...prev.items];
-      const [moved] = next.splice(index, 1);
-      next.splice(target, 0, moved);
-      return { ...prev, items: next };
+      const [moved] = next.splice(fromIdx, 1);
+      next.splice(toIdx, 0, moved);
+      return { ...prev, items: sanitizeMergedItemsOrder(next) };
     });
   };
 
   const removeItem = (id: string) => {
     onChange((prev) => ({
       ...prev,
-      items: prev.items.filter((item) => item.id !== id),
+      items: sanitizeMergedItemsOrder(prev.items.filter((item) => item.id !== id)),
     }));
   };
 
@@ -4020,10 +4195,18 @@ export function EditorPanel({
                     <div className="max-h-44 divide-y divide-[#F0EFEA] overflow-y-auto dark:divide-zinc-800">
                       {filteredProductEntries.map(({ item, idx }) => {
                         const unitLabel =
-                          proformaType === 'cielos_pisos'
-                            ? 'm²'
-                            : item.unidad.trim() || 'und(s)';
+                          item.unidad.trim() ||
+                          (proformaType === 'cielos_pisos' ? 'm²' : 'und(s)');
                         const isCollapsed = Boolean(collapsedProductIds[item.id]);
+                        const rowMerge = productMergeMap[idx];
+                        const isQtyMerged = Boolean(rowMerge?.cantidad.isMergedChild);
+                        const isValorMerged = Boolean(rowMerge?.valor.isMergedChild);
+                        const qtyAnchorLabel = rowMerge
+                          ? `#${String(rowMerge.cantidad.anchorIndex + 1).padStart(2, '0')}`
+                          : '';
+                        const valAnchorLabel = rowMerge
+                          ? `#${String(rowMerge.valor.anchorIndex + 1).padStart(2, '0')}`
+                          : '';
                         return (
                           <button
                             key={`summary-${item.id}`}
@@ -4047,10 +4230,14 @@ export function EditorPanel({
                             </div>
                             <div className="flex items-center gap-3 shrink-0 font-mono text-[11px] tabular-nums">
                               <span className="text-zinc-500 dark:text-zinc-400">
-                                {item.cantidad} {unitLabel}
+                                {isQtyMerged
+                                  ? `Unida (${qtyAnchorLabel})`
+                                  : `${item.cantidad} ${unitLabel}`}
                               </span>
                               <span className="font-semibold text-zinc-900 dark:text-zinc-100">
-                                {formatMoney(item.valor, data.clientProject.moneda)}
+                                {isValorMerged
+                                  ? `Unida (${valAnchorLabel})`
+                                  : formatMoney(item.valor, data.clientProject.moneda)}
                               </span>
                             </div>
                           </button>
@@ -4098,611 +4285,718 @@ export function EditorPanel({
                 </button>
               </div>
             ) : (
-              <div className="space-y-4">
-                {filteredProductEntries.map(({ item, idx }) => {
-                  const isCollapsed = Boolean(collapsedProductIds[item.id]);
-                  const isHighlighted = highlightedProductId === item.id;
-                  const unitLabel =
-                    proformaType === 'cielos_pisos'
-                      ? 'm²'
-                      : item.unidad.trim() || 'und(s)';
-                  return (
-                  <div
-                    key={item.id}
-                    data-undo-target={`item.${item.id}`}
-                    ref={(el) => {
-                      productCardRefs.current[item.id] = el;
-                    }}
-                    className={`rounded-lg border bg-white p-4 scroll-mt-36 transition-all duration-300 dark:bg-zinc-900 ${
-                      isHighlighted
-                        ? 'border-[#8C5A32] ring-2 ring-[#8C5A32]/25 shadow-sm dark:border-amber-500 dark:ring-amber-500/25'
-                        : 'border-[#E5E4DF] dark:border-zinc-800'
-                    } ${undoFlashClass(`item.${item.id}`)}`}
-                  >
-                    <div
-                      className={`flex flex-wrap items-center justify-between gap-2 ${
-                        isCollapsed ? '' : 'mb-3 border-b border-[#F0EFEA] pb-2.5 dark:border-zinc-800'
-                      }`}
-                    >
-                      <div className="flex min-w-0 flex-1 items-center gap-2 text-xs">
-                        <span className="font-mono font-semibold text-zinc-400 dark:text-zinc-500 tabular-nums shrink-0">
-                          #{String(idx + 1).padStart(2, '0')}
-                        </span>
-                        <span className="truncate font-semibold text-zinc-800 dark:text-zinc-100">
-                          {item.producto || 'Sin título'}
-                        </span>
-                        {isCollapsed && (
-                          <span className="hidden sm:inline-flex items-center gap-2 font-mono text-[11px] text-zinc-500 dark:text-zinc-400 tabular-nums shrink-0">
-                            <span>·</span>
-                            <span>
-                              {item.cantidad} {unitLabel}
-                            </span>
-                            <span>·</span>
-                            <span className="font-semibold text-zinc-800 dark:text-zinc-200">
-                              {formatMoney(item.valor, data.clientProject.moneda)}
-                            </span>
-                          </span>
-                        )}
-                      </div>
+              <div className="space-y-3">
+                <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                  Arrastra las tarjetas desde el ícono lateral para reordenar productos. Para unir o separar celdas verticalmente entre filas, pasa el cursor sobre las celdas en la <strong className="font-semibold text-zinc-700 dark:text-zinc-200">Vista Previa</strong>.
+                </p>
 
-                      <div className="flex items-center gap-1 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => toggleProductCollapsed(item.id)}
-                          aria-expanded={!isCollapsed}
-                          aria-label={
-                            isCollapsed
-                              ? 'Expandir detalle del producto'
-                              : 'Comprimir detalle del producto'
-                          }
-                          title={
-                            isCollapsed
-                              ? 'Expandir detalle'
-                              : 'Comprimir detalle'
-                          }
-                          className="inline-flex items-center gap-1 rounded border border-[#E5E4DF] bg-white px-2 py-1 text-[11px] font-medium text-zinc-600 hover:bg-zinc-50 hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700 cursor-pointer mr-1"
-                        >
-                          {isCollapsed ? (
-                            <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
-                          ) : (
-                            <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
-                          )}
-                          <span className="hidden sm:inline">
-                            {isCollapsed ? 'Expandir' : 'Comprimir'}
-                          </span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onSaveProductTemplate(item)}
-                          disabled={!item.producto.trim()}
-                          aria-label="Guardar línea como plantilla"
-                          title={
-                            item.producto.trim()
-                              ? 'Guardar este producto como plantilla rápida'
-                              : 'Escribe el nombre del producto para guardar como plantilla'
-                          }
-                          className="inline-flex items-center gap-1 rounded border border-[#E5E4DF] bg-[#FAF9F6] px-2 py-1 text-[11px] font-medium text-zinc-700 hover:bg-zinc-100 hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed mr-1"
-                        >
-                          <BookmarkPlus className="h-3 w-3 text-[#8C5A32] dark:text-amber-400" />
-                          <span className="hidden sm:inline">Guardar plantilla</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => moveItem(idx, -1)}
-                          disabled={idx === 0}
-                          aria-label="Subir línea"
-                          title="Subir"
-                          className="rounded p-1.5 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100 disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed"
-                        >
-                          <ArrowUp className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => moveItem(idx, 1)}
-                          disabled={idx === data.items.length - 1}
-                          aria-label="Bajar línea"
-                          title="Bajar"
-                          className="rounded p-1.5 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100 disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed"
-                        >
-                          <ArrowDown className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => duplicateItem(idx)}
-                          aria-label="Duplicar línea"
-                          title="Duplicar"
-                          className="rounded p-1.5 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100 cursor-pointer"
-                        >
-                          <Copy className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => removeItem(item.id)}
-                          aria-label="Eliminar línea"
-                          title="Eliminar"
-                          className="rounded p-1.5 text-zinc-500 hover:bg-red-50 hover:text-red-700 dark:text-zinc-400 dark:hover:bg-red-950/60 dark:hover:text-red-300 cursor-pointer"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    </div>
+                <div className="space-y-4">
+                  {filteredProductEntries.map(({ item, idx }) => {
+                    const isCollapsed = Boolean(collapsedProductIds[item.id]);
+                    const isHighlighted = highlightedProductId === item.id;
+                    const isCielos = proformaType === 'cielos_pisos';
+                    const unitLabel =
+                      item.unidad.trim() || (isCielos ? 'm²' : 'und(s)');
+                    const isUnitUnlocked = Boolean(unlockedUnitIds[item.id]);
+                    const rowMerge = productMergeMap[idx];
+                    const mergeColShortNames: Record<ProductMergeableColumn, string> = {
+                      producto: isCielos ? 'Espacio' : 'Producto',
+                      imagen: 'Imagen',
+                      descripcion: isCielos ? 'Acabado' : 'Desc.',
+                      cantidad: 'Cant.',
+                      valor: 'Valor',
+                    };
+                    const mergedAboveCols = PRODUCT_MERGEABLE_COLUMNS.filter(
+                      (col) => Boolean(rowMerge?.[col].isMergedChild)
+                    );
+                    const mergedBelowCols = PRODUCT_MERGEABLE_COLUMNS.filter(
+                      (col) =>
+                        !rowMerge?.[col].isMergedChild &&
+                        (rowMerge?.[col].rowSpan ?? 1) > 1
+                    );
+                    const hasAnyMerge =
+                      mergedAboveCols.length > 0 || mergedBelowCols.length > 0;
+                    const isProductoMerged = Boolean(rowMerge?.producto.isMergedChild);
+                    const isImagenMerged = Boolean(rowMerge?.imagen.isMergedChild);
+                    const isDescMerged = Boolean(rowMerge?.descripcion.isMergedChild);
+                    const isCantidadMerged = Boolean(rowMerge?.cantidad.isMergedChild);
+                    const isValorMerged = Boolean(rowMerge?.valor.isMergedChild);
+                    const formatAnchorNum = (col: ProductMergeableColumn) =>
+                      `#${String((rowMerge?.[col].anchorIndex ?? 0) + 1).padStart(2, '0')}`;
+                    const itemImages = getProductItemImages(item);
+                    const imageLayout = getProductItemImageLayout(item);
+                    const isDragged = draggedItemId === item.id;
+                    const isDragTarget =
+                      dragOverItemId === item.id && draggedItemId !== item.id;
 
-                    {!isCollapsed && (() => {
-                      const isQtyUnlocked = item.cantidadUnlocked === true;
-                      const renderItemImagePanel = () => (
-                        <div className="sm:col-span-12 rounded-md border border-[#E5E4DF] bg-white p-3 space-y-2 dark:border-zinc-800 dark:bg-zinc-900/60">
-                          <input
-                            ref={(el) => {
-                              itemImageFileInputRefs.current[item.id] = el;
-                            }}
-                            type="file"
-                            accept={ACCEPTED_LOGO_INPUT}
-                            onChange={(e) => {
-                              const file = e.target.files?.[0];
-                              e.target.value = '';
-                              if (file) {
-                                handleItemImageUpload(item.id, file);
-                              }
-                            }}
-                            className="hidden"
-                            aria-label={`Subir imagen para ${item.producto || 'ítem'}`}
-                          />
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
-                              Imagen del producto (archivo PC o enlace / Google Drive — opcional)
-                            </label>
-                            {item.imagen?.trim() && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  updateItem(item.id, 'imagen', '');
-                                  setItemImageUrlInputs((prev) => ({
-                                    ...prev,
-                                    [item.id]: '',
-                                  }));
-                                  setItemImageErrors((prev) => ({
-                                    ...prev,
-                                    [item.id]: null,
-                                  }));
-                                }}
-                                className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-500 hover:text-red-700 dark:text-zinc-400 dark:hover:text-red-300 cursor-pointer"
+                    return (
+                      <div
+                        key={item.id}
+                        data-undo-target={`item.${item.id}`}
+                        ref={(el) => {
+                          productCardRefs.current[item.id] = el;
+                        }}
+                        onDragOver={(e) => {
+                          e.preventDefault();
+                          e.dataTransfer.dropEffect = 'move';
+                          if (dragOverItemId !== item.id) {
+                            setDragOverItemId(item.id);
+                          }
+                        }}
+                        onDragLeave={() => {
+                          if (dragOverItemId === item.id) {
+                            setDragOverItemId(null);
+                          }
+                        }}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          const fromId =
+                            draggedItemId || e.dataTransfer.getData('text/plain');
+                          if (fromId) {
+                            reorderItems(fromId, item.id);
+                          }
+                          setDraggedItemId(null);
+                          setDragOverItemId(null);
+                        }}
+                        onDragEnd={() => {
+                          setDraggedItemId(null);
+                          setDragOverItemId(null);
+                        }}
+                        className={`rounded-lg border bg-white transition-all scroll-mt-36 dark:bg-zinc-900 ${
+                          isDragTarget
+                            ? 'border-[#8C5A32] ring-2 ring-[#8C5A32]/30 dark:border-amber-400 dark:ring-amber-400/30'
+                            : isHighlighted
+                              ? 'border-[#8C5A32] ring-2 ring-[#8C5A32]/25 dark:border-amber-500'
+                              : hasAnyMerge
+                                ? 'border-[#E5E4DF] border-l-4 border-l-[#8C5A32] dark:border-zinc-800 dark:border-l-amber-500'
+                                : 'border-[#E5E4DF] dark:border-zinc-800'
+                        } ${isDragged ? 'opacity-50' : ''} ${undoFlashClass(`item.${item.id}`)}`}
+                      >
+                        {/* Encabezado de tarjeta del producto */}
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#ECEAE3] bg-[#FAF9F6] px-3.5 py-2.5 rounded-t-lg dark:border-zinc-800 dark:bg-zinc-800/60">
+                          <div className="flex min-w-0 flex-1 items-center gap-2">
+                            <span
+                              draggable
+                              onDragStart={(e) => {
+                                setDraggedItemId(item.id);
+                                e.dataTransfer.effectAllowed = 'move';
+                                e.dataTransfer.setData('text/plain', item.id);
+                                const cardEl = productCardRefs.current[item.id];
+                                if (cardEl && e.dataTransfer.setDragImage) {
+                                  e.dataTransfer.setDragImage(cardEl, 24, 24);
+                                }
+                              }}
+                              onDragEnd={() => {
+                                setDraggedItemId(null);
+                                setDragOverItemId(null);
+                              }}
+                              title="Arrastra desde aquí para reordenar este producto"
+                              aria-label={`Arrastrar producto #${idx + 1}`}
+                              className="inline-flex cursor-grab items-center gap-0.5 rounded border border-transparent px-1.5 py-1 text-zinc-400 hover:border-[#DCDAD3] hover:bg-white hover:text-zinc-700 active:cursor-grabbing dark:text-zinc-500 dark:hover:border-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200 select-none shrink-0"
+                            >
+                              <GripVertical className="h-4 w-4" aria-hidden="true" />
+                            </span>
+
+                            <span className="font-mono text-xs font-bold text-zinc-500 dark:text-zinc-400 tabular-nums shrink-0">
+                              #{String(idx + 1).padStart(2, '0')}
+                            </span>
+
+                            <span className="truncate text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                              {isProductoMerged
+                                ? `Unido a línea ${formatAnchorNum('producto')}`
+                                : item.producto.trim() || 'Sin título'}
+                            </span>
+
+                            {mergedAboveCols.length > 0 && (
+                              <span
+                                title={`Unida ↑ (${mergedAboveCols.map((c) => mergeColShortNames[c]).join(', ')})`}
+                                className="inline-flex items-center gap-1 rounded border border-zinc-300 bg-zinc-100 px-1.5 py-0.5 text-[10px] font-medium text-zinc-600 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 shrink-0"
                               >
-                                <Trash2 className="h-3 w-3" />
-                                <span>Quitar imagen</span>
-                              </button>
+                                <Lock className="h-2.5 w-2.5" aria-hidden="true" />
+                                <span>
+                                  {mergedAboveCols.map((c) => mergeColShortNames[c]).join(', ')}
+                                </span>
+                              </span>
+                            )}
+                            {mergedBelowCols.length > 0 && (
+                              <span
+                                title={`Principal ↓ (${mergedBelowCols.map((c) => mergeColShortNames[c]).join(', ')})`}
+                                className="inline-flex items-center gap-1 rounded border border-[#8C5A32]/30 bg-[#8C5A32]/10 px-1.5 py-0.5 text-[10px] font-semibold text-[#8C5A32] dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-300 shrink-0"
+                              >
+                                <span>
+                                  Principal ({mergedBelowCols.map((c) => mergeColShortNames[c]).join(', ')})
+                                </span>
+                              </span>
                             )}
                           </div>
 
-                          <div className="flex flex-wrap items-center gap-2.5">
-                            {item.imagen?.trim() && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  itemImageFileInputRefs.current[
-                                    item.id
-                                  ]?.click()
-                                }
-                                title="Clic para subir o reemplazar imagen desde PC"
-                                className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded border border-[#DCDAD3] bg-white p-1 hover:border-[#8C5A32] dark:border-zinc-700 cursor-pointer"
-                              >
-                                <ResilientImage
-                                  src={item.imagen.trim()}
-                                  alt={item.producto || 'Producto'}
-                                  className="max-h-10 max-w-10 object-contain"
-                                  fallback={
-                                    <div className="flex h-full w-full items-center justify-center rounded bg-[#e5e7eb] px-1 text-[9px] font-medium text-zinc-600 text-center leading-tight">
-                                      Sin vista
-                                    </div>
-                                  }
-                                />
-                              </button>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {isCollapsed && (
+                              <span className="hidden sm:inline font-mono text-[11px] font-semibold text-zinc-600 dark:text-zinc-300 tabular-nums mr-1">
+                                {isCantidadMerged
+                                  ? `Cant. ${formatAnchorNum('cantidad')}`
+                                  : `${item.cantidad} ${unitLabel}`}{' '}
+                                ·{' '}
+                                {isValorMerged
+                                  ? `Valor ${formatAnchorNum('valor')}`
+                                  : formatMoney(item.valor, data.clientProject.moneda)}
+                              </span>
                             )}
 
-                            <div className="min-w-[200px] flex-1 flex items-center gap-1.5">
-                              <input
-                                type="url"
-                                aria-label={`URL de imagen para ${item.producto || 'ítem'}`}
-                                placeholder="Pegar URL de imagen o enlace de Google Drive..."
-                                value={
-                                  itemImageUrlInputs[item.id] ??
-                                  (item.imagen && !item.imagen.startsWith('data:')
-                                    ? item.imagen
-                                    : '')
-                                }
-                                onChange={(e) => {
-                                  const val = e.target.value;
-                                  setItemImageUrlInputs((prev) => ({
-                                    ...prev,
-                                    [item.id]: val,
-                                  }));
-                                  if (itemImageErrors[item.id]) {
-                                    setItemImageErrors((prev) => ({
-                                      ...prev,
-                                      [item.id]: null,
-                                    }));
-                                  }
-                                }}
-                                onKeyDown={(e) => {
-                                  if (e.key === 'Enter') {
-                                    e.preventDefault();
-                                    handleLoadItemImageUrl(item.id, item.imagen);
-                                  }
-                                }}
-                                className={inputClass}
-                              />
-                              <button
-                                type="button"
-                                disabled={Boolean(itemImageLoading[item.id])}
-                                onClick={() =>
-                                  handleLoadItemImageUrl(item.id, item.imagen)
-                                }
-                                className="inline-flex items-center gap-1.5 rounded-md border border-[#DCDAD3] bg-white px-3 py-2 text-xs font-medium text-zinc-800 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
+                            <button
+                              type="button"
+                              onClick={() => toggleProductCollapsed(item.id)}
+                              aria-expanded={!isCollapsed}
+                              aria-label={
+                                isCollapsed
+                                  ? 'Expandir detalle del producto'
+                                  : 'Comprimir detalle del producto'
+                              }
+                              title={isCollapsed ? 'Expandir detalle' : 'Comprimir detalle'}
+                              className="inline-flex items-center gap-1 rounded border border-[#E5E4DF] bg-white px-2 py-1 text-[11px] font-medium text-zinc-600 hover:bg-zinc-50 hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700 cursor-pointer"
+                            >
+                              {isCollapsed ? (
+                                <>
+                                  <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                                  <span className="hidden sm:inline">Expandir</span>
+                                </>
+                              ) : (
+                                <>
+                                  <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                                  <span className="hidden sm:inline">Comprimir</span>
+                                </>
+                              )}
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => onSaveProductTemplate(item)}
+                              disabled={!item.producto.trim()}
+                              aria-label="Guardar línea como plantilla"
+                              title={
+                                item.producto.trim()
+                                  ? 'Guardar como plantilla rápida'
+                                  : 'Escribe el nombre del producto para guardar plantilla'
+                              }
+                              className="flex items-center justify-center rounded border border-[#E5E4DF] bg-white p-1.5 text-[#8C5A32] hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-amber-400 dark:hover:bg-zinc-700 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                            >
+                              <BookmarkPlus className="h-3.5 w-3.5" />
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => duplicateItem(idx)}
+                              aria-label="Duplicar línea"
+                              title="Duplicar producto"
+                              className="flex items-center justify-center rounded border border-[#E5E4DF] bg-white p-1.5 text-zinc-500 hover:bg-zinc-50 hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-zinc-100 cursor-pointer"
+                            >
+                              <Copy className="h-3.5 w-3.5" />
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => removeItem(item.id)}
+                              aria-label="Eliminar línea"
+                              title="Eliminar producto"
+                              className="flex items-center justify-center rounded border border-[#E5E4DF] bg-white p-1.5 text-zinc-500 hover:border-red-200 hover:bg-red-50 hover:text-red-700 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-400 dark:hover:bg-red-950/60 dark:hover:text-red-300 cursor-pointer"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Cuerpo de la tarjeta */}
+                        {!isCollapsed && (
+                          <div className="space-y-4 p-4">
+                            <div className="grid grid-cols-1 gap-4 md:grid-cols-12">
+                              {/* Producto / Espacio / Código */}
+                              <div
+                                data-undo-target={`item.${item.id}.producto`}
+                                className={`md:col-span-5 scroll-mt-36 ${undoFlashClass(`item.${item.id}.producto`)}`}
                               >
-                                {itemImageLoading[item.id] ? (
-                                  <Loader2
-                                    className="h-3.5 w-3.5 animate-spin"
-                                    aria-hidden="true"
-                                  />
+                                <label className={labelClass}>
+                                  {isCielos
+                                    ? 'Espacio'
+                                    : proformaType === 'griferia'
+                                      ? 'Código Producto'
+                                      : 'Producto'}
+                                </label>
+                                {isProductoMerged ? (
+                                  <div className="relative flex items-center justify-between gap-2 rounded-md border border-[#DCDAD3] bg-zinc-100 px-3 py-2 text-xs text-zinc-500 select-none dark:border-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-400">
+                                    <span className="truncate italic">
+                                      {item.producto || 'Celda combinada'}
+                                    </span>
+                                    <span className="inline-flex items-center gap-1 rounded border border-zinc-300 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-zinc-700 shrink-0 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-200">
+                                      <Lock className="h-2.5 w-2.5 text-[#8C5A32] dark:text-amber-400" aria-hidden="true" />
+                                      <span>Unido a línea {formatAnchorNum('producto')}</span>
+                                    </span>
+                                  </div>
                                 ) : (
-                                  <Link2
-                                    className="h-3.5 w-3.5 text-[#8C5A32] dark:text-amber-400"
-                                    aria-hidden="true"
+                                  <input
+                                    type="text"
+                                    aria-label={`Producto fila ${idx + 1}`}
+                                    placeholder={
+                                      isCielos
+                                        ? 'Ej. Sala Principal / Cocina'
+                                        : proformaType === 'griferia'
+                                          ? 'Ej. K-22020-CP'
+                                          : proformaType === 'puertas'
+                                            ? 'Ej. Puerta Principal Pivotante'
+                                            : proformaType === 'accesorios_otros'
+                                              ? 'Ej. Espejo LED / Accesorio'
+                                              : 'Ej. COCINA N1'
+                                    }
+                                    value={item.producto}
+                                    onChange={(e) =>
+                                      updateItem(item.id, 'producto', e.target.value)
+                                    }
+                                    className={`${inputClass} font-semibold`}
                                   />
                                 )}
-                                <span>Aplicar URL</span>
-                              </button>
+                              </div>
+
+                              {/* Descripción / Acabado */}
+                              <div
+                                data-undo-target={`item.${item.id}.descripcion`}
+                                className={`md:col-span-7 scroll-mt-36 ${undoFlashClass(`item.${item.id}.descripcion`)}`}
+                              >
+                                <label className={labelClass}>
+                                  {isCielos ? 'Acabado' : 'Descripción'}
+                                </label>
+                                {isDescMerged ? (
+                                  <div className="relative flex min-h-[70px] items-center justify-between gap-2 rounded-md border border-[#DCDAD3] bg-zinc-100 px-3 py-2 text-xs text-zinc-500 select-none dark:border-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-400">
+                                    <span className="line-clamp-2 italic">
+                                      {item.descripcion || 'Descripción combinada con la fila superior'}
+                                    </span>
+                                    <span className="inline-flex items-center gap-1 rounded border border-zinc-300 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-zinc-700 shrink-0 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-200">
+                                      <Lock className="h-2.5 w-2.5 text-[#8C5A32] dark:text-amber-400" aria-hidden="true" />
+                                      <span>Unido a línea {formatAnchorNum('descripcion')}</span>
+                                    </span>
+                                  </div>
+                                ) : (
+                                  <textarea
+                                    rows={3}
+                                    aria-label={`Descripción fila ${idx + 1}`}
+                                    placeholder={
+                                      isCielos
+                                        ? 'Tipo de piso o cielo, formato, tono, acabado, zócalo...'
+                                        : proformaType === 'puertas'
+                                          ? 'Medidas, espesor, núcleo, chapa/acabado, marco, herrajes...'
+                                          : proformaType === 'griferia'
+                                            ? 'Marca, línea, acabado, especificaciones técnicas...'
+                                            : proformaType === 'accesorios_otros'
+                                              ? 'Marca, medidas, acabado, especificaciones...'
+                                              : 'Detalle constructivo, acabados, herrajes, módulos...'
+                                    }
+                                    value={item.descripcion}
+                                    onChange={(e) =>
+                                      updateItem(item.id, 'descripcion', e.target.value)
+                                    }
+                                    className={`${inputClass} resize-y text-xs leading-relaxed`}
+                                  />
+                                )}
+                              </div>
                             </div>
 
-                            <button
-                              type="button"
-                              onClick={() =>
-                                itemImageFileInputRefs.current[
-                                  item.id
-                                ]?.click()
-                              }
-                              className="inline-flex items-center gap-1.5 rounded-md border border-[#DCDAD3] bg-white px-3 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-50 hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 whitespace-nowrap shrink-0 cursor-pointer"
-                            >
-                              <Upload
-                                className="h-3.5 w-3.5 text-[#8C5A32] dark:text-amber-400"
-                                aria-hidden="true"
-                              />
-                              <span>
-                                {item.imagen?.trim()
-                                  ? 'Reemplazar archivo'
-                                  : 'Subir imagen'}
-                              </span>
-                            </button>
+                            {/* Unidad (bloqueada por defecto con candado sobrepuesto), Cantidad, Valor Unitario y Valor Total */}
+                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                              {/* Unidad */}
+                              <div>
+                                <div className="mb-1.5 flex items-center justify-between gap-1">
+                                  <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                                    Unidad
+                                  </label>
+                                  {!isCantidadMerged && isUnitUnlocked && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setUnlockedUnitIds((prev) => ({
+                                          ...prev,
+                                          [item.id]: false,
+                                        }))
+                                      }
+                                      title="Volver a bloquear unidad"
+                                      className="inline-flex items-center gap-0.5 text-[10px] font-medium text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 cursor-pointer"
+                                    >
+                                      <Unlock className="h-2.5 w-2.5" aria-hidden="true" />
+                                      <span>Bloquear</span>
+                                    </button>
+                                  )}
+                                </div>
+
+                                {isCantidadMerged ? (
+                                  <div className="flex items-center justify-between gap-1.5 rounded-md border border-[#DCDAD3] bg-zinc-100 px-2.5 py-2 text-xs text-zinc-500 select-none dark:border-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-400">
+                                    <span className="truncate font-mono">{unitLabel}</span>
+                                    <span className="inline-flex items-center gap-1 rounded border border-zinc-300 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-zinc-700 shrink-0 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-200">
+                                      <Lock className="h-2.5 w-2.5 text-[#8C5A32] dark:text-amber-400" aria-hidden="true" />
+                                      <span>Unido {formatAnchorNum('cantidad')}</span>
+                                    </span>
+                                  </div>
+                                ) : isUnitUnlocked ? (
+                                  <input
+                                    type="text"
+                                    aria-label={`Unidad fila ${idx + 1}`}
+                                    placeholder={isCielos ? 'm²' : 'und(s)'}
+                                    value={item.unidad}
+                                    onChange={(e) =>
+                                      updateItem(item.id, 'unidad', e.target.value)
+                                    }
+                                    className={inputClass}
+                                  />
+                                ) : (
+                                  <div className="relative">
+                                    <input
+                                      type="text"
+                                      disabled
+                                      readOnly
+                                      aria-label={`Unidad bloqueada fila ${idx + 1}`}
+                                      value={unitLabel}
+                                      className="w-full rounded-md border border-[#DCDAD3] bg-zinc-100 px-3 py-2 pr-10 text-sm text-zinc-500 select-none dark:border-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-400"
+                                    />
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setUnlockedUnitIds((prev) => ({
+                                          ...prev,
+                                          [item.id]: true,
+                                        }))
+                                      }
+                                      title="Unidad bloqueada por defecto. Clic para desbloquear y editar."
+                                      aria-label={`Desbloquear unidad de fila ${idx + 1}`}
+                                      className="absolute inset-0 flex items-center justify-end rounded-md bg-zinc-200/20 px-2 transition-colors hover:bg-zinc-200/45 dark:bg-zinc-900/25 dark:hover:bg-zinc-800/50 cursor-pointer"
+                                    >
+                                      <span className="inline-flex items-center gap-1 rounded border border-[#DCDAD3] bg-white/95 px-1.5 py-0.5 text-[10px] font-medium text-zinc-700 shadow-2xs dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200">
+                                        <Lock className="h-3 w-3 text-[#8C5A32] dark:text-amber-400" aria-hidden="true" />
+                                      </span>
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+
+                              {/* Cantidad (siempre libre y editable por defecto; solo bloqueada si está unida hacia arriba) */}
+                              <div
+                                data-undo-target={`item.${item.id}.cantidad`}
+                                className={`scroll-mt-36 ${undoFlashClass(`item.${item.id}.cantidad`)}`}
+                              >
+                                <label className={labelClass}>Cantidad</label>
+                                {isCantidadMerged ? (
+                                  <div className="flex items-center justify-between gap-1.5 rounded-md border border-[#DCDAD3] bg-zinc-100 px-2.5 py-2 text-xs text-zinc-500 select-none dark:border-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-400">
+                                    <span className="font-mono">—</span>
+                                    <span className="inline-flex items-center gap-1 rounded border border-zinc-300 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-zinc-700 shrink-0 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-200">
+                                      <Lock className="h-2.5 w-2.5 text-[#8C5A32] dark:text-amber-400" aria-hidden="true" />
+                                      <span>Unido a línea {formatAnchorNum('cantidad')}</span>
+                                    </span>
+                                  </div>
+                                ) : (
+                                  <input
+                                    type="number"
+                                    aria-label={`Cantidad fila ${idx + 1}`}
+                                    min={0}
+                                    step="any"
+                                    value={item.cantidad}
+                                    onChange={(e) => {
+                                      const val = parseFloat(e.target.value);
+                                      updateItemPricing(
+                                        item.id,
+                                        'cantidad',
+                                        Number.isNaN(val) ? 0 : Math.max(0, val),
+                                        isCielos
+                                      );
+                                    }}
+                                    className={`${inputClass} font-mono tabular-nums`}
+                                  />
+                                )}
+                              </div>
+
+                              {/* Valor Unitario */}
+                              <div>
+                                <label className={labelClass}>Valor Unitario</label>
+                                {isValorMerged || isCantidadMerged ? (
+                                  <div className="flex items-center justify-between gap-1.5 rounded-md border border-[#DCDAD3] bg-zinc-100 px-2.5 py-2 text-xs text-zinc-500 select-none dark:border-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-400">
+                                    <span className="font-mono">—</span>
+                                    <span className="inline-flex items-center gap-1 rounded border border-zinc-300 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-zinc-700 shrink-0 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-200">
+                                      <Lock className="h-2.5 w-2.5 text-[#8C5A32] dark:text-amber-400" aria-hidden="true" />
+                                      <span>
+                                        Unido a línea{' '}
+                                        {isValorMerged
+                                          ? formatAnchorNum('valor')
+                                          : formatAnchorNum('cantidad')}
+                                      </span>
+                                    </span>
+                                  </div>
+                                ) : (
+                                  <input
+                                    type="number"
+                                    aria-label={`Valor unitario fila ${idx + 1}`}
+                                    min={0}
+                                    step="0.01"
+                                    value={getEffectiveUnitPrice(item)}
+                                    onChange={(e) => {
+                                      const val = parseFloat(e.target.value);
+                                      updateItemPricing(
+                                        item.id,
+                                        'valorUnitario',
+                                        Number.isNaN(val) ? 0 : Math.max(0, val),
+                                        isCielos
+                                      );
+                                    }}
+                                    className={`${inputClass} font-mono text-right tabular-nums`}
+                                  />
+                                )}
+                              </div>
+
+                              {/* Valor Total */}
+                              <div
+                                data-undo-target={`item.${item.id}.valor`}
+                                className={`scroll-mt-36 ${undoFlashClass(`item.${item.id}.valor`)}`}
+                              >
+                                <label className={labelClass}>
+                                  Valor ({getCurrencyCode(data.clientProject.moneda)})
+                                </label>
+                                {isValorMerged ? (
+                                  <div className="flex items-center justify-between gap-1.5 rounded-md border border-[#DCDAD3] bg-zinc-100 px-2.5 py-2 text-xs text-zinc-500 select-none dark:border-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-400">
+                                    <span className="font-mono">No suma</span>
+                                    <span className="inline-flex items-center gap-1 rounded border border-zinc-300 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-zinc-700 shrink-0 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-200">
+                                      <Lock className="h-2.5 w-2.5 text-[#8C5A32] dark:text-amber-400" aria-hidden="true" />
+                                      <span>Unido a línea {formatAnchorNum('valor')}</span>
+                                    </span>
+                                  </div>
+                                ) : (
+                                  <input
+                                    type="number"
+                                    aria-label={`Valor total fila ${idx + 1}`}
+                                    min={0}
+                                    step="0.01"
+                                    value={item.valor}
+                                    onChange={(e) => {
+                                      const val = parseFloat(e.target.value);
+                                      updateItemPricing(
+                                        item.id,
+                                        'valor',
+                                        Number.isNaN(val) ? 0 : Math.max(0, val),
+                                        isCielos
+                                      );
+                                    }}
+                                    className={`${inputClass} font-mono text-right font-semibold tabular-nums`}
+                                  />
+                                )}
+                              </div>
+                            </div>
+
+                            {/* Imagen del producto (condicional) */}
+                            {showProductImageColumn && (
+                              <div
+                                data-undo-target={`item.${item.id}.imagen`}
+                                className={`border-t border-[#ECEAE3] pt-3 scroll-mt-36 dark:border-zinc-800 ${undoFlashClass(`item.${item.id}.imagen`)}`}
+                              >
+                                <label className={labelClass}>
+                                  Imagen de referencia del producto
+                                </label>
+                                <input
+                                  ref={(el) => {
+                                    itemImageFileInputRefs.current[item.id] = el;
+                                  }}
+                                  type="file"
+                                  multiple
+                                  accept={ACCEPTED_LOGO_INPUT}
+                                  onChange={(e) => {
+                                    const fileList = e.target.files
+                                      ? Array.from(e.target.files)
+                                      : [];
+                                    e.target.value = '';
+                                    if (fileList.length > 0) {
+                                      handleItemImageUpload(item.id, fileList);
+                                    }
+                                  }}
+                                  className="hidden"
+                                  aria-label={`Subir imágenes para ${item.producto || 'ítem'}`}
+                                />
+                                {isImagenMerged ? (
+                                  <div className="flex items-center justify-between gap-2 rounded-md border border-[#DCDAD3] bg-zinc-100 px-3 py-2 text-xs text-zinc-500 select-none dark:border-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-400">
+                                    <span>Imagen compartida desde la fila superior</span>
+                                    <span className="inline-flex items-center gap-1 rounded border border-zinc-300 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-zinc-700 shrink-0 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-200">
+                                      <Lock className="h-2.5 w-2.5 text-[#8C5A32] dark:text-amber-400" aria-hidden="true" />
+                                      <span>Unido a línea {formatAnchorNum('imagen')}</span>
+                                    </span>
+                                  </div>
+                                ) : (
+                                  <div className="space-y-2">
+                                    {itemImages.length > 0 && (
+                                      <div
+                                        className={
+                                          imageLayout === 'vertical'
+                                            ? 'flex flex-col items-start gap-2 rounded-md border border-[#EFECE6] bg-white p-2 dark:border-zinc-800 dark:bg-zinc-950/50'
+                                            : 'flex flex-wrap items-center gap-2 rounded-md border border-[#EFECE6] bg-white p-2 dark:border-zinc-800 dark:bg-zinc-950/50'
+                                        }
+                                      >
+                                        {itemImages.map((imgSrc, imgIdx) => (
+                                          <div
+                                            key={`${item.id}-img-${imgIdx}`}
+                                            className="flex items-center gap-1.5 rounded border border-[#DCDAD3] bg-white p-1.5 dark:border-zinc-700"
+                                          >
+                                            <button
+                                              type="button"
+                                              onClick={() => {
+                                                pendingReplaceImageIdxRef.current[item.id] = imgIdx;
+                                                itemImageFileInputRefs.current[item.id]?.click();
+                                              }}
+                                              title={`Reemplazar imagen #${imgIdx + 1}`}
+                                              className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded bg-white hover:ring-1 hover:ring-[#8C5A32] cursor-pointer"
+                                            >
+                                              <ResilientImage
+                                                src={imgSrc}
+                                                alt={`${item.producto || 'Producto'} (${imgIdx + 1})`}
+                                                className="max-h-11 max-w-11 object-contain"
+                                                fallback={
+                                                  <div className="flex h-full w-full items-center justify-center rounded bg-[#e5e7eb] px-0.5 text-[8px] font-medium text-zinc-600 text-center leading-tight">
+                                                    Sin vista
+                                                  </div>
+                                                }
+                                              />
+                                            </button>
+                                            <button
+                                              type="button"
+                                              onClick={() => removeItemImageAt(item.id, imgIdx)}
+                                              title="Eliminar esta imagen"
+                                              aria-label={`Eliminar imagen ${imgIdx + 1}`}
+                                              className="rounded p-1 text-zinc-400 hover:bg-red-50 hover:text-red-700 cursor-pointer"
+                                            >
+                                              <X className="h-3.5 w-3.5" />
+                                            </button>
+                                          </div>
+                                        ))}
+                                      </div>
+                                    )}
+
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          pendingReplaceImageIdxRef.current[item.id] = null;
+                                          itemImageFileInputRefs.current[item.id]?.click();
+                                        }}
+                                        className="inline-flex items-center gap-1 rounded-md border border-[#DCDAD3] bg-white px-2.5 py-1.5 text-xs font-semibold text-zinc-800 hover:border-[#8C5A32]/50 hover:bg-[#FAF9F6] dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
+                                      >
+                                        <Plus className="h-3.5 w-3.5 text-[#8C5A32] dark:text-amber-400" aria-hidden="true" />
+                                        <span>{itemImages.length > 0 ? 'Agregar imagen' : 'Subir imagen'}</span>
+                                      </button>
+
+                                      {itemImages.length > 1 && (
+                                        <div
+                                          role="group"
+                                          aria-label="Disposición de múltiples imágenes"
+                                          className="inline-flex items-center rounded border border-[#DCDAD3] bg-[#FAF9F6] p-0.5 dark:border-zinc-700 dark:bg-zinc-800"
+                                        >
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              updateItem(item.id, 'imagenLayout', 'horizontal')
+                                            }
+                                            title="Horizontal (Al lado)"
+                                            className={`rounded px-2 py-1 text-[11px] font-semibold cursor-pointer ${
+                                              imageLayout === 'horizontal'
+                                                ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
+                                                : 'text-zinc-600 dark:text-zinc-300'
+                                            }`}
+                                          >
+                                            <Columns2 className="h-3 w-3" aria-hidden="true" />
+                                          </button>
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              updateItem(item.id, 'imagenLayout', 'vertical')
+                                            }
+                                            title="Vertical (Abajo)"
+                                            className={`rounded px-2 py-1 text-[11px] font-semibold cursor-pointer ${
+                                              imageLayout === 'vertical'
+                                                ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
+                                                : 'text-zinc-600 dark:text-zinc-300'
+                                            }`}
+                                          >
+                                            <Rows2 className="h-3 w-3" aria-hidden="true" />
+                                          </button>
+                                        </div>
+                                      )}
+
+                                      <div className="flex min-w-[200px] flex-1 items-center gap-1.5">
+                                        <input
+                                          type="url"
+                                          aria-label={`URL de imagen adicional para ${item.producto || 'ítem'}`}
+                                          placeholder="Pegar URL de imagen o enlace de Google Drive..."
+                                          value={itemImageUrlInputs[item.id] ?? ''}
+                                          onChange={(e) => {
+                                            const val = e.target.value;
+                                            setItemImageUrlInputs((prev) => ({
+                                              ...prev,
+                                              [item.id]: val,
+                                            }));
+                                            if (itemImageErrors[item.id]) {
+                                              setItemImageErrors((prev) => ({
+                                                ...prev,
+                                                [item.id]: null,
+                                              }));
+                                            }
+                                          }}
+                                          onKeyDown={(e) => {
+                                            if (e.key === 'Enter') {
+                                              e.preventDefault();
+                                              handleLoadItemImageUrl(item.id);
+                                            }
+                                          }}
+                                          className="min-w-0 flex-1 rounded-md border border-[#DCDAD3] bg-white px-2.5 py-1.5 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                                        />
+                                        <button
+                                          type="button"
+                                          disabled={Boolean(itemImageLoading[item.id])}
+                                          onClick={() => handleLoadItemImageUrl(item.id)}
+                                          title="Agregar imagen desde URL"
+                                          className="rounded-md border border-[#DCDAD3] bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 disabled:opacity-50 cursor-pointer"
+                                        >
+                                          {itemImageLoading[item.id] ? (
+                                            <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                                          ) : (
+                                            'Aplicar URL'
+                                          )}
+                                        </button>
+                                      </div>
+
+                                      {itemImages.length > 0 && (
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            applyItemImagesChange(item.id, () => []);
+                                            setItemImageUrlInputs((prev) => ({
+                                              ...prev,
+                                              [item.id]: '',
+                                            }));
+                                            setItemImageErrors((prev) => ({
+                                              ...prev,
+                                              [item.id]: null,
+                                            }));
+                                          }}
+                                          title="Quitar todas las imágenes"
+                                          className="rounded p-1.5 text-zinc-400 hover:bg-red-50 hover:text-red-700 dark:hover:bg-red-950/60 dark:hover:text-red-300 cursor-pointer"
+                                        >
+                                          <Trash2 className="h-3.5 w-3.5" />
+                                        </button>
+                                      )}
+                                    </div>
+
+                                    {itemImageErrors[item.id] && (
+                                      <p className="rounded border border-amber-300 bg-amber-50 px-2 py-1 text-[11px] text-amber-900 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200">
+                                        {itemImageErrors[item.id]}
+                                      </p>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+                            )}
                           </div>
-
-                          {item.imagen?.startsWith('data:') && (
-                            <p className="text-[11px] text-emerald-700 dark:text-emerald-400">
-                              Imagen cargada desde archivo local de tu equipo.
-                            </p>
-                          )}
-
-                          {itemImageErrors[item.id] && (
-                            <p className="rounded border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-900 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200">
-                              {itemImageErrors[item.id]}
-                            </p>
-                          )}
-                        </div>
-                      );
-
-                      return (
-                      <>
-                    {proformaType === 'cielos_pisos' ? (
-                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
-                        <div className="sm:col-span-5">
-                          <label className={labelClass}>Espacio</label>
-                          <input
-                            type="text"
-                            placeholder="Ej. Sala Principal / Cocina"
-                            value={item.producto}
-                            onChange={(e) =>
-                              updateItem(item.id, 'producto', e.target.value)
-                            }
-                            className={`${inputClass} font-semibold`}
-                          />
-                        </div>
-
-                        <div className="sm:col-span-2">
-                          <div className="mb-1.5 flex items-center justify-between gap-1">
-                            <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400">
-                              Cantidad (m²)
-                            </label>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                updateItem(
-                                  item.id,
-                                  'cantidadUnlocked',
-                                  !isQtyUnlocked
-                                )
-                              }
-                              title={
-                                isQtyUnlocked
-                                  ? 'Bloquear edición manual de cantidad'
-                                  : 'Desbloquear cantidad para editar manualmente'
-                              }
-                              aria-label={
-                                isQtyUnlocked
-                                  ? 'Bloquear cantidad'
-                                  : 'Desbloquear cantidad'
-                              }
-                              className={`inline-flex items-center gap-0.5 rounded px-1 py-0.5 text-[10px] font-semibold transition-colors cursor-pointer ${
-                                isQtyUnlocked
-                                  ? 'bg-[#8C5A32]/15 text-[#8C5A32] dark:bg-amber-500/20 dark:text-amber-300'
-                                  : 'bg-zinc-100 text-zinc-600 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-400 dark:hover:bg-zinc-700'
-                              }`}
-                            >
-                              {isQtyUnlocked ? (
-                                <Unlock className="h-2.5 w-2.5" aria-hidden="true" />
-                              ) : (
-                                <Lock className="h-2.5 w-2.5" aria-hidden="true" />
-                              )}
-                              <span>{isQtyUnlocked ? 'Abierta' : 'Bloq.'}</span>
-                            </button>
-                          </div>
-                          <input
-                            type="number"
-                            min={0}
-                            step="any"
-                            disabled={!isQtyUnlocked}
-                            value={item.cantidad}
-                            onChange={(e) => {
-                              const val = parseFloat(e.target.value);
-                              updateItemPricing(
-                                item.id,
-                                'cantidad',
-                                Number.isNaN(val) ? 0 : Math.max(0, val),
-                                true
-                              );
-                            }}
-                            className={`${inputClass} font-mono tabular-nums ${
-                              !isQtyUnlocked
-                                ? 'bg-zinc-100 text-zinc-500 cursor-not-allowed dark:bg-zinc-800/70 dark:text-zinc-400'
-                                : ''
-                            }`}
-                          />
-                        </div>
-
-                        <div className="sm:col-span-2">
-                          <label className={labelClass}>Valor Unitario</label>
-                          <input
-                            type="number"
-                            min={0}
-                            step="0.01"
-                            value={getEffectiveUnitPrice(item)}
-                            onChange={(e) => {
-                              const val = parseFloat(e.target.value);
-                              updateItemPricing(
-                                item.id,
-                                'valorUnitario',
-                                Number.isNaN(val) ? 0 : Math.max(0, val),
-                                true
-                              );
-                            }}
-                            className={`${inputClass} font-mono text-right tabular-nums`}
-                          />
-                        </div>
-
-                        <div className="sm:col-span-3">
-                          <label className={labelClass}>
-                            Valor ({getCurrencyCode(data.clientProject.moneda)})
-                          </label>
-                          <input
-                            type="number"
-                            min={0}
-                            step="0.01"
-                            value={item.valor}
-                            onChange={(e) => {
-                              const val = parseFloat(e.target.value);
-                              updateItemPricing(
-                                item.id,
-                                'valor',
-                                Number.isNaN(val) ? 0 : Math.max(0, val),
-                                true
-                              );
-                            }}
-                            className={`${inputClass} font-mono text-right font-semibold tabular-nums`}
-                          />
-                        </div>
-
-                        {showProductImageColumn && renderItemImagePanel()}
-
-                        <div className="sm:col-span-12">
-                          <label className={labelClass}>Acabado</label>
-                          <textarea
-                            rows={2}
-                            placeholder="Tipo de piso o cielo, formato, tono, acabado, zócalo..."
-                            value={item.descripcion}
-                            onChange={(e) =>
-                              updateItem(item.id, 'descripcion', e.target.value)
-                            }
-                            className={`${inputClass} resize-y leading-relaxed`}
-                          />
-                        </div>
+                        )}
                       </div>
-                    ) : (
-                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
-                        <div className="sm:col-span-8">
-                          <label className={labelClass}>
-                            {proformaType === 'griferia'
-                              ? 'Código Producto'
-                              : 'Producto'}
-                          </label>
-                          <input
-                            type="text"
-                            placeholder={
-                              proformaType === 'griferia'
-                                ? 'Ej. K-22020-CP'
-                                : proformaType === 'puertas'
-                                  ? 'Ej. Puerta Principal Pivotante'
-                                  : proformaType === 'accesorios_otros'
-                                    ? 'Ej. Espejo LED / Dispensador / Accesorio'
-                                    : 'Ej. COCINA N1'
-                            }
-                            value={item.producto}
-                            onChange={(e) =>
-                              updateItem(item.id, 'producto', e.target.value)
-                            }
-                            className={`${inputClass} font-semibold`}
-                          />
-                        </div>
-
-                        <div className="sm:col-span-4">
-                          <label className={labelClass}>Unidad</label>
-                          <input
-                            type="text"
-                            placeholder="und(s)"
-                            value={item.unidad}
-                            onChange={(e) =>
-                              updateItem(item.id, 'unidad', e.target.value)
-                            }
-                            className={inputClass}
-                          />
-                        </div>
-
-                        <div className="sm:col-span-4">
-                          <div className="mb-1.5 flex items-center justify-between gap-1">
-                            <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400">
-                              Cantidad (und(s))
-                            </label>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                updateItem(
-                                  item.id,
-                                  'cantidadUnlocked',
-                                  !isQtyUnlocked
-                                )
-                              }
-                              title={
-                                isQtyUnlocked
-                                  ? 'Bloquear edición manual de cantidad'
-                                  : 'Desbloquear cantidad para editar manualmente'
-                              }
-                              aria-label={
-                                isQtyUnlocked
-                                  ? 'Bloquear cantidad'
-                                  : 'Desbloquear cantidad'
-                              }
-                              className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-semibold transition-colors cursor-pointer ${
-                                isQtyUnlocked
-                                  ? 'bg-[#8C5A32]/15 text-[#8C5A32] dark:bg-amber-500/20 dark:text-amber-300'
-                                  : 'bg-zinc-100 text-zinc-600 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-400 dark:hover:bg-zinc-700'
-                              }`}
-                            >
-                              {isQtyUnlocked ? (
-                                <Unlock className="h-2.5 w-2.5" aria-hidden="true" />
-                              ) : (
-                                <Lock className="h-2.5 w-2.5" aria-hidden="true" />
-                              )}
-                              <span>{isQtyUnlocked ? 'Abierta' : 'Bloqueada'}</span>
-                            </button>
-                          </div>
-                          <input
-                            type="number"
-                            min={0}
-                            step="any"
-                            disabled={!isQtyUnlocked}
-                            value={item.cantidad}
-                            onChange={(e) => {
-                              const val = parseFloat(e.target.value);
-                              updateItemPricing(
-                                item.id,
-                                'cantidad',
-                                Number.isNaN(val) ? 0 : Math.max(0, val),
-                                false
-                              );
-                            }}
-                            className={`${inputClass} font-mono tabular-nums ${
-                              !isQtyUnlocked
-                                ? 'bg-zinc-100 text-zinc-500 cursor-not-allowed dark:bg-zinc-800/70 dark:text-zinc-400'
-                                : ''
-                            }`}
-                          />
-                        </div>
-
-                        <div className="sm:col-span-4">
-                          <label className={labelClass}>Valor Unitario</label>
-                          <input
-                            type="number"
-                            min={0}
-                            step="0.01"
-                            value={getEffectiveUnitPrice(item)}
-                            onChange={(e) => {
-                              const val = parseFloat(e.target.value);
-                              updateItemPricing(
-                                item.id,
-                                'valorUnitario',
-                                Number.isNaN(val) ? 0 : Math.max(0, val),
-                                false
-                              );
-                            }}
-                            className={`${inputClass} font-mono text-right tabular-nums`}
-                          />
-                        </div>
-
-                        <div className="sm:col-span-4">
-                          <label className={labelClass}>
-                            Valor ({getCurrencyCode(data.clientProject.moneda)})
-                          </label>
-                          <input
-                            type="number"
-                            min={0}
-                            step="0.01"
-                            value={item.valor}
-                            onChange={(e) => {
-                              const val = parseFloat(e.target.value);
-                              updateItemPricing(
-                                item.id,
-                                'valor',
-                                Number.isNaN(val) ? 0 : Math.max(0, val),
-                                false
-                              );
-                            }}
-                            className={`${inputClass} font-mono text-right font-semibold tabular-nums`}
-                          />
-                        </div>
-
-                        {showProductImageColumn && renderItemImagePanel()}
-
-                        <div className="sm:col-span-12">
-                          <label className={labelClass}>
-                            {proformaType === 'puertas'
-                              ? 'Descripción del Producto'
-                              : proformaType === 'griferia' ||
-                                  proformaType === 'accesorios_otros'
-                                ? 'Descripción'
-                                : 'Descripción del producto'}
-                          </label>
-                          <textarea
-                            rows={3}
-                            placeholder={
-                              proformaType === 'puertas'
-                                ? 'Medidas, espesor, núcleo, chapa/acabado, marco, herrajes...'
-                                : proformaType === 'griferia'
-                                  ? 'Marca, línea, acabado, especificaciones técnicas...'
-                                  : proformaType === 'accesorios_otros'
-                                    ? 'Marca, medidas, acabado, especificaciones del accesorio...'
-                                    : 'Detalle constructivo, acabados, herrajes, módulos incluidos...'
-                            }
-                            value={item.descripcion}
-                            onChange={(e) =>
-                              updateItem(item.id, 'descripcion', e.target.value)
-                            }
-                            className={`${inputClass} resize-y leading-relaxed`}
-                          />
-                        </div>
-                      </div>
-                    )}
-                      </>
-                      );
-                    })()}
-                  </div>
-                  );
-                })}
+                    );
+                  })}
+                </div>
               </div>
             )}
 
@@ -5632,7 +5926,8 @@ export function EditorPanel({
                       {terminosBlocks.map((block, index) => (
                         <div
                           key={block.id}
-                          className="rounded-lg border border-[#E5E4DF] p-4 dark:border-zinc-800 dark:bg-zinc-800/30"
+                          data-undo-target={`termino.${block.id}`}
+                          className={`rounded-lg border border-[#E5E4DF] p-4 scroll-mt-36 dark:border-zinc-800 dark:bg-zinc-800/30 ${undoFlashClass(`termino.${block.id}`)}`}
                         >
                           <div className="mb-3 rounded-md border border-[#E5E4DF] bg-[#FAF9F6] p-2.5 dark:border-zinc-700/80 dark:bg-zinc-900/60">
                             <label
@@ -5848,7 +6143,8 @@ export function EditorPanel({
                 {data.specBlocks.map((block, index) => (
                   <div
                     key={block.id}
-                    className="rounded-lg border border-[#E5E4DF] p-4 dark:border-zinc-800 dark:bg-zinc-800/30"
+                    data-undo-target={`spec.${block.id}`}
+                    className={`rounded-lg border border-[#E5E4DF] p-4 scroll-mt-36 dark:border-zinc-800 dark:bg-zinc-800/30 ${undoFlashClass(`spec.${block.id}`)}`}
                   >
                     <div className="mb-3 rounded-md border border-[#E5E4DF] bg-[#FAF9F6] p-2.5 dark:border-zinc-700/80 dark:bg-zinc-900/60">
                       <label
@@ -6028,7 +6324,10 @@ export function EditorPanel({
               </div>
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div>
+                <div
+                  data-undo-target="bank.entidadBancaria"
+                  className={`scroll-mt-36 ${undoFlashClass('bank.entidadBancaria')}`}
+                >
                   <label className={labelClass}>Entidad Bancaria</label>
                   <input
                     type="text"
@@ -6039,7 +6338,10 @@ export function EditorPanel({
                     className={inputClass}
                   />
                 </div>
-                <div>
+                <div
+                  data-undo-target="bank.nombre"
+                  className={`scroll-mt-36 ${undoFlashClass('bank.nombre')}`}
+                >
                   <label className={labelClass}>Nombre</label>
                   <input
                     type="text"
@@ -6048,7 +6350,10 @@ export function EditorPanel({
                     className={inputClass}
                   />
                 </div>
-                <div>
+                <div
+                  data-undo-target="bank.cedulaJuridica"
+                  className={`scroll-mt-36 ${undoFlashClass('bank.cedulaJuridica')}`}
+                >
                   <label className={labelClass}>Cédula Jurídica</label>
                   <input
                     type="text"
@@ -6059,7 +6364,10 @@ export function EditorPanel({
                     className={`${inputClass} font-mono`}
                   />
                 </div>
-                <div>
+                <div
+                  data-undo-target="bank.moneda"
+                  className={`scroll-mt-36 ${undoFlashClass('bank.moneda')}`}
+                >
                   <label className={labelClass}>Moneda</label>
                   <input
                     type="text"
@@ -6068,7 +6376,10 @@ export function EditorPanel({
                     className={inputClass}
                   />
                 </div>
-                <div>
+                <div
+                  data-undo-target="bank.cuenta"
+                  className={`scroll-mt-36 ${undoFlashClass('bank.cuenta')}`}
+                >
                   <label className={labelClass}>Cuenta</label>
                   <input
                     type="text"
@@ -6077,7 +6388,10 @@ export function EditorPanel({
                     className={`${inputClass} font-mono`}
                   />
                 </div>
-                <div>
+                <div
+                  data-undo-target="bank.cuentaIban"
+                  className={`scroll-mt-36 ${undoFlashClass('bank.cuentaIban')}`}
+                >
                   <label className={labelClass}>Cuenta IBAN</label>
                   <input
                     type="text"
@@ -6155,7 +6469,8 @@ export function EditorPanel({
                 {totals.paymentRows.map((row) => (
                   <div
                     key={row.id}
-                    className="grid grid-cols-1 items-center gap-2 rounded-md border border-[#E5E4DF] p-2.5 sm:grid-cols-[1fr_92px_125px_32px] dark:border-zinc-800 dark:bg-zinc-800/30"
+                    data-undo-target={`payment.${row.id}`}
+                    className={`grid grid-cols-1 items-center gap-2 rounded-md border border-[#E5E4DF] p-2.5 scroll-mt-36 sm:grid-cols-[1fr_92px_125px_32px] dark:border-zinc-800 dark:bg-zinc-800/30 ${undoFlashClass(`payment.${row.id}`)}`}
                   >
                     <input
                       type="text"
@@ -6263,7 +6578,10 @@ export function EditorPanel({
 
               {openSections['section-firmas'] && (
               <div className="mt-3 space-y-4 rounded-lg border border-[#E5E4DF] p-4 dark:border-zinc-800 dark:bg-zinc-900/40">
-              <div>
+              <div
+                data-undo-target="sig.notasFinales"
+                className={`scroll-mt-36 ${undoFlashClass('sig.notasFinales')}`}
+              >
                 <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
                   <label htmlFor="proforma-notas-finales" className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
                     Párrafo de formalización (Cierre / Pagos)
@@ -6300,7 +6618,10 @@ export function EditorPanel({
               </div>
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div>
+                <div
+                  data-undo-target="sig.representante"
+                  className={`scroll-mt-36 ${undoFlashClass('sig.representante')}`}
+                >
                   <label className={labelClass}>Etiqueta Firma Empresa</label>
                   <input
                     type="text"
@@ -6336,7 +6657,10 @@ export function EditorPanel({
                     className={inputClass}
                   />
                 </div>
-                <div>
+                <div
+                  data-undo-target="sig.cliente"
+                  className={`scroll-mt-36 ${undoFlashClass('sig.cliente')}`}
+                >
                   <label className={labelClass}>Etiqueta Firma Cliente</label>
                   <input
                     type="text"

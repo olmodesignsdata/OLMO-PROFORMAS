@@ -124,7 +124,13 @@
     background: #ffffff !important;
   }
 
+  .proforma-preview-zoom-wrapper {
+    width: 100% !important;
+    height: auto !important;
+  }
+
   .proforma-preview-zoom-root {
+    width: 100% !important;
     zoom: 1 !important;
     transform: none !important;
   }

@@ -25,9 +25,12 @@ import {
   clampFooterLogoWidthPx,
   computeProformaTotals,
   formatProformaNumberLabel,
+  getProductItemImages,
   normalizeFooterLogoSizePreset,
+  normalizeMergedWithPrev,
   normalizeVisualReferenceSize,
   resolveFooterLogosForData,
+  sanitizeMergedItemsOrder,
   visualReferenceSizeToPreset,
 } from './formatters';
 import { ClientImportRow } from './googleSheets';
@@ -626,23 +629,34 @@ export function sanitizeProformaForSheetDatosJson(
   maxChars = MAX_SHEET_DATOS_JSON_CHARS
 ): ProformaData {
   const buildBase = (keepShortRemoteImageRefs: boolean): ProformaData => {
-    const cleanItems: ProductLineItem[] = (proforma.items ?? []).map((item) => {
-      const keepImg = keepShortRemoteImageRefs && isLightweightImageRef(item.imagen);
-      return {
-        id: item.id,
-        producto: item.producto,
-        descripcion: item.descripcion,
-        cantidad: item.cantidad,
-        unidad: item.unidad,
-        valor: item.valor,
-        ...(typeof item.valorUnitario === 'number' &&
-        Number.isFinite(item.valorUnitario)
-          ? { valorUnitario: item.valorUnitario }
-          : {}),
-        ...(item.cantidadUnlocked === true ? { cantidadUnlocked: true } : {}),
-        ...(keepImg ? { imagen: item.imagen!.trim() } : {}),
-      };
-    });
+    const cleanItems: ProductLineItem[] = (proforma.items ?? []).map(
+      (item, idx) => {
+        const remoteImgs = keepShortRemoteImageRefs
+          ? getProductItemImages(item).filter((src) => isLightweightImageRef(src))
+          : [];
+        const cleanMerge =
+          idx === 0 ? undefined : normalizeMergedWithPrev(item.mergedWithPrev);
+        return {
+          id: item.id,
+          producto: item.producto,
+          descripcion: item.descripcion,
+          cantidad: item.cantidad,
+          unidad: item.unidad,
+          valor: item.valor,
+          ...(typeof item.valorUnitario === 'number' &&
+          Number.isFinite(item.valorUnitario)
+            ? { valorUnitario: item.valorUnitario }
+            : {}),
+          ...(item.cantidadUnlocked === true ? { cantidadUnlocked: true } : {}),
+          ...(remoteImgs[0] ? { imagen: remoteImgs[0] } : {}),
+          ...(remoteImgs.length > 1 ? { imagenes: remoteImgs } : {}),
+          ...(item.imagenLayout === 'vertical'
+            ? { imagenLayout: 'vertical' }
+            : {}),
+          ...(cleanMerge ? { mergedWithPrev: cleanMerge } : {}),
+        };
+      }
+    );
 
     const cleanRefs: VisualReferenceItem[] = Array.isArray(
       proforma.visualReferences
@@ -905,13 +919,25 @@ function rememberDriveRefMapping(
 function applyCachedDriveRefs(proforma: ProformaData): ProformaData {
   let changed = false;
   const nextItems = proforma.items.map((item) => {
-    const key = getBase64CacheKey(item.imagen);
-    const cachedUrl = key ? uploadedImageDriveRefCache.get(key) : undefined;
-    if (cachedUrl) {
-      changed = true;
-      return { ...item, imagen: cachedUrl };
-    }
-    return item;
+    const imgs = getProductItemImages(item);
+    if (imgs.length === 0) return item;
+    let itemChanged = false;
+    const mapped = imgs.map((src) => {
+      const key = getBase64CacheKey(src);
+      const cachedUrl = key ? uploadedImageDriveRefCache.get(key) : undefined;
+      if (cachedUrl) {
+        itemChanged = true;
+        return cachedUrl;
+      }
+      return src;
+    });
+    if (!itemChanged) return item;
+    changed = true;
+    return {
+      ...item,
+      imagen: mapped[0] ?? '',
+      imagenes: mapped.length > 1 ? mapped : undefined,
+    };
   });
 
   const nextRefs = (proforma.visualReferences ?? []).map((ref) => {
@@ -1022,6 +1048,22 @@ function stripHeavyBase64Fields(obj: Record<string, unknown>): Record<string, un
     (out.imagen.startsWith('data:') || out.imagen.includes(';base64,'))
   ) {
     delete out.imagen;
+  }
+  if (Array.isArray(out.imagenes)) {
+    const cleanArr = out.imagenes.filter(
+      (s): s is string =>
+        typeof s === 'string' &&
+        !s.startsWith('data:') &&
+        !s.includes(';base64,') &&
+        s.trim().length > 0
+    );
+    if (cleanArr.length > 1) {
+      out.imagenes = cleanArr;
+      if (!out.imagen) out.imagen = cleanArr[0];
+    } else {
+      delete out.imagenes;
+      if (!out.imagen && cleanArr[0]) out.imagen = cleanArr[0];
+    }
   }
   if (
     typeof out.imageDataUrl === 'string' &&
@@ -1400,9 +1442,13 @@ function mergeServerReturnedProforma(
   ]);
 
   const inlineImageSlotsCount =
-    fallback.items.filter(
-      (it) => typeof it.imagen === 'string' && it.imagen.startsWith('data:image/')
-    ).length +
+    fallback.items.reduce(
+      (acc, it) =>
+        acc +
+        getProductItemImages(it).filter((src) => src.startsWith('data:image/'))
+          .length,
+      0
+    ) +
     (fallback.visualReferences ?? []).filter(
       (ref) =>
         typeof ref.imageDataUrl === 'string' &&
@@ -1413,6 +1459,7 @@ function mergeServerReturnedProforma(
 
   const nextItems = fallback.items.map((item, idx) => {
     let resolvedUrl: string | undefined;
+    let resolvedArr: string[] | undefined;
 
     if (srvItems) {
       const match =
@@ -1425,6 +1472,15 @@ function mergeServerReturnedProforma(
         'imageUrl',
         'url',
       ]);
+      if (match && Array.isArray(match.imagenes)) {
+        const validUrls = match.imagenes
+          .map((u) => (isRemoteHttpUrl(u) ? u.trim() : ''))
+          .filter(Boolean);
+        if (validUrls.length > 0) {
+          resolvedArr = validUrls;
+          if (!resolvedUrl) resolvedUrl = validUrls[0];
+        }
+      }
     }
 
     if (!resolvedUrl && uploadedEntries) {
@@ -1450,19 +1506,57 @@ function mergeServerReturnedProforma(
       resolvedUrl = singleTopLevelDriveUrl;
     }
 
+    const origItem = originalPreCompression?.items.find(
+      (orig) => orig.id === item.id
+    );
+    const currentImgs = getProductItemImages(item);
+
+    if (resolvedArr && resolvedArr.length > 0) {
+      const mergedArr = currentImgs.map((curSrc, imgIdx) => {
+        const srvSrc = resolvedArr![imgIdx];
+        if (srvSrc && srvSrc !== curSrc) {
+          rememberDriveRefMapping(curSrc, srvSrc);
+          const origImgs = getProductItemImages(origItem);
+          if (origImgs[imgIdx]) {
+            rememberDriveRefMapping(origImgs[imgIdx], srvSrc);
+          }
+          return srvSrc;
+        }
+        return curSrc;
+      });
+      const finalArr =
+        mergedArr.length >= resolvedArr.length ? mergedArr : resolvedArr;
+      if (
+        finalArr[0] !== (item.imagen ?? '').trim() ||
+        finalArr.length !== (item.imagenes?.length ?? (item.imagen ? 1 : 0))
+      ) {
+        changed = true;
+        return {
+          ...item,
+          imagen: finalArr[0] ?? '',
+          imagenes: finalArr.length > 1 ? finalArr : undefined,
+        };
+      }
+    }
+
     if (
       resolvedUrl &&
       resolvedUrl !== (item.imagen ?? '').trim()
     ) {
       changed = true;
       rememberDriveRefMapping(item.imagen, resolvedUrl);
-      const origItem = originalPreCompression?.items.find(
-        (orig) => orig.id === item.id
-      );
       if (origItem) {
         rememberDriveRefMapping(origItem.imagen, resolvedUrl);
       }
-      return { ...item, imagen: resolvedUrl };
+      const nextImagenes =
+        Array.isArray(item.imagenes) && item.imagenes.length > 1
+          ? item.imagenes.map((s, imgIdx) => (imgIdx === 0 ? resolvedUrl! : s))
+          : undefined;
+      return {
+        ...item,
+        imagen: resolvedUrl,
+        ...(nextImagenes ? { imagenes: nextImagenes } : {}),
+      };
     }
     return item;
   });
@@ -2370,27 +2464,55 @@ function hydrateProformaFromPartial(
 
   const items: ProductLineItem[] =
     rawPartialItems.length > 0
-      ? rawPartialItems.map((it, idx) => ({
-          id: it.id || `item-sheet-${isDraftDoc ? 'draft' : consecutivo}-${idx}`,
-          producto: String(it.producto ?? ''),
-          descripcion: String(it.descripcion ?? ''),
-          cantidad:
-            typeof it.cantidad === 'number' && Number.isFinite(it.cantidad)
-              ? it.cantidad
-              : 1,
-          unidad: String(it.unidad ?? 'und(s)'),
-          valor:
-            typeof it.valor === 'number' && Number.isFinite(it.valor)
-              ? it.valor
-              : 0,
-          valorUnitario:
-            typeof it.valorUnitario === 'number' &&
-            Number.isFinite(it.valorUnitario)
-              ? it.valorUnitario
-              : undefined,
-          imagen: typeof it.imagen === 'string' ? it.imagen : undefined,
-          ...(it.cantidadUnlocked === true ? { cantidadUnlocked: true } : {}),
-        }))
+      ? sanitizeMergedItemsOrder(
+          rawPartialItems.map((it, idx) => {
+            const rawImagenes = Array.isArray(it.imagenes)
+              ? it.imagenes
+                  .map((s) => (typeof s === 'string' ? s.trim() : ''))
+                  .filter(Boolean)
+              : [];
+            const rawSingle =
+              typeof it.imagen === 'string' ? it.imagen.trim() : '';
+            const mergedImgs =
+              rawImagenes.length > 0
+                ? rawImagenes
+                : rawSingle
+                  ? [rawSingle]
+                  : [];
+            const cleanMerge =
+              idx === 0 ? undefined : normalizeMergedWithPrev(it.mergedWithPrev);
+            return {
+              id:
+                it.id ||
+                `item-sheet-${isDraftDoc ? 'draft' : consecutivo}-${idx}`,
+              producto: String(it.producto ?? ''),
+              descripcion: String(it.descripcion ?? ''),
+              cantidad:
+                typeof it.cantidad === 'number' && Number.isFinite(it.cantidad)
+                  ? it.cantidad
+                  : 1,
+              unidad: String(it.unidad ?? 'und(s)'),
+              valor:
+                typeof it.valor === 'number' && Number.isFinite(it.valor)
+                  ? it.valor
+                  : 0,
+              valorUnitario:
+                typeof it.valorUnitario === 'number' &&
+                Number.isFinite(it.valorUnitario)
+                  ? it.valorUnitario
+                  : undefined,
+              imagen: mergedImgs[0] ?? (typeof it.imagen === 'string' ? it.imagen : undefined),
+              ...(mergedImgs.length > 1 ? { imagenes: mergedImgs } : {}),
+              ...(it.imagenLayout === 'vertical'
+                ? { imagenLayout: 'vertical' as const }
+                : {}),
+              ...(it.cantidadUnlocked === true
+                ? { cantidadUnlocked: true }
+                : {}),
+              ...(cleanMerge ? { mergedWithPrev: cleanMerge } : {}),
+            };
+          })
+        )
       : base.items;
 
   const resolvedDraftCode = isDraftDoc

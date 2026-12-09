@@ -67,7 +67,13 @@ function findChangedFieldKey(prev: ProformaData, next: ProformaData): string {
       if (a.unidad !== b.unidad) return `item.${b.id}.unidad`;
       if (a.valorUnitario !== b.valorUnitario) return `item.${b.id}.valorUnitario`;
       if (a.valor !== b.valor) return `item.${b.id}.valor`;
-      if (a.imagen !== b.imagen) return `item.${b.id}.imagen`;
+      if (a.imagen !== b.imagen || a.imagenes !== b.imagenes) {
+        return `item.${b.id}.imagen`;
+      }
+      if (a.imagenLayout !== b.imagenLayout) return `item.${b.id}.imagenLayout`;
+      if (a.mergedWithPrev !== b.mergedWithPrev) {
+        return `item.${b.id}.mergedWithPrev`;
+      }
       return `item.${b.id}`;
     }
   }
@@ -410,16 +416,51 @@ export function useProformaUndoRedo(
           const match =
             serverProforma.items.find((s) => s.id === item.id) ??
             serverProforma.items[idx];
-          const srvImg = match?.imagen?.trim();
+          if (!match) return item;
+          const srvImg = match.imagen?.trim();
           const curImg = item.imagen?.trim() ?? '';
+          const srvImgs = Array.isArray(match.imagenes) ? match.imagenes : null;
+          let itemChanged = false;
+          let nextImagen = item.imagen;
           if (
             srvImg &&
             isHttp(srvImg) &&
             curImg.startsWith('data:image/') &&
             srvImg !== curImg
           ) {
+            nextImagen = srvImg;
+            itemChanged = true;
+          }
+          let nextImagenes = item.imagenes;
+          if (Array.isArray(item.imagenes) && item.imagenes.length > 0) {
+            const patchedArr = item.imagenes.map((src, imgIdx) => {
+              const cur = (src ?? '').trim();
+              const srvCandidate = (
+                srvImgs?.[imgIdx] ?? (imgIdx === 0 ? srvImg : undefined) ?? ''
+              ).trim();
+              if (
+                srvCandidate &&
+                isHttp(srvCandidate) &&
+                cur.startsWith('data:image/') &&
+                srvCandidate !== cur
+              ) {
+                itemChanged = true;
+                return srvCandidate;
+              }
+              return src;
+            });
+            if (itemChanged) {
+              nextImagenes = patchedArr;
+              nextImagen = patchedArr[0] ?? nextImagen;
+            }
+          }
+          if (itemChanged) {
             changed = true;
-            return { ...item, imagen: srvImg };
+            return {
+              ...item,
+              imagen: nextImagen,
+              ...(nextImagenes ? { imagenes: nextImagenes } : {}),
+            };
           }
           return item;
         });

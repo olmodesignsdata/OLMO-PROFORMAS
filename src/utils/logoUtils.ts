@@ -596,10 +596,20 @@ export async function prepareProformaImagesForSheet(
     };
   }
 
+  const countItemEmbedded = (it: ProformaData['items'][number]) => {
+    const list =
+      Array.isArray(it.imagenes) && it.imagenes.length > 0
+        ? it.imagenes
+        : it.imagen
+          ? [it.imagen]
+          : [];
+    return list.filter(
+      (src) => typeof src === 'string' && src.startsWith('data:image/')
+    ).length;
+  };
+
   const embeddedSlotsCount =
-    cloneBase.items.filter(
-      (it) => typeof it.imagen === 'string' && it.imagen.startsWith('data:image/')
-    ).length +
+    cloneBase.items.reduce((acc, it) => acc + countItemEmbedded(it), 0) +
     (cloneBase.visualReferences ?? []).filter(
       (ref) =>
         typeof ref.imageDataUrl === 'string' &&
@@ -629,6 +639,31 @@ export async function prepareProformaImagesForSheet(
   for (const tier of tiers) {
     const nextItems = await Promise.all(
       working.items.map(async (item) => {
+        if (Array.isArray(item.imagenes) && item.imagenes.length > 0) {
+          let itemChanged = false;
+          const nextImagenes = await Promise.all(
+            item.imagenes.map(async (src) => {
+              if (!src || !src.startsWith('data:image/')) return src;
+              const nextUrl = await compressImageDataUrl(
+                src,
+                tier.maxDim,
+                tier.quality
+              );
+              if (nextUrl !== src) {
+                compressed = true;
+                itemChanged = true;
+              }
+              return nextUrl;
+            })
+          );
+          return itemChanged
+            ? {
+                ...item,
+                imagen: nextImagenes[0] ?? item.imagen ?? '',
+                imagenes: nextImagenes,
+              }
+            : item;
+        }
         if (!item.imagen || !item.imagen.startsWith('data:image/')) {
           return item;
         }

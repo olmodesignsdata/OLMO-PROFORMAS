@@ -18,6 +18,17 @@ export type ProformaType =
   | 'cielos_pisos'
   | 'accesorios_otros';
 
+export type ProductMergeableColumn =
+  | 'producto'
+  | 'imagen'
+  | 'descripcion'
+  | 'cantidad'
+  | 'valor';
+
+export type ProductImageLayout = 'horizontal' | 'vertical';
+
+export type ProductCellMergedMap = Partial<Record<ProductMergeableColumn, boolean>>;
+
 export interface ProductLineItem {
   id: string;
   producto: string;
@@ -27,7 +38,10 @@ export interface ProductLineItem {
   valor: number;
   valorUnitario?: number;
   imagen?: string;
+  imagenes?: string[];
+  imagenLayout?: ProductImageLayout;
   cantidadUnlocked?: boolean;
+  mergedWithPrev?: ProductCellMergedMap;
 }
 
 export type VisualReferenceSize = 'small' | 'medium' | 'large';
@@ -290,6 +304,8 @@ export interface ProductTemplate {
   valor: number;
   valorUnitario?: number;
   imagen?: string;
+  imagenes?: string[];
+  imagenLayout?: ProductImageLayout;
   createdAt: string;
 }
 

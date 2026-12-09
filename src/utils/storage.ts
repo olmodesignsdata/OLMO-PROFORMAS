@@ -242,11 +242,35 @@ function stripInlineBase64FromProforma(
   let changed = false;
   const nextItems = (data.items ?? []).map((item) => {
     const img = item.imagen?.trim() ?? '';
-    if (img.startsWith('data:image/') && img.length > minCharsThreshold) {
-      changed = true;
-      return { ...item, imagen: '' };
-    }
-    return item;
+    const stripImg = img.startsWith('data:image/') && img.length > minCharsThreshold;
+    const rawImgs = Array.isArray(item.imagenes) ? item.imagenes : null;
+    const hasHeavyArr = rawImgs
+      ? rawImgs.some(
+          (src) =>
+            typeof src === 'string' &&
+            src.trim().startsWith('data:image/') &&
+            src.trim().length > minCharsThreshold
+        )
+      : false;
+    if (!stripImg && !hasHeavyArr) return item;
+    changed = true;
+    const nextImagenes = rawImgs
+      ? rawImgs
+          .map((s) => (typeof s === 'string' ? s.trim() : ''))
+          .filter(
+            (s) =>
+              s.length > 0 &&
+              !(s.startsWith('data:image/') && s.length > minCharsThreshold)
+          )
+      : undefined;
+    const nextFirst = stripImg ? nextImagenes?.[0] ?? '' : img;
+    return {
+      ...item,
+      imagen: nextFirst,
+      ...(nextImagenes && nextImagenes.length > 1
+        ? { imagenes: nextImagenes }
+        : { imagenes: undefined }),
+    };
   });
 
   const nextRefs = Array.isArray(data.visualReferences)
