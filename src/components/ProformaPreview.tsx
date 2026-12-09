@@ -13,6 +13,7 @@ import {
 } from 'react';
 import {
   DEFAULT_OLMO_MAIN_LOGO,
+  resolveShowProductImageColumn,
 } from '../data/defaults';
 import {
   ComputedTotals,
@@ -36,7 +37,6 @@ import {
   formatProformaNumberLabel,
   getColumnMinWidthPct,
   getCompanyHeaderLines,
-  getCurrencyCode,
   getEditableTableColumnKeys,
   getFooterLogoDimensionsPx,
   getVisualReferenceBoxHeightPx,
@@ -145,6 +145,7 @@ export function ProformaPreview({
     leftKey: EditableTableColumnKey;
     rightKey: EditableTableColumnKey;
     proformaType: ProformaType;
+    showImageColumn: boolean;
     startX: number;
     tableWidthPx: number;
     zoomFactor: number;
@@ -169,7 +170,10 @@ export function ProformaPreview({
         const nextL = Math.round((startL + clampedDelta) * 10) / 10;
         const nextR = Math.round((startR - clampedDelta) * 10) / 10;
         const nextWidths: TableColumnWidths = {};
-        for (const k of getEditableTableColumnKeys(colSession.proformaType)) {
+        for (const k of getEditableTableColumnKeys(
+          colSession.proformaType,
+          colSession.showImageColumn
+        )) {
           if (k === colSession.leftKey) nextWidths[k] = nextL;
           else if (k === colSession.rightKey) nextWidths[k] = nextR;
           else nextWidths[k] = colSession.startWidths[k];
@@ -294,11 +298,16 @@ export function ProformaPreview({
   const proformaType = data.proformaType ?? 'mobiliario';
   const { data: viewData, totals: viewTotals, isEnglish } =
     getTranslatedProformaForDocument(data, totals, translationOptions);
-  const docLabels = getPreviewDocLabels(proformaType, translationOptions);
-  const currencyCode = getCurrencyCode(viewData.clientProject.moneda);
+  const showImageColumn = resolveShowProductImageColumn(viewData);
+  const docLabels = getPreviewDocLabels(
+    proformaType,
+    translationOptions,
+    showImageColumn
+  );
   const colWidths = resolveTableColumnWidths(
     proformaType,
-    viewData.tableColumnWidthsByType
+    viewData.tableColumnWidthsByType,
+    showImageColumn
   );
   const hasCustomColWidths = Boolean(
     viewData.tableColumnWidthsByType?.[proformaType] &&
@@ -321,6 +330,7 @@ export function ProformaPreview({
       leftKey,
       rightKey,
       proformaType,
+      showImageColumn,
       startX: e.clientX,
       tableWidthPx: rawTableW / Math.max(0.25, zoomFactor),
       zoomFactor,
@@ -424,9 +434,9 @@ export function ProformaPreview({
                   width: `${dims.widthPx}px`,
                   height: `${dims.heightPx}px`,
                 }}
-                className={`group/flogo relative flex shrink-0 items-center justify-start transition-shadow ${
+                className={`group/flogo relative flex shrink-0 items-center justify-start transition-shadow bg-transparent ${
                   isResizingLogo
-                    ? 'rounded-xs ring-1 ring-[#8C5A32] bg-[#FAF9F6]/60'
+                    ? 'rounded-xs ring-1 ring-[#8C5A32] bg-white/80'
                     : canDragResize
                       ? 'rounded-xs hover:ring-1 hover:ring-[#8C5A32]/40'
                       : ''
@@ -890,233 +900,120 @@ export function ProformaPreview({
                 )}
             </div>
             <div className="overflow-hidden border border-[#E5E4DF]">
-              {proformaType === 'griferia' ? (
-                <table className="w-full table-fixed border-collapse text-left text-[12px]">
-                  <colgroup>
-                    <col style={{ width: `${colWidths.indexPct}%` }} />
-                    <col style={{ width: `${colWidths.productoPct}%` }} />
-                    <col style={{ width: `${colWidths.imagenPct}%` }} />
-                    <col style={{ width: `${colWidths.descripcionPct}%` }} />
-                    <col style={{ width: `${colWidths.cantidadPct}%` }} />
-                    <col style={{ width: `${colWidths.valorPct}%` }} />
-                  </colgroup>
-                  <thead>
-                    <tr className="bg-[#27272a] text-[10.5px] font-semibold tracking-wide text-white">
-                      <th className="px-2 py-2.5 text-center">#</th>
-                      <th className="relative px-2.5 py-2.5">
-                        {isEnglish ? 'PRODUCT CODE' : 'CÓDIGO PRODUCTO'}
-                        {renderColumnResizeHandle('productoPct', 'imagenPct', isThumbnail)}
-                      </th>
-                      <th className="relative px-2 py-2.5 text-center">
-                        {isEnglish ? 'IMAGE' : 'IMAGEN'}
-                        {renderColumnResizeHandle('imagenPct', 'descripcionPct', isThumbnail)}
-                      </th>
-                      <th className="relative px-2.5 py-2.5">
-                        {isEnglish ? 'DESCRIPTION' : 'DESCRIPCIÓN'}
-                        {renderColumnResizeHandle('descripcionPct', 'cantidadPct', isThumbnail)}
-                      </th>
-                      <th className="relative px-2.5 py-2.5 text-right">
-                        {isEnglish ? 'QTY' : 'CANTIDAD'}
-                        {renderColumnResizeHandle('cantidadPct', 'valorPct', isThumbnail)}
-                      </th>
-                      <th className="px-2.5 py-2.5 text-right">
-                        {isEnglish ? 'VALUE' : 'VALOR'}
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#E5E4DF]">
-                    {viewData.items.length === 0 ? (
-                      <tr>
-                        <td
-                          colSpan={6}
-                          className="px-4 py-8 text-center text-xs text-zinc-500"
-                        >
-                          {docLabels.emptyItemsNotice}
-                        </td>
-                      </tr>
-                    ) : (
-                      viewData.items.map((item, idx) => (
-                        <tr
-                          key={item.id}
-                          className="proforma-row align-top bg-white"
-                        >
-                          <td className="px-2 py-3 text-center font-mono text-[11px] text-zinc-500 tabular-nums">
-                            {String(idx + 1).padStart(2, '0')}
-                          </td>
-                          <td className="px-2.5 py-3 font-semibold text-zinc-900 break-words">
-                            {item.producto || '—'}
-                          </td>
-                          <td className="px-2 py-2 text-center align-middle">
-                            {item.imagen?.trim() ? (
-                              <ResilientImage
-                                src={item.imagen.trim()}
-                                alt={item.producto || (isEnglish ? 'Product' : 'Producto')}
-                                className="mx-auto max-h-14 max-w-full w-auto h-auto object-contain"
-                              />
-                            ) : null}
-                          </td>
-                          <td className="px-2.5 py-3 text-[11.5px] leading-relaxed text-zinc-700 whitespace-pre-line break-words">
-                            {item.descripcion || '—'}
-                          </td>
-                          <td className="px-2 py-3 text-right font-mono text-[11.5px] text-zinc-800 tabular-nums break-words">
-                            {item.cantidad} {item.unidad || (isEnglish ? 'unit(s)' : 'und(s)')}
-                          </td>
-                          <td className="px-2.5 py-3 text-right font-mono text-[12px] font-semibold text-zinc-900 tabular-nums break-words">
-                            {formatMoney(item.valor, viewData.clientProject.moneda)}
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              ) : proformaType === 'cielos_pisos' ? (
-                <table className="w-full table-fixed border-collapse text-left text-[12px]">
-                  <colgroup>
-                    <col style={{ width: `${colWidths.indexPct}%` }} />
-                    <col style={{ width: `${colWidths.productoPct}%` }} />
-                    <col style={{ width: `${colWidths.descripcionPct}%` }} />
-                    <col style={{ width: `${colWidths.cantidadPct}%` }} />
-                    <col style={{ width: `${colWidths.valorUnitarioPct}%` }} />
-                    <col style={{ width: `${colWidths.valorPct}%` }} />
-                  </colgroup>
-                  <thead>
-                    <tr className="bg-[#27272a] text-[10.5px] font-semibold tracking-wide text-white">
-                      <th className="px-2 py-2.5 text-center">#</th>
-                      <th className="relative px-2.5 py-2.5">
-                        {isEnglish ? 'SPACE' : 'ESPACIO'}
-                        {renderColumnResizeHandle('productoPct', 'descripcionPct', isThumbnail)}
-                      </th>
-                      <th className="relative px-2.5 py-2.5">
-                        {isEnglish ? 'FINISH' : 'ACABADO'}
-                        {renderColumnResizeHandle('descripcionPct', 'cantidadPct', isThumbnail)}
-                      </th>
-                      <th className="relative px-2.5 py-2.5 text-right">
-                        {isEnglish ? 'QTY (m²)' : 'CANTIDAD (m²)'}
-                        {renderColumnResizeHandle('cantidadPct', 'valorUnitarioPct', isThumbnail)}
-                      </th>
-                      <th className="relative px-2.5 py-2.5 text-right">
-                        {isEnglish ? 'UNIT VALUE' : 'VALOR UNITARIO'}
-                        {renderColumnResizeHandle('valorUnitarioPct', 'valorPct', isThumbnail)}
-                      </th>
-                      <th className="px-2.5 py-2.5 text-right">
-                        {isEnglish ? `VALUE (${currencyCode})` : `VALOR (${currencyCode})`}
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#E5E4DF]">
-                    {viewData.items.length === 0 ? (
-                      <tr>
-                        <td
-                          colSpan={6}
-                          className="px-4 py-8 text-center text-xs text-zinc-500"
-                        >
-                          {docLabels.emptyItemsNotice}
-                        </td>
-                      </tr>
-                    ) : (
-                      viewData.items.map((item, idx) => (
-                        <tr
-                          key={item.id}
-                          className="proforma-row align-top bg-white"
-                        >
-                          <td className="px-2 py-3 text-center font-mono text-[11px] text-zinc-500 tabular-nums">
-                            {String(idx + 1).padStart(2, '0')}
-                          </td>
-                          <td className="px-2.5 py-3 font-semibold text-zinc-900 break-words">
-                            {item.producto || '—'}
-                          </td>
-                          <td className="px-2.5 py-3 text-[11.5px] leading-relaxed text-zinc-700 whitespace-pre-line break-words">
-                            {item.descripcion || '—'}
-                          </td>
-                          <td className="px-2 py-3 text-right font-mono text-[11.5px] text-zinc-800 tabular-nums break-words">
-                            {item.cantidad} m²
-                          </td>
-                          <td className="px-2 py-3 text-right font-mono text-[11.5px] text-zinc-800 tabular-nums break-words">
-                            {formatMoney(
-                              item.valorUnitario ?? 0,
-                              viewData.clientProject.moneda
+              {(() => {
+                const [firstColHeader, secondOrImgHeader, thirdColHeader, fourthColHeader, fifthColHeader] =
+                  docLabels.columnHeaders;
+                return (
+                  <table className="w-full table-fixed border-collapse text-left text-[12px]">
+                    <colgroup>
+                      <col style={{ width: `${colWidths.indexPct}%` }} />
+                      <col style={{ width: `${colWidths.productoPct}%` }} />
+                      {showImageColumn && (
+                        <col style={{ width: `${colWidths.imagenPct}%` }} />
+                      )}
+                      <col style={{ width: `${colWidths.descripcionPct}%` }} />
+                      <col style={{ width: `${colWidths.cantidadPct}%` }} />
+                      <col style={{ width: `${colWidths.valorPct}%` }} />
+                    </colgroup>
+                    <thead>
+                      <tr className="bg-[#27272a] text-[10.5px] font-semibold tracking-wide text-white">
+                        <th className="px-2 py-2.5 text-center">#</th>
+                        <th className="relative px-2.5 py-2.5">
+                          {firstColHeader}
+                          {renderColumnResizeHandle(
+                            'productoPct',
+                            showImageColumn ? 'imagenPct' : 'descripcionPct',
+                            isThumbnail
+                          )}
+                        </th>
+                        {showImageColumn && (
+                          <th className="relative px-2 py-2.5 text-center">
+                            {secondOrImgHeader}
+                            {renderColumnResizeHandle(
+                              'imagenPct',
+                              'descripcionPct',
+                              isThumbnail
                             )}
-                          </td>
-                          <td className="px-2.5 py-3 text-right font-mono text-[12px] font-semibold text-zinc-900 tabular-nums break-words">
-                            {formatMoney(item.valor, viewData.clientProject.moneda)}
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              ) : (
-                <table className="w-full table-fixed border-collapse text-left text-[12px]">
-                  <colgroup>
-                    <col style={{ width: `${colWidths.indexPct}%` }} />
-                    <col style={{ width: `${colWidths.productoPct}%` }} />
-                    <col style={{ width: `${colWidths.descripcionPct}%` }} />
-                    <col style={{ width: `${colWidths.cantidadPct}%` }} />
-                    <col style={{ width: `${colWidths.valorPct}%` }} />
-                  </colgroup>
-                  <thead>
-                    <tr className="bg-[#27272a] text-[10.5px] font-semibold tracking-wide text-white">
-                      <th className="px-2 py-2.5 text-center">#</th>
-                      <th className="relative px-2.5 py-2.5">
-                        {isEnglish ? 'PRODUCT' : 'PRODUCTO'}
-                        {renderColumnResizeHandle('productoPct', 'descripcionPct', isThumbnail)}
-                      </th>
-                      <th className="relative px-3 py-2.5">
-                        {proformaType === 'puertas'
-                          ? isEnglish
-                            ? 'PRODUCT DESCRIPTION'
-                            : 'DESCRIPCIÓN DEL PRODUCTO'
-                          : isEnglish
-                            ? 'DESCRIPTION'
-                            : 'DESCRIPCIÓN'}
-                        {renderColumnResizeHandle('descripcionPct', 'cantidadPct', isThumbnail)}
-                      </th>
-                      <th className="relative px-2.5 py-2.5 text-right">
-                        {isEnglish ? 'QTY' : 'CANTIDAD'}
-                        {renderColumnResizeHandle('cantidadPct', 'valorPct', isThumbnail)}
-                      </th>
-                      <th className="px-2.5 py-2.5 text-right">
-                        {isEnglish ? 'VALUE' : 'VALOR'}
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#E5E4DF]">
-                    {viewData.items.length === 0 ? (
-                      <tr>
-                        <td
-                          colSpan={5}
-                          className="px-4 py-8 text-center text-xs text-zinc-500"
-                        >
-                          {docLabels.emptyItemsNotice}
-                        </td>
+                          </th>
+                        )}
+                        <th className="relative px-2.5 py-2.5">
+                          {showImageColumn ? thirdColHeader : secondOrImgHeader}
+                          {renderColumnResizeHandle(
+                            'descripcionPct',
+                            'cantidadPct',
+                            isThumbnail
+                          )}
+                        </th>
+                        <th className="relative px-2.5 py-2.5 text-right">
+                          {showImageColumn ? fourthColHeader : thirdColHeader}
+                          {renderColumnResizeHandle(
+                            'cantidadPct',
+                            'valorPct',
+                            isThumbnail
+                          )}
+                        </th>
+                        <th className="px-2.5 py-2.5 text-right">
+                          {showImageColumn ? fifthColHeader : fourthColHeader}
+                        </th>
                       </tr>
-                    ) : (
-                      viewData.items.map((item, idx) => (
-                        <tr
-                          key={item.id}
-                          className="proforma-row align-top bg-white"
-                        >
-                          <td className="px-2 py-3 text-center font-mono text-[11px] text-zinc-500 tabular-nums">
-                            {String(idx + 1).padStart(2, '0')}
-                          </td>
-                          <td className="px-2.5 py-3 font-semibold text-zinc-900 break-words">
-                            {item.producto || '—'}
-                          </td>
-                          <td className="px-3 py-3 text-[11.5px] leading-relaxed text-zinc-700 whitespace-pre-line break-words">
-                            {item.descripcion || '—'}
-                          </td>
-                          <td className="px-2.5 py-3 text-right font-mono text-[11.5px] text-zinc-800 tabular-nums break-words">
-                            {item.cantidad} {item.unidad || (isEnglish ? 'unit(s)' : 'und(s)')}
-                          </td>
-                          <td className="px-2.5 py-3 text-right font-mono text-[12px] font-semibold text-zinc-900 tabular-nums break-words">
-                            {formatMoney(item.valor, viewData.clientProject.moneda)}
+                    </thead>
+                    <tbody className="divide-y divide-[#E5E4DF]">
+                      {viewData.items.length === 0 ? (
+                        <tr>
+                          <td
+                            colSpan={showImageColumn ? 6 : 5}
+                            className="px-4 py-8 text-center text-xs text-zinc-500"
+                          >
+                            {docLabels.emptyItemsNotice}
                           </td>
                         </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              )}
+                      ) : (
+                        viewData.items.map((item, idx) => (
+                          <tr
+                            key={item.id}
+                            className="proforma-row align-top bg-white"
+                          >
+                            <td className="px-2 py-3 text-center font-mono text-[11px] text-zinc-500 tabular-nums">
+                              {String(idx + 1).padStart(2, '0')}
+                            </td>
+                            <td className="px-2.5 py-3 font-semibold text-zinc-900 break-words">
+                              {item.producto || '—'}
+                            </td>
+                            {showImageColumn && (
+                              <td className="bg-white px-2 py-2 text-center align-middle">
+                                {item.imagen?.trim() ? (
+                                  <ResilientImage
+                                    src={item.imagen.trim()}
+                                    alt={item.producto || (isEnglish ? 'Product' : 'Producto')}
+                                    className="mx-auto max-h-14 max-w-full w-auto h-auto bg-white object-contain"
+                                    fallback={
+                                      <div className="mx-auto flex h-12 w-12 items-center justify-center rounded border border-zinc-300 bg-[#e5e7eb] px-1 text-[9px] font-medium text-zinc-600">
+                                        {isEnglish ? 'No image' : 'Sin imagen'}
+                                      </div>
+                                    }
+                                  />
+                                ) : null}
+                              </td>
+                            )}
+                            <td className="px-2.5 py-3 text-[11.5px] leading-relaxed text-zinc-700 whitespace-pre-line break-words">
+                              {item.descripcion || '—'}
+                            </td>
+                            <td className="px-2 py-3 text-right font-mono text-[11.5px] text-zinc-800 tabular-nums break-words">
+                              {item.cantidad}{' '}
+                              {proformaType === 'cielos_pisos'
+                                ? 'm²'
+                                : item.unidad || (isEnglish ? 'unit(s)' : 'und(s)')}
+                            </td>
+                            <td className="px-2.5 py-3 text-right font-mono text-[12px] font-semibold text-zinc-900 tabular-nums break-words">
+                              {formatMoney(item.valor, viewData.clientProject.moneda)}
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                );
+              })()}
             </div>
           </div>
             );
@@ -1477,7 +1374,7 @@ export function ProformaPreview({
                             className={`relative flex items-center justify-center overflow-hidden ${
                               !ref.imageDataUrl?.trim() || ref.missingImage
                                 ? 'bg-[#e5e7eb] p-2'
-                                : 'bg-[#FAF9F6] p-3'
+                                : 'bg-white p-3'
                             }`}
                           >
                             <VisualRefImageFrame

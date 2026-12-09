@@ -7,6 +7,7 @@ import {
   X,
 } from 'lucide-react';
 import { PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { VisualReferenceFitMode, VisualReferenceItem } from '../types/proforma';
 import { normalizeVisualReferenceFitMode } from '../utils/formatters';
 import { cropImageSrc, rotateImageSrc90 } from '../utils/logoUtils';
@@ -266,19 +267,19 @@ export function VisualRefImageEditorModal({
     cropRect.w < 99.5 ||
     cropRect.h < 99.5;
 
-  return (
+  const modalContent = (
     <div
       role="dialog"
       aria-modal="true"
       aria-label="Recortar encuadre y rotar imagen"
       onClick={() => !isProcessing && onClose()}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/60 p-4 backdrop-blur-[1px]"
+      className="no-print fixed inset-0 z-[9999] flex items-center justify-center overflow-y-auto bg-zinc-950/70 p-4 backdrop-blur-[2px]"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[88vh] w-full max-w-lg flex-col overflow-hidden rounded-xl border border-[#E5E4DF] bg-white shadow-2xl dark:border-zinc-700 dark:bg-zinc-900"
+        className="my-auto flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-2xl dark:border-zinc-700 dark:bg-zinc-900"
       >
-        <div className="flex items-center justify-between gap-2 border-b border-[#E5E4DF] px-3.5 py-2.5 dark:border-zinc-800">
+        <div className="flex items-center justify-between gap-2 border-b border-zinc-200 bg-white px-3.5 py-2.5 dark:border-zinc-800 dark:bg-zinc-900">
           <h3 className="text-xs font-semibold text-zinc-900 truncate dark:text-zinc-100">
             Recortar encuadre y rotar ·{' '}
             {item.caption.trim() || item.name || `Espacio ${item.slotIndex + 1}`}
@@ -295,7 +296,7 @@ export function VisualRefImageEditorModal({
         </div>
 
         {/* Barra superior simple: Rotar y ajuste de encuadre */}
-        <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-[#ECEAE3] bg-[#FAF9F6] px-3.5 py-2 dark:border-zinc-800 dark:bg-zinc-950/60">
+        <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-zinc-200 bg-white px-3.5 py-2 dark:border-zinc-800 dark:bg-zinc-950/60">
           <div className="flex items-center gap-1">
             <button
               type="button"
@@ -412,12 +413,12 @@ export function VisualRefImageEditorModal({
           </div>
         </div>
 
-        <div className="flex items-center justify-end gap-2 border-t border-[#E5E4DF] bg-[#FAF9F6] px-3.5 py-2.5 dark:border-zinc-800 dark:bg-zinc-900">
+        <div className="flex items-center justify-end gap-2 border-t border-zinc-200 bg-white px-3.5 py-2.5 dark:border-zinc-800 dark:bg-zinc-900">
           <button
             type="button"
             disabled={isProcessing}
             onClick={onClose}
-            className="rounded-md border border-[#DCDAD3] bg-white px-3 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
+            className="rounded-md border border-zinc-300 bg-white px-3 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
           >
             Cancelar
           </button>
@@ -438,4 +439,9 @@ export function VisualRefImageEditorModal({
       </div>
     </div>
   );
+
+  if (typeof document === 'undefined') {
+    return modalContent;
+  }
+  return createPortal(modalContent, document.body);
 }

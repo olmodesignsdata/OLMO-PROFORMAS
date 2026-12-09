@@ -3,6 +3,7 @@ import {
   DEFAULT_PAYMENT_SCHEDULE,
   DEFAULT_SPEC_BLOCKS,
   DEFAULT_TERMINOS_CONDICIONES,
+  getDefaultShowImageColumn,
   getProformaTypeMeta,
 } from '../data/defaults';
 import {
@@ -89,27 +90,44 @@ const ENGLISH_DETAIL_HEADINGS: Record<ProformaType, string> = {
   puertas: 'DOORS & SCOPE DETAILS',
   griferia: 'FAUCETS & SANITARYWARE DETAILS',
   cielos_pisos: 'CEILINGS / FLOORING & SCOPE DETAILS',
+  accesorios_otros: 'ACCESSORIES & OTHER ITEMS DETAILS',
 };
 
-const ENGLISH_COLUMNS_BY_TYPE: Record<ProformaType, string[]> = {
-  mobiliario: ['PRODUCT', 'DESCRIPTION', 'QTY', 'VALUE'],
-  puertas: ['DOOR', 'DESCRIPTION', 'QTY', 'UNIT VALUE', 'TOTAL VALUE'],
-  griferia: ['CODE', 'IMAGE', 'DESCRIPTION', 'QTY', 'UNIT VALUE', 'TOTAL VALUE'],
-  cielos_pisos: ['PRODUCT', 'DESCRIPTION', 'M²', 'M² VALUE', 'TOTAL VALUE'],
-};
+function buildColumnHeaders(
+  proformaType: ProformaType,
+  en: boolean,
+  showImageColumn: boolean
+): string[] {
+  const firstCol = (() => {
+    if (proformaType === 'griferia') return en ? 'PRODUCT CODE' : 'CÓDIGO PRODUCTO';
+    if (proformaType === 'cielos_pisos') return en ? 'SPACE' : 'ESPACIO';
+    return en ? 'PRODUCT' : 'PRODUCTO';
+  })();
 
-const SPANISH_COLUMNS_BY_TYPE: Record<ProformaType, string[]> = {
-  mobiliario: ['PRODUCTO', 'DESCRIPCIÓN', 'CANTIDAD', 'VALOR'],
-  puertas: ['PUERTA', 'DESCRIPCIÓN', 'CANTIDAD', 'VALOR UNITARIO', 'VALOR TOTAL'],
-  griferia: ['CÓDIGO', 'IMAGEN', 'DESCRIPCIÓN', 'CANTIDAD', 'VALOR UNITARIO', 'VALOR TOTAL'],
-  cielos_pisos: ['PRODUCTO', 'DESCRIPCIÓN', 'M²', 'VALOR M²', 'VALOR TOTAL'],
-};
+  const descCol = (() => {
+    if (proformaType === 'cielos_pisos') return en ? 'FINISH' : 'ACABADO';
+    return en ? 'DESCRIPTION' : 'DESCRIPCIÓN';
+  })();
+
+  const qtyCol = en ? 'QTY' : 'CANTIDAD';
+  const valCol = en ? 'VALUE' : 'VALOR';
+
+  if (showImageColumn) {
+    return [firstCol, en ? 'IMAGE' : 'IMAGEN', descCol, qtyCol, valCol];
+  }
+  return [firstCol, descCol, qtyCol, valCol];
+}
 
 export function getPreviewDocLabels(
   proformaType: ProformaType = 'mobiliario',
-  options?: DocumentTranslationOptions
+  options?: DocumentTranslationOptions,
+  showImageColumn?: boolean
 ): PreviewDocLabels {
   const en = isEnglishDocument(options);
+  const includeImage =
+    typeof showImageColumn === 'boolean'
+      ? showImageColumn
+      : getDefaultShowImageColumn(proformaType);
   if (!en) {
     const typeMeta = getProformaTypeMeta(proformaType);
     return {
@@ -126,7 +144,7 @@ export function getPreviewDocLabels(
       phoneEmailLabel: 'Teléfono / Correo',
       locationLabel: 'Ubicación',
       detailHeading: typeMeta.detailHeading,
-      columnHeaders: SPANISH_COLUMNS_BY_TYPE[proformaType] ?? SPANISH_COLUMNS_BY_TYPE.mobiliario,
+      columnHeaders: buildColumnHeaders(proformaType, false, includeImage),
       emptyItemsNotice: 'Aún no hay ítems registrados en esta cotización.',
       summaryTotalUnitsPrefix:
         proformaType === 'cielos_pisos'
@@ -193,7 +211,7 @@ export function getPreviewDocLabels(
     phoneEmailLabel: 'Phone / Email',
     locationLabel: 'Location',
     detailHeading: ENGLISH_DETAIL_HEADINGS[proformaType] ?? ENGLISH_DETAIL_HEADINGS.mobiliario,
-    columnHeaders: ENGLISH_COLUMNS_BY_TYPE[proformaType] ?? ENGLISH_COLUMNS_BY_TYPE.mobiliario,
+    columnHeaders: buildColumnHeaders(proformaType, true, includeImage),
     emptyItemsNotice: 'No items registered in this quotation yet.',
     summaryTotalUnitsPrefix:
       proformaType === 'cielos_pisos'

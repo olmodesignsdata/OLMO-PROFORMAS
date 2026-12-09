@@ -535,6 +535,7 @@ export function sanitizeProformaForSheetDatosJson(
         Number.isFinite(item.valorUnitario)
           ? { valorUnitario: item.valorUnitario }
           : {}),
+        ...(item.cantidadUnlocked === true ? { cantidadUnlocked: true } : {}),
         ...(keepImg ? { imagen: item.imagen!.trim() } : {}),
       };
     });
@@ -2114,6 +2115,7 @@ function parseProformaTypeValue(raw: unknown): ProformaType {
   if (norm.includes('puerta')) return 'puertas';
   if (norm.includes('grif') || norm.includes('sanit')) return 'griferia';
   if (norm.includes('cielo') || norm.includes('piso')) return 'cielos_pisos';
+  if (norm.includes('accesorio') || norm.includes('otro')) return 'accesorios_otros';
   return 'mobiliario';
 }
 
@@ -2125,6 +2127,7 @@ const VALID_PIPELINE_STAGES: ProformaPipelineStage[] = [
   'Por ajustar',
   'Ganada',
   'Cerrada',
+  'Version descartada',
 ];
 
 function normalizeFollowUpData(raw: unknown): ProformaFollowUpData | undefined {
@@ -2203,6 +2206,7 @@ function normalizeFollowUpData(raw: unknown): ProformaFollowUpData | undefined {
     stage,
     notes,
     reminders,
+    isDefinitive: typeof obj.isDefinitive === 'boolean' ? obj.isDefinitive : true,
     updatedAt:
       typeof obj.updatedAt === 'string' && obj.updatedAt.trim()
         ? obj.updatedAt.trim()
@@ -2273,6 +2277,7 @@ function hydrateProformaFromPartial(
               ? it.valorUnitario
               : undefined,
           imagen: typeof it.imagen === 'string' ? it.imagen : undefined,
+          ...(it.cantidadUnlocked === true ? { cantidadUnlocked: true } : {}),
         }))
       : base.items;
 
@@ -2302,6 +2307,11 @@ function hydrateProformaFromPartial(
     draftCode: resolvedDraftCode,
     previousConsecutivo: isDraftDoc ? resolvedDraftCode : undefined,
     proformaType: partial.proformaType ?? base.proformaType,
+    showProductImageColumn:
+      typeof partial.showProductImageColumn === 'boolean'
+        ? partial.showProductImageColumn
+        : (partial.proformaType ?? base.proformaType) === 'griferia' ||
+          (partial.proformaType ?? base.proformaType) === 'cielos_pisos',
     tableColumnWidthsByType:
       partial.tableColumnWidthsByType &&
       typeof partial.tableColumnWidthsByType === 'object' &&
@@ -3222,6 +3232,13 @@ export function terminosMatchesProformaType(
       norm === 'cielospisos' ||
       norm.includes('cielo') ||
       norm.includes('piso')
+    );
+  }
+  if (targetType === 'accesorios_otros') {
+    return (
+      norm === 'accesoriosotros' ||
+      norm.includes('accesorio') ||
+      norm.includes('otro')
     );
   }
   return false;

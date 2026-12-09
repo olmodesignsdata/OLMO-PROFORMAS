@@ -10,23 +10,27 @@ import {
   ClipboardList,
   Clock,
   Edit3,
+  Filter,
   Kanban,
   Loader2,
   MessageSquarePlus,
   Plus,
   RefreshCw,
+  RotateCcw,
   Search,
   Settings2,
   Table2,
   Trash2,
   X,
 } from 'lucide-react';
-import { FormEvent, useMemo, useState } from 'react';
+import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { PROFORMA_TYPE_OPTIONS } from '../data/defaults';
 import {
   ProformaFollowUpData,
   ProformaFollowUpNote,
   ProformaFollowUpReminder,
   ProformaPipelineStage,
+  ProformaType,
   ReminderNotifyFrequency,
   SavedProformaRecord,
 } from '../types/proforma';
@@ -46,6 +50,7 @@ export const PIPELINE_STAGES: ProformaPipelineStage[] = [
   'Por ajustar',
   'Ganada',
   'Cerrada',
+  'Version descartada',
 ];
 
 const STAGE_SELECT_CLASSES: Record<ProformaPipelineStage, string> = {
@@ -63,6 +68,8 @@ const STAGE_SELECT_CLASSES: Record<ProformaPipelineStage, string> = {
     'border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-700/80 dark:bg-emerald-950/60 dark:text-emerald-200',
   Cerrada:
     'border-stone-300 bg-stone-100 text-stone-700 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-300',
+  'Version descartada':
+    'border-rose-300 bg-rose-50 text-rose-900 dark:border-rose-800/80 dark:bg-rose-950/60 dark:text-rose-200',
 };
 
 export const REMINDER_FREQUENCY_LABELS: Record<ReminderNotifyFrequency, string> = {
@@ -143,8 +150,17 @@ export function getProformaFollowUpData(
     stage,
     notes: Array.isArray(seg?.notes) ? seg.notes : [],
     reminders: Array.isArray(seg?.reminders) ? seg.reminders : [],
+    isDefinitive: seg?.isDefinitive !== false,
     updatedAt: seg?.updatedAt,
   };
+}
+
+function normalizeTextKey(value: string): string {
+  return String(value ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
 }
 
 function formatDateTimeEs(iso: string): string {
@@ -202,6 +218,11 @@ export function SeguimientoTable({
   const [stageFilter, setStageFilter] = useState<'ALL' | ProformaPipelineStage>(
     'ALL'
   );
+  const [selectedClients, setSelectedClients] = useState<string[]>([]);
+  const [isClientMenuOpen, setIsClientMenuOpen] = useState(false);
+  const clientMenuRef = useRef<HTMLDivElement | null>(null);
+  const [projectFilter, setProjectFilter] = useState('');
+  const [typeFilter, setTypeFilter] = useState<'' | ProformaType>('');
   const [onlyPendingReminders, setOnlyPendingReminders] = useState(false);
   const [activeModalKey, setActiveModalKey] = useState<string | null>(null);
   const [newNoteText, setNewNoteText] = useState('');
@@ -224,6 +245,20 @@ export function SeguimientoTable({
   const [quickRemTime, setQuickRemTime] = useState('');
   const [quickRemFreq, setQuickRemFreq] =
     useState<ReminderNotifyFrequency>('same_day');
+
+  useEffect(() => {
+    if (!isClientMenuOpen) return;
+    const handleClickOutside = (event: MouseEvent) => {
+      if (
+        clientMenuRef.current &&
+        !clientMenuRef.current.contains(event.target as Node)
+      ) {
+        setIsClientMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [isClientMenuOpen]);
 
   // Fuente conectada a las proformas cargadas desde el Sheet PROFORMAS,
   // superponiendo seguimiento local pendiente de sincronizar si fuera más reciente
@@ -269,12 +304,41 @@ export function SeguimientoTable({
       'Por ajustar': 0,
       Ganada: 0,
       Cerrada: 0,
+      'Version descartada': 0,
     };
     sheetRecords.forEach((rec) => {
       const follow = getProformaFollowUpData(rec);
       counts[follow.stage] += 1;
     });
     return counts;
+  }, [sheetRecords]);
+
+  const uniqueClients = useMemo<Array<{ value: string; label: string }>>(() => {
+    const map = new Map<string, string>();
+    sheetRecords.forEach((rec) => {
+      const raw = rec.data.clientProject.cliente.trim();
+      const key = normalizeTextKey(raw);
+      if (key && raw && !map.has(key)) {
+        map.set(key, raw);
+      }
+    });
+    return Array.from(map.entries())
+      .map(([value, label]) => ({ value, label }))
+      .sort((a, b) => a.label.localeCompare(b.label, 'es'));
+  }, [sheetRecords]);
+
+  const uniqueProjects = useMemo<Array<{ value: string; label: string }>>(() => {
+    const map = new Map<string, string>();
+    sheetRecords.forEach((rec) => {
+      const raw = rec.data.clientProject.proyecto.trim();
+      const key = normalizeTextKey(raw);
+      if (key && raw && !map.has(key)) {
+        map.set(key, raw);
+      }
+    });
+    return Array.from(map.entries())
+      .map(([value, label]) => ({ value, label }))
+      .sort((a, b) => a.label.localeCompare(b.label, 'es'));
   }, [sheetRecords]);
 
   const reminderSummaryTotals = useMemo(() => {
@@ -296,18 +360,58 @@ export function SeguimientoTable({
     return { pending, overdue };
   }, [sheetRecords]);
 
+  const hasTableFilters = Boolean(
+    stageFilter !== 'ALL' ||
+      onlyPendingReminders ||
+      selectedClients.length > 0 ||
+      projectFilter ||
+      typeFilter ||
+      searchQuery.trim()
+  );
+
+  const clearTableFilters = () => {
+    setStageFilter('ALL');
+    setOnlyPendingReminders(false);
+    setSelectedClients([]);
+    setProjectFilter('');
+    setTypeFilter('');
+    setSearchQuery('');
+  };
+
+  const toggleClientSelection = (clientKey: string) => {
+    setSelectedClients((prev) =>
+      prev.includes(clientKey)
+        ? prev.filter((item) => item !== clientKey)
+        : [...prev, clientKey]
+    );
+  };
+
   const filteredRecords = useMemo(() => {
-    const q = searchQuery
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .toLowerCase()
-      .trim();
+    const q = normalizeTextKey(searchQuery);
     const nowMs = Date.now();
 
     return sheetRecords.filter((rec) => {
       const follow = getProformaFollowUpData(rec);
       if (stageFilter !== 'ALL' && follow.stage !== stageFilter) {
         return false;
+      }
+      if (selectedClients.length > 0) {
+        const cKey = normalizeTextKey(rec.data.clientProject.cliente);
+        if (!selectedClients.includes(cKey)) {
+          return false;
+        }
+      }
+      if (projectFilter) {
+        const pKey = normalizeTextKey(rec.data.clientProject.proyecto);
+        if (pKey !== projectFilter) {
+          return false;
+        }
+      }
+      if (typeFilter) {
+        const recType = rec.data.proformaType ?? 'mobiliario';
+        if (recType !== typeFilter) {
+          return false;
+        }
       }
       if (onlyPendingReminders) {
         const hasActiveReminder = follow.reminders.some((rem) => {
@@ -317,23 +421,29 @@ export function SeguimientoTable({
         if (!hasActiveReminder) return false;
       }
       if (q) {
-        const haystack = [
-          formatProformaNumberLabel(rec),
-          rec.data.clientProject.cliente,
-          rec.data.clientProject.proyecto,
-          follow.stage,
-          ...follow.notes.map((n) => n.text),
-          ...follow.reminders.map((r) => r.text),
-        ]
-          .join(' ')
-          .normalize('NFD')
-          .replace(/[\u0300-\u036f]/g, '')
-          .toLowerCase();
+        const haystack = normalizeTextKey(
+          [
+            formatProformaNumberLabel(rec),
+            rec.data.clientProject.cliente,
+            rec.data.clientProject.proyecto,
+            follow.stage,
+            ...follow.notes.map((n) => n.text),
+            ...follow.reminders.map((r) => r.text),
+          ].join(' ')
+        );
         if (!haystack.includes(q)) return false;
       }
       return true;
     });
-  }, [sheetRecords, searchQuery, stageFilter, onlyPendingReminders]);
+  }, [
+    sheetRecords,
+    searchQuery,
+    stageFilter,
+    selectedClients,
+    projectFilter,
+    typeFilter,
+    onlyPendingReminders,
+  ]);
 
   const activeModalRecord = useMemo(() => {
     if (!activeModalKey) return null;
@@ -404,6 +514,16 @@ export function SeguimientoTable({
     await onUpdateFollowUp(rec, {
       ...currentFollow,
       stage: nextStage,
+      updatedAt: new Date().toISOString(),
+    });
+  };
+
+  const handleToggleDefinitive = async (rec: SavedProformaRecord) => {
+    const currentFollow = getProformaFollowUpData(rec);
+    const currentVal = currentFollow.isDefinitive !== false;
+    await onUpdateFollowUp(rec, {
+      ...currentFollow,
+      isDefinitive: !currentVal,
       updatedAt: new Date().toISOString(),
     });
   };
@@ -936,9 +1056,9 @@ export function SeguimientoTable({
         </div>
       )}
 
-      {/* Filtros de etapa, recordatorios y búsqueda */}
+      {/* Filtros combinables de etapa, cliente, proyecto, tipo, recordatorios y búsqueda */}
       {sheetRecords.length > 0 && (
-        <div className="space-y-3 border-b border-[#E5E4DF] px-5 py-3.5 dark:border-zinc-800">
+        <div className="space-y-2.5 border-b border-[#E5E4DF] px-5 py-3.5 dark:border-zinc-800">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-1.5">
               <button
@@ -1017,6 +1137,125 @@ export function SeguimientoTable({
               </div>
             </div>
           </div>
+
+          <div className="flex flex-wrap items-center gap-2 border-t border-[#F0EFEA] pt-2.5 dark:border-zinc-800/80">
+            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">
+              <Filter className="h-3 w-3" aria-hidden="true" />
+              Filtros:
+            </span>
+
+            {/* Filtro multi-cliente */}
+            <div ref={clientMenuRef} className="relative">
+              <button
+                type="button"
+                onClick={() => setIsClientMenuOpen((prev) => !prev)}
+                className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
+                  selectedClients.length > 0
+                    ? 'border-[#8C5A32] bg-[#FAF6F1] text-[#8C5A32] dark:border-[#C68B59] dark:bg-zinc-800 dark:text-[#D59B69]'
+                    : 'border-[#DCDAD3] bg-white text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200'
+                }`}
+              >
+                <span>
+                  {selectedClients.length === 0
+                    ? `Clientes: Todos (${uniqueClients.length})`
+                    : selectedClients.length === 1
+                      ? `Cliente: ${
+                          uniqueClients.find((c) => c.value === selectedClients[0])?.label ??
+                          '1 seleccionado'
+                        }`
+                      : `Clientes (${selectedClients.length} seleccionados)`}
+                </span>
+                <ChevronDown className="h-3 w-3 opacity-70" aria-hidden="true" />
+              </button>
+
+              {isClientMenuOpen && (
+                <div className="absolute left-0 top-full z-40 mt-1 w-64 rounded-lg border border-[#DCDAD3] bg-white p-2 shadow-lg dark:border-zinc-700 dark:bg-zinc-900">
+                  <div className="mb-1.5 flex items-center justify-between border-b border-[#F0EFEA] pb-1.5 dark:border-zinc-800">
+                    <span className="text-[11px] font-semibold text-zinc-700 dark:text-zinc-200">
+                      Seleccionar uno o varios clientes
+                    </span>
+                    {selectedClients.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedClients([])}
+                        className="text-[10.5px] font-semibold text-[#8C5A32] hover:underline dark:text-[#D59B69] cursor-pointer"
+                      >
+                        Todos
+                      </button>
+                    )}
+                  </div>
+                  <div className="max-h-52 overflow-y-auto space-y-0.5 pr-1">
+                    {uniqueClients.length === 0 ? (
+                      <p className="py-2 text-center text-[11px] text-zinc-400">
+                        Sin clientes registrados
+                      </p>
+                    ) : (
+                      uniqueClients.map((c) => {
+                        const checked = selectedClients.includes(c.value);
+                        return (
+                          <label
+                            key={c.value}
+                            className="flex items-center gap-2 rounded px-2 py-1 text-xs text-zinc-800 hover:bg-[#FAF9F6] dark:text-zinc-200 dark:hover:bg-zinc-800 cursor-pointer"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => toggleClientSelection(c.value)}
+                              className="h-3.5 w-3.5 rounded border-zinc-300 text-[#8C5A32] focus:ring-[#8C5A32]"
+                            />
+                            <span className="truncate">{c.label}</span>
+                          </label>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Filtro por proyecto */}
+            <select
+              aria-label="Filtrar seguimiento por proyecto"
+              value={projectFilter}
+              onChange={(e) => setProjectFilter(e.target.value)}
+              className="max-w-[210px] rounded-md border border-[#DCDAD3] bg-white px-2.5 py-1 text-[11px] font-medium text-zinc-700 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 cursor-pointer"
+            >
+              <option value="">Proyectos: Todos ({uniqueProjects.length})</option>
+              {uniqueProjects.map((p) => (
+                <option key={p.value} value={p.value}>
+                  {p.label}
+                </option>
+              ))}
+            </select>
+
+            {/* Filtro por tipo de cotización */}
+            <select
+              aria-label="Filtrar seguimiento por tipo de cotización"
+              value={typeFilter}
+              onChange={(e) =>
+                setTypeFilter(e.target.value as '' | ProformaType)
+              }
+              className="rounded-md border border-[#DCDAD3] bg-white px-2.5 py-1 text-[11px] font-medium text-zinc-700 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 cursor-pointer"
+            >
+              <option value="">Tipo: Todos</option>
+              {PROFORMA_TYPE_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+
+            {hasTableFilters && (
+              <button
+                type="button"
+                onClick={clearTableFilters}
+                className="inline-flex items-center gap-1 rounded-md border border-[#DCDAD3] bg-[#FAF9F6] px-2 py-1 text-[11px] font-medium text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
+              >
+                <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                <span>Limpiar filtros</span>
+              </button>
+            )}
+          </div>
         </div>
       )}
 
@@ -1038,11 +1277,7 @@ export function SeguimientoTable({
           </p>
           <button
             type="button"
-            onClick={() => {
-              setStageFilter('ALL');
-              setOnlyPendingReminders(false);
-              setSearchQuery('');
-            }}
+            onClick={clearTableFilters}
             className="mt-2.5 rounded-md border border-[#DCDAD3] bg-[#FAF9F6] px-3 py-1.5 text-xs font-semibold text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
           >
             Mostrar todas
@@ -1050,7 +1285,7 @@ export function SeguimientoTable({
         </div>
       ) : viewMode === 'kanban' ? (
         <div className="overflow-x-auto p-4">
-          <div className="grid min-w-[1180px] grid-cols-6 gap-3 items-start">
+          <div className="grid min-w-[1680px] grid-cols-8 gap-3 items-start">
             {PIPELINE_STAGES.map((stage) => {
               const stageRecords = filteredRecords.filter(
                 (r) => getProformaFollowUpData(r).stage === stage
@@ -1162,9 +1397,30 @@ export function SeguimientoTable({
                                   rec.data.clientProject.moneda
                                 )}
                               </span>
-                              {isSaving && (
-                                <Loader2 className="h-3 w-3 animate-spin text-[#8C5A32]" />
-                              )}
+                              <div className="flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  disabled={isSaving}
+                                  onClick={() => void handleToggleDefinitive(rec)}
+                                  title={
+                                    follow.isDefinitive !== false
+                                      ? 'Versión definitiva activa (clic para descartar de totales)'
+                                      : 'Versión no definitiva (clic para activar como definitiva)'
+                                  }
+                                  className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold transition-colors cursor-pointer disabled:opacity-50 ${
+                                    follow.isDefinitive !== false
+                                      ? 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                                      : 'border-zinc-300 bg-zinc-100 text-zinc-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-400'
+                                  }`}
+                                >
+                                  {follow.isDefinitive !== false
+                                    ? 'Definitiva'
+                                    : 'No def.'}
+                                </button>
+                                {isSaving && (
+                                  <Loader2 className="h-3 w-3 animate-spin text-[#8C5A32]" />
+                                )}
+                              </div>
                             </div>
 
                             <div className="mt-2 flex flex-wrap items-center justify-between gap-1.5">
@@ -1201,7 +1457,7 @@ export function SeguimientoTable({
         </div>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[980px] border-collapse text-left text-xs">
+          <table className="w-full min-w-[1120px] border-collapse text-left text-xs">
             <thead>
               <tr className="border-b border-[#E5E4DF] bg-[#FAF9F6] text-[11px] font-semibold uppercase tracking-wide text-zinc-600 dark:border-zinc-800 dark:bg-zinc-800/70 dark:text-zinc-300">
                 <th className="px-4 py-3">Consecutivo</th>
@@ -1210,6 +1466,7 @@ export function SeguimientoTable({
                 <th className="px-4 py-3">Proyecto</th>
                 <th className="px-4 py-3 text-right">Total</th>
                 <th className="w-[185px] px-4 py-3">Estado comercial</th>
+                <th className="w-[140px] px-4 py-3 text-center">Versión definitiva</th>
                 <th className="px-4 py-3">Notas</th>
                 <th className="px-4 py-3">Recordatorios</th>
                 <th className="px-4 py-3 text-right">Acciones</th>
@@ -1220,6 +1477,7 @@ export function SeguimientoTable({
                 const key = getSeguimientoRecordKey(rec);
                 const isSaving = savingRecordKey === key;
                 const follow = getProformaFollowUpData(rec);
+                const isDefinitive = follow.isDefinitive !== false;
                 const totals = computeProformaTotals(rec.data);
                 const displayTotal = totals.total > 0 ? totals.total : rec.total;
                 const latestNote = follow.notes[0] ?? null;
@@ -1243,7 +1501,9 @@ export function SeguimientoTable({
                 return (
                   <tr
                     key={key}
-                    className="transition-colors hover:bg-[#FAF9F6]/80 dark:hover:bg-zinc-800/50"
+                    className={`transition-colors hover:bg-[#FAF9F6]/80 dark:hover:bg-zinc-800/50 ${
+                      !isDefinitive ? 'bg-zinc-50/60 dark:bg-zinc-900/50' : ''
+                    }`}
                   >
                     <td className="px-4 py-3 font-mono text-xs font-semibold text-zinc-900 whitespace-nowrap tabular-nums dark:text-zinc-100">
                       {formatProformaNumberLabel(rec)}
@@ -1287,6 +1547,37 @@ export function SeguimientoTable({
                           />
                         )}
                       </div>
+                    </td>
+                    <td className="px-4 py-3 text-center">
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={isDefinitive}
+                        aria-label={`Versión definitiva de Proforma ${formatProformaNumberLabel(rec)}`}
+                        disabled={isSaving}
+                        onClick={() => void handleToggleDefinitive(rec)}
+                        title={
+                          isDefinitive
+                            ? 'Versión definitiva incluida en totales (clic para marcar como no definitiva)'
+                            : 'Versión descartada de totales (clic para activar como definitiva)'
+                        }
+                        className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11px] font-semibold transition-colors disabled:opacity-50 cursor-pointer ${
+                          isDefinitive
+                            ? 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 dark:border-emerald-800/80 dark:bg-emerald-950/60 dark:text-emerald-300'
+                            : 'border-zinc-300 bg-zinc-100 text-zinc-500 hover:bg-zinc-200 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-400'
+                        }`}
+                      >
+                        <span
+                          className={`inline-flex h-3.5 w-3.5 items-center justify-center rounded-sm border ${
+                            isDefinitive
+                              ? 'border-emerald-600 bg-emerald-600 text-white'
+                              : 'border-zinc-400 bg-white dark:border-zinc-600 dark:bg-zinc-900'
+                          }`}
+                        >
+                          {isDefinitive && <Check className="h-2.5 w-2.5" />}
+                        </span>
+                        <span>{isDefinitive ? 'Definitiva' : 'No def.'}</span>
+                      </button>
                     </td>
                     <td className="max-w-[240px] px-4 py-3">
                       <button
@@ -1445,7 +1736,34 @@ export function SeguimientoTable({
                   </p>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={follow.isDefinitive !== false}
+                    disabled={isSavingModal}
+                    onClick={() => void handleToggleDefinitive(activeModalRecord)}
+                    className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-semibold transition-colors disabled:opacity-50 cursor-pointer ${
+                      follow.isDefinitive !== false
+                        ? 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                        : 'border-zinc-300 bg-zinc-100 text-zinc-600 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300'
+                    }`}
+                  >
+                    <span
+                      className={`inline-flex h-3.5 w-3.5 items-center justify-center rounded-sm border ${
+                        follow.isDefinitive !== false
+                          ? 'border-emerald-600 bg-emerald-600 text-white'
+                          : 'border-zinc-400 bg-white dark:border-zinc-600 dark:bg-zinc-900'
+                      }`}
+                    >
+                      {follow.isDefinitive !== false && <Check className="h-2.5 w-2.5" />}
+                    </span>
+                    <span>
+                      {follow.isDefinitive !== false
+                        ? 'Versión definitiva'
+                        : 'Versión no definitiva'}
+                    </span>
+                  </button>
                   <select
                     aria-label="Etapa comercial"
                     value={follow.stage}

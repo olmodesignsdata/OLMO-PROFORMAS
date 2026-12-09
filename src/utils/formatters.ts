@@ -1,4 +1,4 @@
-import { PRESET_FOOTER_LOGOS } from '../data/defaults';
+import { getDefaultShowImageColumn, PRESET_FOOTER_LOGOS } from '../data/defaults';
 import {
   CompanyInfo,
   ComputedTotals,
@@ -233,6 +233,7 @@ export function buildPdfFileName(
     puertas: 'Puertas',
     griferia: 'Grifería y Losa Sanitaria',
     cielos_pisos: 'Cielos o Pisos',
+    accesorios_otros: 'Accesorios-Otros',
   };
 
   const projectPart =
@@ -484,18 +485,18 @@ export type EditableTableColumnKey =
 const DEFAULT_WIDTHS_BY_TYPE: Record<ProformaType, ResolvedTableColumnWidths> = {
   mobiliario: {
     indexPct: TABLE_INDEX_COL_PCT,
-    productoPct: 13,
-    imagenPct: 0,
-    descripcionPct: 57,
+    productoPct: 14,
+    imagenPct: 11,
+    descripcionPct: 56,
     cantidadPct: 11,
     valorUnitarioPct: 0,
     valorPct: 14,
   },
   puertas: {
     indexPct: TABLE_INDEX_COL_PCT,
-    productoPct: 17,
-    imagenPct: 0,
-    descripcionPct: 53,
+    productoPct: 16,
+    imagenPct: 11,
+    descripcionPct: 54,
     cantidadPct: 11,
     valorUnitarioPct: 0,
     valorPct: 14,
@@ -511,33 +512,38 @@ const DEFAULT_WIDTHS_BY_TYPE: Record<ProformaType, ResolvedTableColumnWidths> = 
   },
   cielos_pisos: {
     indexPct: TABLE_INDEX_COL_PCT,
-    productoPct: 16,
-    imagenPct: 0,
-    descripcionPct: 39,
-    cantidadPct: 12,
-    valorUnitarioPct: 13,
-    valorPct: 15,
+    productoPct: 15,
+    imagenPct: 11,
+    descripcionPct: 44,
+    cantidadPct: 11,
+    valorUnitarioPct: 0,
+    valorPct: 14,
+  },
+  accesorios_otros: {
+    indexPct: TABLE_INDEX_COL_PCT,
+    productoPct: 15,
+    imagenPct: 11,
+    descripcionPct: 55,
+    cantidadPct: 11,
+    valorUnitarioPct: 0,
+    valorPct: 14,
   },
 };
 
 export function getEditableTableColumnKeys(
-  proformaType: ProformaType
+  proformaType: ProformaType,
+  showImageColumn?: boolean
 ): EditableTableColumnKey[] {
-  if (proformaType === 'griferia') {
+  const includeImage =
+    typeof showImageColumn === 'boolean'
+      ? showImageColumn
+      : getDefaultShowImageColumn(proformaType);
+  if (includeImage) {
     return [
       'productoPct',
       'imagenPct',
       'descripcionPct',
       'cantidadPct',
-      'valorPct',
-    ];
-  }
-  if (proformaType === 'cielos_pisos') {
-    return [
-      'productoPct',
-      'descripcionPct',
-      'cantidadPct',
-      'valorUnitarioPct',
       'valorPct',
     ];
   }
@@ -550,30 +556,34 @@ export function getColumnMinWidthPct(key: EditableTableColumnKey): number {
 
 export function resolveTableColumnWidths(
   proformaType: ProformaType,
-  storedByType?: Partial<Record<ProformaType, TableColumnWidths>>
+  storedByType?: Partial<Record<ProformaType, TableColumnWidths>>,
+  showImageColumn?: boolean
 ): ResolvedTableColumnWidths {
   const defaults = DEFAULT_WIDTHS_BY_TYPE[proformaType] ?? DEFAULT_WIDTHS_BY_TYPE.mobiliario;
   const override = storedByType?.[proformaType];
-  if (!override) {
-    return { ...defaults };
-  }
+  const includeImage =
+    typeof showImageColumn === 'boolean'
+      ? showImageColumn
+      : getDefaultShowImageColumn(proformaType);
+  const keys = getEditableTableColumnKeys(proformaType, includeImage);
 
-  const keys = getEditableTableColumnKeys(proformaType);
   const rawValues: Record<EditableTableColumnKey, number> = {
     productoPct: defaults.productoPct,
-    imagenPct: defaults.imagenPct,
+    imagenPct: includeImage ? (defaults.imagenPct > 0 ? defaults.imagenPct : 11) : 0,
     descripcionPct: defaults.descripcionPct,
     cantidadPct: defaults.cantidadPct,
-    valorUnitarioPct: defaults.valorUnitarioPct,
+    valorUnitarioPct: 0,
     valorPct: defaults.valorPct,
   };
 
-  keys.forEach((k) => {
-    const val = override[k];
-    if (typeof val === 'number' && Number.isFinite(val) && val > 0) {
-      rawValues[k] = Math.max(getColumnMinWidthPct(k), val);
-    }
-  });
+  if (override) {
+    keys.forEach((k) => {
+      const val = override[k];
+      if (typeof val === 'number' && Number.isFinite(val) && val > 0) {
+        rawValues[k] = Math.max(getColumnMinWidthPct(k), val);
+      }
+    });
+  }
 
   const sum = keys.reduce((acc, k) => acc + rawValues[k], 0);
   if (sum <= 0) {
@@ -612,10 +622,15 @@ export function adjustTableColumnWidth(
   proformaType: ProformaType,
   storedByType: Partial<Record<ProformaType, TableColumnWidths>> | undefined,
   targetKey: EditableTableColumnKey,
-  requestedValue: number
+  requestedValue: number,
+  showImageColumn?: boolean
 ): TableColumnWidths {
-  const current = resolveTableColumnWidths(proformaType, storedByType);
-  const keys = getEditableTableColumnKeys(proformaType);
+  const current = resolveTableColumnWidths(
+    proformaType,
+    storedByType,
+    showImageColumn
+  );
+  const keys = getEditableTableColumnKeys(proformaType, showImageColumn);
   const otherKeys = keys.filter((k) => k !== targetKey);
   const minOthersSum = otherKeys.reduce(
     (acc, k) => acc + getColumnMinWidthPct(k),

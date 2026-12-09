@@ -110,6 +110,11 @@ export const PROFORMA_TYPE_OPTIONS: Array<{
     label: 'Cielos o Pisos',
     detailHeading: 'DETALLE DE CIELOS / PISOS Y ALCANCE',
   },
+  {
+    value: 'accesorios_otros',
+    label: 'Accesorios/Otros',
+    detailHeading: 'DETALLE DE ACCESORIOS Y OTROS',
+  },
 ];
 
 export function getProformaTypeMeta(type?: ProformaType) {
@@ -117,6 +122,19 @@ export function getProformaTypeMeta(type?: ProformaType) {
     PROFORMA_TYPE_OPTIONS.find((opt) => opt.value === type) ??
     PROFORMA_TYPE_OPTIONS[0]
   );
+}
+
+export function getDefaultShowImageColumn(type?: ProformaType): boolean {
+  return type === 'griferia' || type === 'cielos_pisos';
+}
+
+export function resolveShowProductImageColumn(
+  data?: Pick<ProformaData, 'proformaType' | 'showProductImageColumn'> | null
+): boolean {
+  if (typeof data?.showProductImageColumn === 'boolean') {
+    return data.showProductImageColumn;
+  }
+  return getDefaultShowImageColumn(data?.proformaType ?? 'mobiliario');
 }
 
 export const CURRENCY_OPTIONS = [
@@ -293,6 +311,7 @@ export function createInitialProforma(consecutivo: number, isBlank = false): Pro
     id: `prof-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     consecutivo,
     proformaType: 'mobiliario',
+    showProductImageColumn: false,
     company: { ...DEFAULT_COMPANY_INFO },
     additionalLogos: [],
     clientProject: {
@@ -324,6 +343,7 @@ export function createInitialProforma(consecutivo: number, isBlank = false): Pro
       stage: 'En proceso',
       notes: [],
       reminders: [],
+      isDefinitive: true,
       updatedAt: new Date().toISOString(),
     },
     updatedAt: new Date().toISOString(),

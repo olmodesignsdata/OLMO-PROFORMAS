@@ -1069,7 +1069,7 @@ export async function rasterizeVisualRefForPdf(options: {
     const outCtx = outCanvas.getContext('2d');
     if (!outCtx) return base;
 
-    outCtx.fillStyle = '#F7F6F3';
+    outCtx.fillStyle = '#FFFFFF';
     outCtx.fillRect(0, 0, frameW, frameH);
 
     const coverScale = Math.max(frameW / rotatedW, frameH / rotatedH) * cropZoom;

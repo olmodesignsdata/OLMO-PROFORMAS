@@ -3,6 +3,7 @@ import autoTable from 'jspdf-autotable';
 import {
   DEFAULT_OLMO_MAIN_LOGO,
   getProformaTypeMeta,
+  resolveShowProductImageColumn,
 } from '../data/defaults';
 import {
   ComputedTotals,
@@ -22,7 +23,6 @@ import {
   formatMoney,
   formatProformaNumberLabel,
   getCompanyHeaderLines,
-  getCurrencyCode,
   getFooterLogoDimensionsMm,
   getVisualReferenceBoxHeightPx,
   getVisualReferenceWidthPct,
@@ -92,38 +92,20 @@ function escapeCsvCell(value: string | number): string {
 export function exportProformaToCSV(data: ProformaData, totals: ComputedTotals): void {
   const proformaType = data.proformaType ?? 'mobiliario';
   const typeMeta = getProformaTypeMeta(proformaType);
-  const currencyCode = getCurrencyCode(data.clientProject.moneda);
+  const showImageColumn = resolveShowProductImageColumn(data);
 
-  const itemHeaders =
-    proformaType === 'cielos_pisos'
-      ? [
-          'ÍTEM',
-          'ESPACIO',
-          'ACABADO',
-          'CANTIDAD (m²)',
-          'VALOR UNITARIO',
-          `VALOR (${currencyCode})`,
-        ]
-      : proformaType === 'griferia'
-        ? [
-            'ÍTEM',
-            'CÓDIGO PRODUCTO',
-            'IMAGEN',
-            'DESCRIPCIÓN',
-            'CANTIDAD',
-            'UNIDAD',
-            'VALOR',
-          ]
-        : [
-            'ÍTEM',
-            'PRODUCTO',
-            proformaType === 'puertas'
-              ? 'DESCRIPCIÓN DEL PRODUCTO'
-              : 'DESCRIPCIÓN',
-            'CANTIDAD',
-            'UNIDAD',
-            'VALOR',
-          ];
+  const firstHeader =
+    proformaType === 'griferia'
+      ? 'CÓDIGO PRODUCTO'
+      : proformaType === 'cielos_pisos'
+        ? 'ESPACIO'
+        : 'PRODUCTO';
+  const descHeader =
+    proformaType === 'cielos_pisos' ? 'ACABADO' : 'DESCRIPCIÓN';
+
+  const itemHeaders = showImageColumn
+    ? ['ÍTEM', firstHeader, 'IMAGEN', descHeader, 'CANTIDAD', 'UNIDAD', 'VALOR']
+    : ['ÍTEM', firstHeader, descHeader, 'CANTIDAD', 'UNIDAD', 'VALOR'];
 
   const rows: Array<Array<string | number>> = [
     ['PROFORMA Nº', formatProformaNumberLabel(data, '')],
@@ -143,16 +125,9 @@ export function exportProformaToCSV(data: ProformaData, totals: ComputedTotals):
   ];
 
   data.items.forEach((item, idx) => {
-    if (proformaType === 'cielos_pisos') {
-      rows.push([
-        idx + 1,
-        item.producto,
-        item.descripcion,
-        item.cantidad,
-        (item.valorUnitario ?? 0).toFixed(2),
-        item.valor.toFixed(2),
-      ]);
-    } else if (proformaType === 'griferia') {
+    const unitLabel =
+      proformaType === 'cielos_pisos' ? 'm²' : item.unidad || 'und(s)';
+    if (showImageColumn) {
       rows.push([
         idx + 1,
         item.producto,
@@ -163,7 +138,7 @@ export function exportProformaToCSV(data: ProformaData, totals: ComputedTotals):
           : '',
         item.descripcion,
         item.cantidad,
-        item.unidad,
+        unitLabel,
         item.valor.toFixed(2),
       ]);
     } else {
@@ -172,7 +147,7 @@ export function exportProformaToCSV(data: ProformaData, totals: ComputedTotals):
         item.producto,
         item.descripcion,
         item.cantidad,
-        item.unidad,
+        unitLabel,
         item.valor.toFixed(2),
       ]);
     }
@@ -254,7 +229,12 @@ export async function generateProformaPDF(
     translationOptions
   );
   const proformaType = data.proformaType ?? 'mobiliario';
-  const docLabels = getPreviewDocLabels(proformaType, translationOptions);
+  const showImageColumn = resolveShowProductImageColumn(data);
+  const docLabels = getPreviewDocLabels(
+    proformaType,
+    translationOptions,
+    showImageColumn
+  );
 
   const doc = new jsPDF({
     orientation: 'portrait',
@@ -273,8 +253,6 @@ export async function generateProformaPDF(
   const lightBorder: [number, number, number] = [228, 228, 231];
   const subtleBg: [number, number, number] = [247, 246, 243];
   const accentBronze: [number, number, number] = [140, 90, 50];
-
-  const currencyCode = getCurrencyCode(data.clientProject.moneda);
 
   let skippedExternalImages = 0;
 
@@ -305,20 +283,19 @@ export async function generateProformaPDF(
       item !== null
   );
 
-  const rasterItemImages: Array<RasterizedPdfLogo | null> =
-    proformaType === 'griferia'
-      ? await Promise.all(
-          data.items.map(async (item) => {
-            const imgSrc = item.imagen?.trim();
-            if (!imgSrc) return null;
-            const raster = await rasterizeImageSrcForPdf(imgSrc);
-            if (!raster && !imgSrc.startsWith('data:')) {
-              skippedExternalImages++;
-            }
-            return raster;
-          })
-        )
-      : [];
+  const rasterItemImages: Array<RasterizedPdfLogo | null> = showImageColumn
+    ? await Promise.all(
+        data.items.map(async (item) => {
+          const imgSrc = item.imagen?.trim();
+          if (!imgSrc) return null;
+          const raster = await rasterizeImageSrcForPdf(imgSrc);
+          if (!raster && !imgSrc.startsWith('data:')) {
+            skippedExternalImages++;
+          }
+          return raster;
+        })
+      )
+    : [];
 
   const gridGapMm = 5;
   const imgPadMm = 3;
@@ -672,11 +649,14 @@ export async function generateProformaPDF(
 
   const colWidths = resolveTableColumnWidths(
     proformaType,
-    data.tableColumnWidthsByType
+    data.tableColumnWidthsByType,
+    showImageColumn
   );
   const colW = (pct: number) => Math.max(6, (contentWidth * pct) / 100);
+  const [colFirstHeader, colMaybeImgOrDesc, colThird, colFourth, colFifth] =
+    docLabels.columnHeaders;
 
-  if (proformaType === 'griferia') {
+  if (showImageColumn) {
     autoTable(doc, {
       startY: y,
       margin: { left: margin, right: margin, bottom: bottomReservedMm },
@@ -709,16 +689,25 @@ export async function generateProformaPDF(
         5: { cellWidth: colW(colWidths.valorPct), halign: 'right', fontStyle: 'bold' },
       },
       head: [
-        isEnglish
-          ? ['#', 'PRODUCT CODE', 'IMAGE', 'DESCRIPTION', 'QTY', 'VALUE']
-          : ['#', 'CÓDIGO PRODUCTO', 'IMAGEN', 'DESCRIPCIÓN', 'CANTIDAD', 'VALOR'],
+        [
+          '#',
+          colFirstHeader,
+          colMaybeImgOrDesc,
+          colThird,
+          colFourth,
+          colFifth,
+        ],
       ],
       body: data.items.map((item, idx) => [
         String(idx + 1).padStart(2, '0'),
         item.producto || '—',
         '',
         item.descripcion || '—',
-        `${item.cantidad} ${item.unidad || (isEnglish ? 'unit(s)' : 'und(s)')}`,
+        `${item.cantidad} ${
+          proformaType === 'cielos_pisos'
+            ? 'm²'
+            : item.unidad || (isEnglish ? 'unit(s)' : 'und(s)')
+        }`,
         formatMoney(item.valor, data.clientProject.moneda),
       ]),
       didParseCell: (hookData) => {
@@ -752,52 +741,6 @@ export async function generateProformaPDF(
         }
       },
     });
-  } else if (proformaType === 'cielos_pisos') {
-    autoTable(doc, {
-      startY: y,
-      margin: { left: margin, right: margin, bottom: bottomReservedMm },
-      showHead: 'everyPage',
-      rowPageBreak: 'avoid',
-      theme: 'grid',
-      headStyles: {
-        fillColor: headerSlate,
-        textColor: [255, 255, 255],
-        fontStyle: 'bold',
-        fontSize: 7.8,
-        cellPadding: 2.5,
-      },
-      styles: {
-        font: 'helvetica',
-        fontSize: 8,
-        cellPadding: 2.5,
-        lineColor: lightBorder,
-        lineWidth: 0.25,
-        textColor: charcoal,
-        valign: 'top',
-        overflow: 'linebreak',
-      },
-      columnStyles: {
-        0: { cellWidth: colW(colWidths.indexPct), halign: 'center', textColor: mutedText },
-        1: { cellWidth: colW(colWidths.productoPct), fontStyle: 'bold' },
-        2: { cellWidth: colW(colWidths.descripcionPct) },
-        3: { cellWidth: colW(colWidths.cantidadPct), halign: 'right' },
-        4: { cellWidth: colW(colWidths.valorUnitarioPct), halign: 'right' },
-        5: { cellWidth: colW(colWidths.valorPct), halign: 'right', fontStyle: 'bold' },
-      },
-      head: [
-        isEnglish
-          ? ['#', 'SPACE', 'FINISH', 'QTY (m²)', 'UNIT VALUE', `VALUE (${currencyCode})`]
-          : ['#', 'ESPACIO', 'ACABADO', 'CANTIDAD (m²)', 'VALOR UNITARIO', `VALOR (${currencyCode})`],
-      ],
-      body: data.items.map((item, idx) => [
-        String(idx + 1).padStart(2, '0'),
-        item.producto || '—',
-        item.descripcion || '—',
-        `${item.cantidad} m²`,
-        formatMoney(item.valorUnitario ?? 0, data.clientProject.moneda),
-        formatMoney(item.valor, data.clientProject.moneda),
-      ]),
-    });
   } else {
     autoTable(doc, {
       startY: y,
@@ -829,30 +772,16 @@ export async function generateProformaPDF(
         3: { cellWidth: colW(colWidths.cantidadPct), halign: 'right' },
         4: { cellWidth: colW(colWidths.valorPct), halign: 'right', fontStyle: 'bold' },
       },
-      head: [
-        isEnglish
-          ? [
-              '#',
-              'PRODUCT',
-              proformaType === 'puertas' ? 'PRODUCT DESCRIPTION' : 'DESCRIPTION',
-              'QTY',
-              'VALUE',
-            ]
-          : [
-              '#',
-              'PRODUCTO',
-              proformaType === 'puertas'
-                ? 'DESCRIPCIÓN DEL PRODUCTO'
-                : 'DESCRIPCIÓN',
-              'CANTIDAD',
-              'VALOR',
-            ],
-      ],
+      head: [['#', colFirstHeader, colMaybeImgOrDesc, colThird, colFourth]],
       body: data.items.map((item, idx) => [
         String(idx + 1).padStart(2, '0'),
         item.producto || '—',
         item.descripcion || '—',
-        `${item.cantidad} ${item.unidad || (isEnglish ? 'unit(s)' : 'und(s)')}`,
+        `${item.cantidad} ${
+          proformaType === 'cielos_pisos'
+            ? 'm²'
+            : item.unidad || (isEnglish ? 'unit(s)' : 'und(s)')
+        }`,
         formatMoney(item.valor, data.clientProject.moneda),
       ]),
     });
@@ -1026,7 +955,7 @@ export async function generateProformaPDF(
         doc.rect(cursorX, y, cardW, card.cardH, 'FD');
 
         if (card.entry.raster) {
-          doc.setFillColor(...subtleBg);
+          doc.setFillColor(255, 255, 255);
           doc.rect(
             cursorX + 0.15,
             y + 0.15,

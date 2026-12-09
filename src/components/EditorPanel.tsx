@@ -20,6 +20,7 @@ import {
   Languages,
   Link2,
   Loader2,
+  Lock,
   PanelLeft,
   Pencil,
   Plus,
@@ -27,6 +28,7 @@ import {
   RotateCcw,
   Search,
   Trash2,
+  Unlock,
   Upload,
   UserPlus,
   Users,
@@ -42,9 +44,11 @@ import {
   DEFAULT_SPEC_BLOCKS,
   DEFAULT_SPECS_SHEET_URL,
   DEFAULT_TERMINOS_CONDICIONES,
+  getDefaultShowImageColumn,
   PRESET_FOOTER_LOGOS,
   PresetFooterLogo,
   PROFORMA_TYPE_OPTIONS,
+  resolveShowProductImageColumn,
 } from '../data/defaults';
 import {
   AranSpecTemplate,
@@ -126,6 +130,8 @@ interface EditorPanelProps {
   sheetsConfig: GoogleSheetsConfig;
   productTemplates: ProductTemplate[];
   savedClients: SavedClient[];
+  savedProjects?: string[];
+  onRegisterProject?: (name: string) => void;
   onChange: (updater: (prev: ProformaData) => ProformaData) => void;
   onSyncNextConsecutivo: () => void;
   onSaveCompanyDefaults: (info: CompanyInfo) => void;
@@ -205,6 +211,8 @@ export function EditorPanel({
   sheetsConfig,
   productTemplates,
   savedClients,
+  savedProjects = [],
+  onRegisterProject,
   onChange,
   onSyncNextConsecutivo,
   onSaveCompanyDefaults,
@@ -283,6 +291,8 @@ export function EditorPanel({
   };
   const [clientFilterQuery, setClientFilterQuery] = useState('');
   const [selectedSavedClientId, setSelectedSavedClientId] = useState('');
+  const [showProjectSuggestions, setShowProjectSuggestions] = useState(false);
+  const projectBlurTimerRef = useRef<number | null>(null);
   const [openSections, setOpenSections] = useState<
     Record<CollapsibleSectionKey, boolean>
   >({
@@ -682,7 +692,47 @@ export function EditorPanel({
   );
 
   const proformaType: ProformaType = data.proformaType ?? 'mobiliario';
+  const showProductImageColumn = resolveShowProductImageColumn(data);
   const effectiveMainLogo = mainLogo?.dataUrl ? mainLogo : DEFAULT_OLMO_MAIN_LOGO;
+
+  const projectSuggestionsList = useMemo(() => {
+    const dedup = new Map<string, string>();
+    savedProjects.forEach((raw) => {
+      const trimmed = String(raw ?? '').trim();
+      if (!trimmed) return;
+      const key = normalizeProductSearchText(trimmed);
+      if (!dedup.has(key)) {
+        dedup.set(key, trimmed);
+      }
+    });
+    return Array.from(dedup.values()).sort((a, b) =>
+      a.localeCompare(b, 'es', { sensitivity: 'base' })
+    );
+  }, [savedProjects]);
+
+  const filteredProjectSuggestions = useMemo(() => {
+    const q = normalizeProductSearchText(data.clientProject.proyecto);
+    if (!q) return projectSuggestionsList.slice(0, 30);
+    return projectSuggestionsList
+      .filter((proj) => normalizeProductSearchText(proj).includes(q))
+      .slice(0, 30);
+  }, [projectSuggestionsList, data.clientProject.proyecto]);
+
+  const hasExactProjectMatch = useMemo(() => {
+    const q = normalizeProductSearchText(data.clientProject.proyecto);
+    if (!q) return true;
+    return projectSuggestionsList.some(
+      (proj) => normalizeProductSearchText(proj) === q
+    );
+  }, [projectSuggestionsList, data.clientProject.proyecto]);
+
+  useEffect(() => {
+    return () => {
+      if (projectBlurTimerRef.current !== null) {
+        window.clearTimeout(projectBlurTimerRef.current);
+      }
+    };
+  }, []);
 
   const filteredProductEntries = useMemo(() => {
     const q = normalizeProductSearchText(productSearchQuery);
@@ -1160,12 +1210,14 @@ export function EditorPanel({
       terminosTemplates,
       nextType
     );
+    const defaultShowImg = getDefaultShowImageColumn(nextType);
 
     onChange((prev) => {
       const prevType: ProformaType = prev.proformaType ?? 'mobiliario';
       return {
         ...prev,
         proformaType: nextType,
+        showProductImageColumn: defaultShowImg,
         ...(matchedTermino
           ? {
               terminosCondiciones: normalizeSpreadsheetParagraphs(
@@ -1231,7 +1283,7 @@ export function EditorPanel({
   const updateItem = (
     id: string,
     field: keyof ProductLineItem,
-    value: string | number
+    value: string | number | boolean
   ) => {
     if (field === 'unidad') {
       const unitStr = String(value).trim();
@@ -2546,21 +2598,142 @@ export function EditorPanel({
 
                 <div
                   data-undo-target="cp.proyecto"
-                  className={`scroll-mt-36 ${undoFlashClass('cp.proyecto')}`}
+                  className={`relative scroll-mt-36 ${undoFlashClass('cp.proyecto')}`}
                 >
-                  <label htmlFor="proyecto-input" className={labelClass}>
-                    Proyecto
-                  </label>
-                  <input
-                    id="proyecto-input"
-                    type="text"
-                    placeholder="Ej. Residencia N1 — Cocina, Isla, Mudroom y Lavandería"
-                    value={data.clientProject.proyecto}
-                    onChange={(e) =>
-                      updateClientProject('proyecto', e.target.value)
-                    }
-                    className={inputClass}
-                  />
+                  <div className="mb-1.5 flex items-center justify-between gap-2">
+                    <label
+                      htmlFor="proyecto-input"
+                      className="block text-xs font-medium text-zinc-600 dark:text-zinc-400"
+                    >
+                      Proyecto
+                    </label>
+                    {projectSuggestionsList.length > 0 && (
+                      <span className="text-[10.5px] text-zinc-400 dark:text-zinc-500 tabular-nums">
+                        {projectSuggestionsList.length} guardado(s)
+                      </span>
+                    )}
+                  </div>
+                  <div className="relative">
+                    <input
+                      id="proyecto-input"
+                      type="text"
+                      autoComplete="off"
+                      placeholder="Buscar existente o escribir nombre del proyecto..."
+                      value={data.clientProject.proyecto}
+                      onFocus={() => {
+                        if (projectBlurTimerRef.current !== null) {
+                          window.clearTimeout(projectBlurTimerRef.current);
+                          projectBlurTimerRef.current = null;
+                        }
+                        setShowProjectSuggestions(true);
+                      }}
+                      onBlur={() => {
+                        const trimmed = data.clientProject.proyecto.trim();
+                        if (trimmed) {
+                          onRegisterProject?.(trimmed);
+                        }
+                        projectBlurTimerRef.current = window.setTimeout(() => {
+                          setShowProjectSuggestions(false);
+                        }, 160);
+                      }}
+                      onChange={(e) => {
+                        updateClientProject('proyecto', e.target.value);
+                        setShowProjectSuggestions(true);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Escape') {
+                          setShowProjectSuggestions(false);
+                        } else if (
+                          e.key === 'Enter' &&
+                          showProjectSuggestions &&
+                          filteredProjectSuggestions.length === 1 &&
+                          data.clientProject.proyecto.trim()
+                        ) {
+                          e.preventDefault();
+                          const chosen = filteredProjectSuggestions[0];
+                          updateClientProject('proyecto', chosen);
+                          onRegisterProject?.(chosen);
+                          setShowProjectSuggestions(false);
+                        }
+                      }}
+                      className={`${inputClass} pr-8`}
+                    />
+                    <button
+                      type="button"
+                      tabIndex={-1}
+                      aria-label="Mostrar lista de proyectos guardados"
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        setShowProjectSuggestions((prev) => !prev);
+                      }}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-zinc-400 hover:text-zinc-700 dark:text-zinc-500 dark:hover:text-zinc-200 cursor-pointer"
+                    >
+                      <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+
+                    {showProjectSuggestions &&
+                      (filteredProjectSuggestions.length > 0 ||
+                        (data.clientProject.proyecto.trim() &&
+                          !hasExactProjectMatch)) && (
+                        <div className="absolute left-0 right-0 z-30 mt-1 max-h-52 overflow-y-auto rounded-md border border-[#DCDAD3] bg-white py-1 shadow-lg dark:border-zinc-700 dark:bg-zinc-900">
+                          {data.clientProject.proyecto.trim() &&
+                            !hasExactProjectMatch && (
+                              <button
+                                type="button"
+                                onMouseDown={(e) => {
+                                  e.preventDefault();
+                                  const clean =
+                                    data.clientProject.proyecto.trim();
+                                  updateClientProject('proyecto', clean);
+                                  onRegisterProject?.(clean);
+                                  setShowProjectSuggestions(false);
+                                  flashBanner(
+                                    `Proyecto "${clean}" guardado en el directorio.`
+                                  );
+                                }}
+                                className="flex w-full items-center justify-between gap-2 border-b border-[#F0EFEA] px-3 py-1.5 text-left text-xs font-semibold text-[#8C5A32] hover:bg-zinc-50 dark:border-zinc-800 dark:text-amber-400 dark:hover:bg-zinc-800 cursor-pointer"
+                              >
+                                <span className="truncate">
+                                  + Usar y guardar &ldquo;
+                                  {data.clientProject.proyecto.trim()}&rdquo;
+                                </span>
+                              </button>
+                            )}
+                          {filteredProjectSuggestions.map((proj) => {
+                            const isCurrent =
+                              normalizeProductSearchText(proj) ===
+                              normalizeProductSearchText(
+                                data.clientProject.proyecto
+                              );
+                            return (
+                              <button
+                                key={proj}
+                                type="button"
+                                onMouseDown={(e) => {
+                                  e.preventDefault();
+                                  updateClientProject('proyecto', proj);
+                                  onRegisterProject?.(proj);
+                                  setShowProjectSuggestions(false);
+                                }}
+                                className={`flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left text-xs transition-colors cursor-pointer ${
+                                  isCurrent
+                                    ? 'bg-zinc-100 font-semibold text-zinc-900 dark:bg-zinc-800 dark:text-zinc-100'
+                                    : 'text-zinc-700 hover:bg-zinc-50 dark:text-zinc-200 dark:hover:bg-zinc-800'
+                                }`}
+                              >
+                                <span className="truncate">{proj}</span>
+                                {isCurrent && (
+                                  <Check
+                                    className="h-3.5 w-3.5 shrink-0 text-[#8C5A32] dark:text-amber-400"
+                                    aria-hidden="true"
+                                  />
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                  </div>
                 </div>
 
                 <div
@@ -2660,7 +2833,7 @@ export function EditorPanel({
               />
 
               {/* Logo Principal OLMO B.N. (Fijo por defecto) */}
-              <div className="rounded-lg border border-[#E5E4DF] bg-[#FAF9F6] p-3.5 space-y-3 dark:border-zinc-800 dark:bg-zinc-800/50">
+              <div className="rounded-lg border border-[#E5E4DF] bg-white p-3.5 space-y-3 dark:border-zinc-800 dark:bg-zinc-900/60">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center gap-3">
                     <div className="flex h-14 w-32 shrink-0 items-center justify-center rounded border border-[#DCDAD3] bg-white px-2 dark:border-zinc-700">
@@ -2837,8 +3010,8 @@ export function EditorPanel({
                               key={preset.id}
                               className={`flex flex-col justify-between rounded-md border p-2.5 transition-colors ${
                                 isChecked
-                                  ? 'border-[#8C5A32] bg-[#FAF6F1] dark:border-amber-500/80 dark:bg-amber-950/20'
-                                  : 'border-[#E5E4DF] bg-[#FAF9F6] hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-800/50 dark:hover:border-zinc-700'
+                                  ? 'border-[#8C5A32] bg-white ring-1 ring-[#8C5A32]/20 dark:border-amber-500/80 dark:bg-zinc-900'
+                                  : 'border-[#E5E4DF] bg-white hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-900/60 dark:hover:border-zinc-700'
                               }`}
                             >
                               <label className="flex cursor-pointer items-center gap-2 select-none">
@@ -3010,7 +3183,7 @@ export function EditorPanel({
                             return (
                               <div
                                 key={logo.id}
-                                className="flex flex-wrap items-center justify-between gap-2.5 rounded-md border border-[#E5E4DF] bg-[#FAF9F6] px-2.5 py-2 dark:border-zinc-800 dark:bg-zinc-800/50"
+                                className="flex flex-wrap items-center justify-between gap-2.5 rounded-md border border-[#E5E4DF] bg-white px-2.5 py-2 dark:border-zinc-800 dark:bg-zinc-900/60"
                               >
                                 <div className="flex min-w-0 flex-1 items-center gap-2.5">
                                   <div className="flex h-10 w-20 shrink-0 items-center justify-center rounded border border-[#E5E4DF] bg-white px-1.5 dark:border-zinc-700">
@@ -3263,6 +3436,23 @@ export function EditorPanel({
                     </option>
                   ))}
                 </select>
+                <label
+                  title="Mostrar u ocultar la columna de Imagen en la tabla de productos (Vista Previa, PDF y Editor)"
+                  className="inline-flex items-center gap-1.5 rounded-md border border-[#DCDAD3] bg-white px-2.5 py-2 text-xs font-medium text-zinc-800 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer select-none whitespace-nowrap shrink-0"
+                >
+                  <input
+                    type="checkbox"
+                    checked={showProductImageColumn}
+                    onChange={(e) =>
+                      onChange((prev) => ({
+                        ...prev,
+                        showProductImageColumn: e.target.checked,
+                      }))
+                    }
+                    className="h-3.5 w-3.5 rounded border-zinc-300 accent-[#8C5A32] cursor-pointer dark:border-zinc-600"
+                  />
+                  <span>Columna Imagen</span>
+                </label>
                 <button
                   type="button"
                   onClick={() => addItem()}
@@ -3925,9 +4115,169 @@ export function EditorPanel({
                       </div>
                     </div>
 
-                    {!isCollapsed && (
-                      <>
+                    {!isCollapsed && (() => {
+                      const isQtyUnlocked = item.cantidadUnlocked === true;
+                      const renderItemImagePanel = () => (
+                        <div className="sm:col-span-12 rounded-md border border-[#E5E4DF] bg-white p-3 space-y-2 dark:border-zinc-800 dark:bg-zinc-900/60">
+                          <input
+                            ref={(el) => {
+                              itemImageFileInputRefs.current[item.id] = el;
+                            }}
+                            type="file"
+                            accept={ACCEPTED_LOGO_INPUT}
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              e.target.value = '';
+                              if (file) {
+                                handleItemImageUpload(item.id, file);
+                              }
+                            }}
+                            className="hidden"
+                            aria-label={`Subir imagen para ${item.producto || 'ítem'}`}
+                          />
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                              Imagen del producto (archivo PC o enlace / Google Drive — opcional)
+                            </label>
+                            {item.imagen?.trim() && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  updateItem(item.id, 'imagen', '');
+                                  setItemImageUrlInputs((prev) => ({
+                                    ...prev,
+                                    [item.id]: '',
+                                  }));
+                                  setItemImageErrors((prev) => ({
+                                    ...prev,
+                                    [item.id]: null,
+                                  }));
+                                }}
+                                className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-500 hover:text-red-700 dark:text-zinc-400 dark:hover:text-red-300 cursor-pointer"
+                              >
+                                <Trash2 className="h-3 w-3" />
+                                <span>Quitar imagen</span>
+                              </button>
+                            )}
+                          </div>
 
+                          <div className="flex flex-wrap items-center gap-2.5">
+                            {item.imagen?.trim() && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  itemImageFileInputRefs.current[
+                                    item.id
+                                  ]?.click()
+                                }
+                                title="Clic para subir o reemplazar imagen desde PC"
+                                className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded border border-[#DCDAD3] bg-white p-1 hover:border-[#8C5A32] dark:border-zinc-700 cursor-pointer"
+                              >
+                                <ResilientImage
+                                  src={item.imagen.trim()}
+                                  alt={item.producto || 'Producto'}
+                                  className="max-h-10 max-w-10 object-contain"
+                                  fallback={
+                                    <div className="flex h-full w-full items-center justify-center rounded bg-[#e5e7eb] px-1 text-[9px] font-medium text-zinc-600 text-center leading-tight">
+                                      Sin vista
+                                    </div>
+                                  }
+                                />
+                              </button>
+                            )}
+
+                            <div className="min-w-[200px] flex-1 flex items-center gap-1.5">
+                              <input
+                                type="url"
+                                aria-label={`URL de imagen para ${item.producto || 'ítem'}`}
+                                placeholder="Pegar URL de imagen o enlace de Google Drive..."
+                                value={
+                                  itemImageUrlInputs[item.id] ??
+                                  (item.imagen && !item.imagen.startsWith('data:')
+                                    ? item.imagen
+                                    : '')
+                                }
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  setItemImageUrlInputs((prev) => ({
+                                    ...prev,
+                                    [item.id]: val,
+                                  }));
+                                  if (itemImageErrors[item.id]) {
+                                    setItemImageErrors((prev) => ({
+                                      ...prev,
+                                      [item.id]: null,
+                                    }));
+                                  }
+                                }}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') {
+                                    e.preventDefault();
+                                    handleLoadItemImageUrl(item.id, item.imagen);
+                                  }
+                                }}
+                                className={inputClass}
+                              />
+                              <button
+                                type="button"
+                                disabled={Boolean(itemImageLoading[item.id])}
+                                onClick={() =>
+                                  handleLoadItemImageUrl(item.id, item.imagen)
+                                }
+                                className="inline-flex items-center gap-1.5 rounded-md border border-[#DCDAD3] bg-white px-3 py-2 text-xs font-medium text-zinc-800 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
+                              >
+                                {itemImageLoading[item.id] ? (
+                                  <Loader2
+                                    className="h-3.5 w-3.5 animate-spin"
+                                    aria-hidden="true"
+                                  />
+                                ) : (
+                                  <Link2
+                                    className="h-3.5 w-3.5 text-[#8C5A32] dark:text-amber-400"
+                                    aria-hidden="true"
+                                  />
+                                )}
+                                <span>Aplicar URL</span>
+                              </button>
+                            </div>
+
+                            <button
+                              type="button"
+                              onClick={() =>
+                                itemImageFileInputRefs.current[
+                                  item.id
+                                ]?.click()
+                              }
+                              className="inline-flex items-center gap-1.5 rounded-md border border-[#DCDAD3] bg-white px-3 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-50 hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 whitespace-nowrap shrink-0 cursor-pointer"
+                            >
+                              <Upload
+                                className="h-3.5 w-3.5 text-[#8C5A32] dark:text-amber-400"
+                                aria-hidden="true"
+                              />
+                              <span>
+                                {item.imagen?.trim()
+                                  ? 'Reemplazar archivo'
+                                  : 'Subir imagen'}
+                              </span>
+                            </button>
+                          </div>
+
+                          {item.imagen?.startsWith('data:') && (
+                            <p className="text-[11px] text-emerald-700 dark:text-emerald-400">
+                              Imagen cargada desde archivo local de tu equipo.
+                            </p>
+                          )}
+
+                          {itemImageErrors[item.id] && (
+                            <p className="rounded border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-900 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200">
+                              {itemImageErrors[item.id]}
+                            </p>
+                          )}
+                        </div>
+                      );
+
+                      return (
+                      <>
                     {proformaType === 'cielos_pisos' ? (
                       <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
                         <div className="sm:col-span-5">
@@ -3944,11 +4294,48 @@ export function EditorPanel({
                         </div>
 
                         <div className="sm:col-span-2">
-                          <label className={labelClass}>Cantidad (m²)</label>
+                          <div className="mb-1.5 flex items-center justify-between gap-1">
+                            <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                              Cantidad (m²)
+                            </label>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateItem(
+                                  item.id,
+                                  'cantidadUnlocked',
+                                  !isQtyUnlocked
+                                )
+                              }
+                              title={
+                                isQtyUnlocked
+                                  ? 'Bloquear edición manual de cantidad'
+                                  : 'Desbloquear cantidad para editar manualmente'
+                              }
+                              aria-label={
+                                isQtyUnlocked
+                                  ? 'Bloquear cantidad'
+                                  : 'Desbloquear cantidad'
+                              }
+                              className={`inline-flex items-center gap-0.5 rounded px-1 py-0.5 text-[10px] font-semibold transition-colors cursor-pointer ${
+                                isQtyUnlocked
+                                  ? 'bg-[#8C5A32]/15 text-[#8C5A32] dark:bg-amber-500/20 dark:text-amber-300'
+                                  : 'bg-zinc-100 text-zinc-600 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-400 dark:hover:bg-zinc-700'
+                              }`}
+                            >
+                              {isQtyUnlocked ? (
+                                <Unlock className="h-2.5 w-2.5" aria-hidden="true" />
+                              ) : (
+                                <Lock className="h-2.5 w-2.5" aria-hidden="true" />
+                              )}
+                              <span>{isQtyUnlocked ? 'Abierta' : 'Bloq.'}</span>
+                            </button>
+                          </div>
                           <input
                             type="number"
                             min={0}
                             step="any"
+                            disabled={!isQtyUnlocked}
                             value={item.cantidad}
                             onChange={(e) => {
                               const val = parseFloat(e.target.value);
@@ -3959,7 +4346,11 @@ export function EditorPanel({
                                 true
                               );
                             }}
-                            className={`${inputClass} font-mono tabular-nums`}
+                            className={`${inputClass} font-mono tabular-nums ${
+                              !isQtyUnlocked
+                                ? 'bg-zinc-100 text-zinc-500 cursor-not-allowed dark:bg-zinc-800/70 dark:text-zinc-400'
+                                : ''
+                            }`}
                           />
                         </div>
 
@@ -4005,6 +4396,8 @@ export function EditorPanel({
                           />
                         </div>
 
+                        {showProductImageColumn && renderItemImagePanel()}
+
                         <div className="sm:col-span-12">
                           <label className={labelClass}>Acabado</label>
                           <textarea
@@ -4033,7 +4426,9 @@ export function EditorPanel({
                                 ? 'Ej. K-22020-CP'
                                 : proformaType === 'puertas'
                                   ? 'Ej. Puerta Principal Pivotante'
-                                  : 'Ej. COCINA N1'
+                                  : proformaType === 'accesorios_otros'
+                                    ? 'Ej. Espejo LED / Dispensador / Accesorio'
+                                    : 'Ej. COCINA N1'
                             }
                             value={item.producto}
                             onChange={(e) =>
@@ -4057,11 +4452,48 @@ export function EditorPanel({
                         </div>
 
                         <div className="sm:col-span-4">
-                          <label className={labelClass}>Cantidad</label>
+                          <div className="mb-1.5 flex items-center justify-between gap-1">
+                            <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                              Cantidad (und(s))
+                            </label>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateItem(
+                                  item.id,
+                                  'cantidadUnlocked',
+                                  !isQtyUnlocked
+                                )
+                              }
+                              title={
+                                isQtyUnlocked
+                                  ? 'Bloquear edición manual de cantidad'
+                                  : 'Desbloquear cantidad para editar manualmente'
+                              }
+                              aria-label={
+                                isQtyUnlocked
+                                  ? 'Bloquear cantidad'
+                                  : 'Desbloquear cantidad'
+                              }
+                              className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-semibold transition-colors cursor-pointer ${
+                                isQtyUnlocked
+                                  ? 'bg-[#8C5A32]/15 text-[#8C5A32] dark:bg-amber-500/20 dark:text-amber-300'
+                                  : 'bg-zinc-100 text-zinc-600 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-400 dark:hover:bg-zinc-700'
+                              }`}
+                            >
+                              {isQtyUnlocked ? (
+                                <Unlock className="h-2.5 w-2.5" aria-hidden="true" />
+                              ) : (
+                                <Lock className="h-2.5 w-2.5" aria-hidden="true" />
+                              )}
+                              <span>{isQtyUnlocked ? 'Abierta' : 'Bloqueada'}</span>
+                            </button>
+                          </div>
                           <input
                             type="number"
                             min={0}
                             step="any"
+                            disabled={!isQtyUnlocked}
                             value={item.cantidad}
                             onChange={(e) => {
                               const val = parseFloat(e.target.value);
@@ -4072,7 +4504,11 @@ export function EditorPanel({
                                 false
                               );
                             }}
-                            className={`${inputClass} font-mono tabular-nums`}
+                            className={`${inputClass} font-mono tabular-nums ${
+                              !isQtyUnlocked
+                                ? 'bg-zinc-100 text-zinc-500 cursor-not-allowed dark:bg-zinc-800/70 dark:text-zinc-400'
+                                : ''
+                            }`}
                           />
                         </div>
 
@@ -4118,161 +4554,14 @@ export function EditorPanel({
                           />
                         </div>
 
-                        {proformaType === 'griferia' && (
-                          <div className="sm:col-span-12 rounded-md border border-[#E5E4DF] bg-[#FAF9F6] p-3 space-y-2 dark:border-zinc-800 dark:bg-zinc-800/50">
-                            <input
-                              ref={(el) => {
-                                itemImageFileInputRefs.current[item.id] = el;
-                              }}
-                              type="file"
-                              accept={ACCEPTED_LOGO_INPUT}
-                              onChange={(e) => {
-                                const file = e.target.files?.[0];
-                                e.target.value = '';
-                                if (file) {
-                                  handleItemImageUpload(item.id, file);
-                                }
-                              }}
-                              className="hidden"
-                              aria-label={`Subir imagen para ${item.producto || 'ítem'}`}
-                            />
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
-                                Imagen del producto (archivo PC o enlace / Google Drive — opcional)
-                              </label>
-                              {item.imagen?.trim() && (
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    updateItem(item.id, 'imagen', '');
-                                    setItemImageUrlInputs((prev) => ({
-                                      ...prev,
-                                      [item.id]: '',
-                                    }));
-                                    setItemImageErrors((prev) => ({
-                                      ...prev,
-                                      [item.id]: null,
-                                    }));
-                                  }}
-                                  className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-500 hover:text-red-700 dark:text-zinc-400 dark:hover:text-red-300 cursor-pointer"
-                                >
-                                  <Trash2 className="h-3 w-3" />
-                                  <span>Quitar imagen</span>
-                                </button>
-                              )}
-                            </div>
-
-                            <div className="flex flex-wrap items-center gap-2.5">
-                              {item.imagen?.trim() && (
-                                <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded border border-[#DCDAD3] bg-white p-1 dark:border-zinc-700">
-                                  <ResilientImage
-                                    src={item.imagen.trim()}
-                                    alt={item.producto || 'Producto'}
-                                    className="max-h-10 max-w-10 object-contain"
-                                    fallback={
-                                      <span className="text-[9px] text-amber-700 text-center leading-tight">
-                                        Sin vista
-                                      </span>
-                                    }
-                                  />
-                                </div>
-                              )}
-
-                              <div className="min-w-[200px] flex-1 flex items-center gap-1.5">
-                                <input
-                                  type="url"
-                                  aria-label={`URL de imagen para ${item.producto || 'ítem'}`}
-                                  placeholder="Pegar URL de imagen o enlace de Google Drive..."
-                                  value={
-                                    itemImageUrlInputs[item.id] ??
-                                    (item.imagen && !item.imagen.startsWith('data:')
-                                      ? item.imagen
-                                      : '')
-                                  }
-                                  onChange={(e) => {
-                                    const val = e.target.value;
-                                    setItemImageUrlInputs((prev) => ({
-                                      ...prev,
-                                      [item.id]: val,
-                                    }));
-                                    if (itemImageErrors[item.id]) {
-                                      setItemImageErrors((prev) => ({
-                                        ...prev,
-                                        [item.id]: null,
-                                      }));
-                                    }
-                                  }}
-                                  onKeyDown={(e) => {
-                                    if (e.key === 'Enter') {
-                                      e.preventDefault();
-                                      handleLoadItemImageUrl(item.id, item.imagen);
-                                    }
-                                  }}
-                                  className={inputClass}
-                                />
-                                <button
-                                  type="button"
-                                  disabled={Boolean(itemImageLoading[item.id])}
-                                  onClick={() =>
-                                    handleLoadItemImageUrl(item.id, item.imagen)
-                                  }
-                                  className="inline-flex items-center gap-1.5 rounded-md border border-[#DCDAD3] bg-white px-3 py-2 text-xs font-medium text-zinc-800 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
-                                >
-                                  {itemImageLoading[item.id] ? (
-                                    <Loader2
-                                      className="h-3.5 w-3.5 animate-spin"
-                                      aria-hidden="true"
-                                    />
-                                  ) : (
-                                    <Link2
-                                      className="h-3.5 w-3.5 text-[#8C5A32] dark:text-amber-400"
-                                      aria-hidden="true"
-                                    />
-                                  )}
-                                  <span>Aplicar URL</span>
-                                </button>
-                              </div>
-
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  itemImageFileInputRefs.current[
-                                    item.id
-                                  ]?.click()
-                                }
-                                className="inline-flex items-center gap-1.5 rounded-md border border-[#DCDAD3] bg-white px-3 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-50 hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 whitespace-nowrap shrink-0 cursor-pointer"
-                              >
-                                <Upload
-                                  className="h-3.5 w-3.5 text-[#8C5A32] dark:text-amber-400"
-                                  aria-hidden="true"
-                                />
-                                <span>
-                                  {item.imagen?.trim()
-                                    ? 'Cambiar archivo'
-                                    : 'Subir imagen'}
-                                </span>
-                              </button>
-                            </div>
-
-                            {item.imagen?.startsWith('data:') && (
-                              <p className="text-[11px] text-emerald-700 dark:text-emerald-400">
-                                Imagen cargada desde archivo local de tu equipo.
-                              </p>
-                            )}
-
-                            {itemImageErrors[item.id] && (
-                              <p className="rounded border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-900 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200">
-                                {itemImageErrors[item.id]}
-                              </p>
-                            )}
-                          </div>
-                        )}
+                        {showProductImageColumn && renderItemImagePanel()}
 
                         <div className="sm:col-span-12">
                           <label className={labelClass}>
                             {proformaType === 'puertas'
                               ? 'Descripción del Producto'
-                              : proformaType === 'griferia'
+                              : proformaType === 'griferia' ||
+                                  proformaType === 'accesorios_otros'
                                 ? 'Descripción'
                                 : 'Descripción del producto'}
                           </label>
@@ -4283,7 +4572,9 @@ export function EditorPanel({
                                 ? 'Medidas, espesor, núcleo, chapa/acabado, marco, herrajes...'
                                 : proformaType === 'griferia'
                                   ? 'Marca, línea, acabado, especificaciones técnicas...'
-                                  : 'Detalle constructivo, acabados, herrajes, módulos incluidos...'
+                                  : proformaType === 'accesorios_otros'
+                                    ? 'Marca, medidas, acabado, especificaciones del accesorio...'
+                                    : 'Detalle constructivo, acabados, herrajes, módulos incluidos...'
                             }
                             value={item.descripcion}
                             onChange={(e) =>
@@ -4295,7 +4586,8 @@ export function EditorPanel({
                       </div>
                     )}
                       </>
-                    )}
+                      );
+                    })()}
                   </div>
                   );
                 })}
@@ -4625,7 +4917,7 @@ export function EditorPanel({
                         setDraggedVisualRefId(null);
                         setDragOverVisualRefId(null);
                       }}
-                      className={`flex min-w-0 flex-col justify-between overflow-hidden rounded-md border bg-[#FAF9F6] p-2.5 scroll-mt-36 transition-all dark:bg-zinc-800/50 ${
+                      className={`flex min-w-0 flex-col justify-between overflow-hidden rounded-md border bg-white p-2.5 scroll-mt-36 transition-all dark:bg-zinc-900 ${
                         currentSize === 'large' || effectiveWidthPct > 60
                           ? 'sm:col-span-6'
                           : currentSize === 'medium' || effectiveWidthPct > 38
@@ -4875,9 +5167,82 @@ export function EditorPanel({
                               entry.name ||
                               `Referencia ${idx + 1}`
                             }
+                            fallback={
+                              <div className="relative h-full w-full">
+                                <VisualRefMissingPlaceholder item={entry} />
+                                <div className="absolute inset-x-1.5 bottom-1.5 z-20 flex flex-wrap items-center justify-center gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      visualRefFileInputRefs.current[
+                                        entry.id
+                                      ]?.click()
+                                    }
+                                    className="inline-flex items-center gap-1 rounded border border-[#DCDAD3] bg-white px-2 py-0.5 text-[10px] font-semibold text-zinc-800 shadow-xs hover:bg-zinc-50 cursor-pointer"
+                                  >
+                                    <Upload
+                                      className="h-2.5 w-2.5 text-[#8C5A32]"
+                                      aria-hidden="true"
+                                    />
+                                    <span>Reemplazar PC</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setOpenVisualRefUrlSlotIds((prev) => ({
+                                        ...prev,
+                                        [entry.id]: true,
+                                      }))
+                                    }
+                                    className="inline-flex items-center gap-1 rounded border border-[#DCDAD3] bg-white px-2 py-0.5 text-[10px] font-semibold text-zinc-800 shadow-xs hover:bg-zinc-50 cursor-pointer"
+                                  >
+                                    <Link2
+                                      className="h-2.5 w-2.5 text-[#8C5A32]"
+                                      aria-hidden="true"
+                                    />
+                                    <span>URL / Drive</span>
+                                  </button>
+                                </div>
+                              </div>
+                            }
                           />
                         ) : entry.missingImage || isVisualReferenceActive(entry) ? (
-                          <VisualRefMissingPlaceholder item={entry} />
+                          <div className="relative h-full w-full">
+                            <VisualRefMissingPlaceholder item={entry} />
+                            <div className="absolute inset-x-1.5 bottom-1.5 z-20 flex flex-wrap items-center justify-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  visualRefFileInputRefs.current[
+                                    entry.id
+                                  ]?.click()
+                                }
+                                className="inline-flex items-center gap-1 rounded border border-[#DCDAD3] bg-white px-2 py-0.5 text-[10px] font-semibold text-zinc-800 shadow-xs hover:bg-zinc-50 cursor-pointer"
+                              >
+                                <Upload
+                                  className="h-2.5 w-2.5 text-[#8C5A32]"
+                                  aria-hidden="true"
+                                />
+                                <span>Reemplazar PC</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setOpenVisualRefUrlSlotIds((prev) => ({
+                                    ...prev,
+                                    [entry.id]: true,
+                                  }))
+                                }
+                                className="inline-flex items-center gap-1 rounded border border-[#DCDAD3] bg-white px-2 py-0.5 text-[10px] font-semibold text-zinc-800 shadow-xs hover:bg-zinc-50 cursor-pointer"
+                              >
+                                <Link2
+                                  className="h-2.5 w-2.5 text-[#8C5A32]"
+                                  aria-hidden="true"
+                                />
+                                <span>URL / Drive</span>
+                              </button>
+                            </div>
+                          </div>
                         ) : (
                           <button
                             type="button"

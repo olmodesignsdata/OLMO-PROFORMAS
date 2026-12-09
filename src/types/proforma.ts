@@ -15,7 +15,8 @@ export type ProformaType =
   | 'mobiliario'
   | 'puertas'
   | 'griferia'
-  | 'cielos_pisos';
+  | 'cielos_pisos'
+  | 'accesorios_otros';
 
 export interface ProductLineItem {
   id: string;
@@ -26,6 +27,7 @@ export interface ProductLineItem {
   valor: number;
   valorUnitario?: number;
   imagen?: string;
+  cantidadUnlocked?: boolean;
 }
 
 export type VisualReferenceSize = 'small' | 'medium' | 'large';
@@ -121,7 +123,8 @@ export type ProformaPipelineStage =
   | 'Negociación'
   | 'Por ajustar'
   | 'Ganada'
-  | 'Cerrada';
+  | 'Cerrada'
+  | 'Version descartada';
 
 export interface ProformaFollowUpNote {
   id: string;
@@ -147,6 +150,7 @@ export interface ProformaFollowUpData {
   stage: ProformaPipelineStage;
   notes: ProformaFollowUpNote[];
   reminders: ProformaFollowUpReminder[];
+  isDefinitive?: boolean;
   updatedAt?: string;
 }
 
@@ -157,6 +161,7 @@ export interface ProformaData {
   draftCode?: string;
   previousConsecutivo?: string;
   proformaType?: ProformaType;
+  showProductImageColumn?: boolean;
   tableColumnWidthsByType?: Partial<Record<ProformaType, TableColumnWidths>>;
   company: CompanyInfo;
   additionalLogos?: LogoAsset[];

@@ -139,9 +139,12 @@ import {
   loadSavedClients,
   loadSavedCompanyDefaults,
   loadSavedProformas,
+  loadSavedProjects,
   loadSheetShortcutUrls,
   loadTerminosTemplatesCache,
   loadThemeMode,
+  normalizeProjectDirectoryList,
+  registerSavedProject,
   saveActiveProformaConfirmed,
   saveAranTemplatesCache,
   saveAuthLogin,
@@ -270,6 +273,7 @@ function serializeForDiff(data: ProformaData): string {
   return JSON.stringify({
     consecutivo: data.consecutivo,
     proformaType: data.proformaType ?? 'mobiliario',
+    showProductImageColumn: data.showProductImageColumn,
     company: data.company,
     additionalLogos: data.additionalLogos ?? [],
     clientProject: data.clientProject,
@@ -587,6 +591,10 @@ export default function App() {
 
   const [savedClients, setSavedClients] = useState<SavedClient[]>(() =>
     loadSavedClients()
+  );
+
+  const [savedProjects, setSavedProjects] = useState<string[]>(() =>
+    loadSavedProjects()
   );
 
   const [clientsImportConfig, setClientsImportConfig] =
@@ -1351,6 +1359,9 @@ export default function App() {
       setLastLocalSavedAt(savedAt);
       setAutosaveStatus('saved');
     }
+    if (proforma.clientProject.proyecto.trim()) {
+      setSavedProjects(registerSavedProject(proforma.clientProject.proyecto));
+    }
     const updatedHistory = saveProformaToHistory(proforma, totals.total, {
       unsyncedLocal: !cloudConfig.webhookUrl.trim() ? true : undefined,
     });
@@ -1386,6 +1397,9 @@ export default function App() {
 
   const registerNewProformaInSheet = useCallback(
     async (targetData: ProformaData) => {
+      if (targetData.clientProject.proyecto.trim()) {
+        setSavedProjects(registerSavedProject(targetData.clientProject.proyecto));
+      }
       const currentTotals = computeProformaTotals(targetData);
       const savedHistory = saveProformaToHistory(
         targetData,
@@ -3144,6 +3158,7 @@ export default function App() {
       stage: 'En proceso',
       notes: [],
       reminders: [],
+      isDefinitive: true,
       updatedAt: new Date().toISOString(),
     };
     cloned.updatedAt = new Date().toISOString();
@@ -4843,6 +4858,15 @@ export default function App() {
                   sheetsConfig={sheetsConfig}
                   productTemplates={productTemplates}
                   savedClients={savedClients}
+                  savedProjects={normalizeProjectDirectoryList([
+                    ...savedProjects,
+                    ...history.map((r) => r.data.clientProject.proyecto),
+                    ...remoteHistory.map((r) => r.data.clientProject.proyecto),
+                    isProformaConfirmed ? proforma.clientProject.proyecto : '',
+                  ])}
+                  onRegisterProject={(name) =>
+                    setSavedProjects(registerSavedProject(name))
+                  }
                   onChange={handleManualConsecutivoChange}
                   onConfirmManualConsecutivo={handleConfirmManualConsecutivo}
                   onSyncNextConsecutivo={handleSyncNextConsecutivo}

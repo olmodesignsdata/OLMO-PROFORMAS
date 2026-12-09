@@ -60,6 +60,7 @@ const KEYS = {
   AUTH_PERSISTENT: 'olmo_proforma_auth_persistent_v1',
   AUTH_SESSION: 'olmo_proforma_auth_session_v1',
   DOC_LANGUAGE: 'olmo_proforma_doc_language_v1',
+  PROJECTS: 'olmo_proforma_saved_projects_v1',
 };
 
 export function getNextConsecutivo(): number {
@@ -1167,4 +1168,51 @@ export function saveDocumentLanguagePrefs(
   } catch {
     // ignore
   }
+}
+
+export function normalizeProjectDirectoryList(names: string[]): string[] {
+  const byKey = new Map<string, string>();
+  for (const raw of names) {
+    const clean = String(raw ?? '').replace(/\s+/g, ' ').trim();
+    if (!clean) continue;
+    const key = clean
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase();
+    if (!byKey.has(key)) {
+      byKey.set(key, clean);
+    }
+  }
+  return Array.from(byKey.values()).sort((a, b) =>
+    a.localeCompare(b, 'es', { sensitivity: 'base' })
+  );
+}
+
+export function loadSavedProjects(): string[] {
+  try {
+    const raw = localStorage.getItem(KEYS.PROJECTS);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return normalizeProjectDirectoryList(
+      parsed.filter((item): item is string => typeof item === 'string')
+    );
+  } catch {
+    return [];
+  }
+}
+
+export function saveSavedProjects(projects: string[]): string[] {
+  const normalized = normalizeProjectDirectoryList(projects);
+  try {
+    localStorage.setItem(KEYS.PROJECTS, JSON.stringify(normalized));
+  } catch {
+    // ignore
+  }
+  return normalized;
+}
+
+export function registerSavedProject(name: string): string[] {
+  const existing = loadSavedProjects();
+  return saveSavedProjects([...existing, name]);
 }
