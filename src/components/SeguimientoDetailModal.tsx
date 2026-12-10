@@ -1,5 +1,6 @@
 import {
   AlertTriangle,
+  ArrowLeft,
   BellOff,
   BellRing,
   CalendarClock,
@@ -8,11 +9,13 @@ import {
   ChevronDown,
   ChevronRight,
   Clock,
+  CopyPlus,
   Download,
   Edit3,
   ExternalLink,
   Eye,
   FileText,
+  Folder,
   FolderOpen,
   Link2,
   ListChecks,
@@ -25,10 +28,11 @@ import {
   Unlink,
   X,
 } from 'lucide-react';
-import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { FormEvent, Fragment, useEffect, useMemo, useState } from 'react';
 import { DEFAULT_OLMO_MAIN_LOGO } from '../data/defaults';
 import {
   DocumentTranslationOptions,
+  DriveFolderNode,
   DrivePdfRef,
   FollowUpActionStatus,
   LogoAsset,
@@ -45,7 +49,10 @@ import {
   buildDrivePdfDownloadUrl,
   DRIVE_OPERATIONAL_PDF_FOLDER_ID,
   DRIVE_PROFORMAS_PDF_FOLDER_ID,
+  DriveCatalogTipo,
   DrivePdfCatalogResult,
+  findDriveFolderNodeById,
+  flattenDriveTreeFilesWithPaths,
 } from '../utils/cloudSync';
 import {
   computeProformaTotals,
@@ -213,8 +220,16 @@ export function mergeUniquePdfs(lists: DrivePdfRef[][]): DrivePdfRef[] {
       const existing = map.get(item.id);
       if (!existing) {
         map.set(item.id, item);
-      } else if (!existing.note && item.note) {
-        map.set(item.id, { ...existing, note: item.note });
+      } else {
+        const nextNote = existing.note || item.note;
+        const nextViewUrl = existing.viewUrl || item.viewUrl;
+        if (nextNote !== existing.note || nextViewUrl !== existing.viewUrl) {
+          map.set(item.id, {
+            ...existing,
+            ...(nextViewUrl ? { viewUrl: nextViewUrl } : {}),
+            ...(nextNote ? { note: nextNote } : {}),
+          });
+        }
       }
     });
   });
@@ -266,6 +281,11 @@ interface SeguimientoDetailModalProps {
   isLoadingDriveCatalog: boolean;
   driveCatalogError: string | null;
   onRefreshDriveCatalog: () => void;
+  onLoadDriveSubfolder?: (
+    folderId: string,
+    tipo: DriveCatalogTipo,
+    folderName?: string
+  ) => Promise<void>;
   onSaveFollowUp: (
     rec: SavedProformaRecord,
     nextFollowUp: ProformaFollowUpData
@@ -298,6 +318,7 @@ export function SeguimientoDetailModal({
   isLoadingDriveCatalog,
   driveCatalogError,
   onRefreshDriveCatalog,
+  onLoadDriveSubfolder,
   onSaveFollowUp,
   onSaveGroupFollowUp,
   onUnmergeSingle,
@@ -328,16 +349,31 @@ export function SeguimientoDetailModal({
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
   const [editingNoteText, setEditingNoteText] = useState('');
 
-  // Actions / Hitos state
+  // Acciones state
   const [newActionTitle, setNewActionTitle] = useState('');
   const [newActionDate, setNewActionDate] = useState('');
   const [newActionResponsible, setNewActionResponsible] = useState('');
   const [newActionStatus, setNewActionStatus] =
     useState<FollowUpActionStatus>('pending');
+  const [newActionDocumentId, setNewActionDocumentId] = useState('');
+  const [newActionReminderDate, setNewActionReminderDate] = useState('');
+  const [newActionReminderTime, setNewActionReminderTime] = useState('');
+  const [newActionReminderFreq, setNewActionReminderFreq] =
+    useState<ReminderNotifyFrequency>('same_day');
   const [editingActionId, setEditingActionId] = useState<string | null>(null);
   const [editingActionTitle, setEditingActionTitle] = useState('');
   const [editingActionDate, setEditingActionDate] = useState('');
   const [editingActionResponsible, setEditingActionResponsible] = useState('');
+  const [editingActionDocumentId, setEditingActionDocumentId] = useState('');
+  const [actionReminderEditorId, setActionReminderEditorId] = useState<
+    string | null
+  >(null);
+  const [actionReminderExistingId, setActionReminderExistingId] = useState('');
+  const [actionReminderText, setActionReminderText] = useState('');
+  const [actionReminderDate, setActionReminderDate] = useState('');
+  const [actionReminderTime, setActionReminderTime] = useState('');
+  const [actionReminderFreq, setActionReminderFreq] =
+    useState<ReminderNotifyFrequency>('same_day');
 
   // Reminders state
   const [newReminderText, setNewReminderText] = useState('');
@@ -353,6 +389,14 @@ export function SeguimientoDetailModal({
   // Drive PDFs & Sections state
   const [proformaPdfSearch, setProformaPdfSearch] = useState('');
   const [showProformaPdfPicker, setShowProformaPdfPicker] = useState(false);
+  const [proformaFolderPath, setProformaFolderPath] = useState<
+    Array<{ id: string; name: string }>
+  >([
+    {
+      id: driveCatalog?.proformasTree?.id || DRIVE_PROFORMAS_PDF_FOLDER_ID,
+      name: driveCatalog?.proformasTree?.name || 'Carpeta Drive',
+    },
+  ]);
   const [expandedSectionIds, setExpandedSectionIds] = useState<string[]>(() =>
     DEFAULT_OPERATIONAL_SECTIONS.map((s) => s.id)
   );
@@ -360,6 +404,14 @@ export function SeguimientoDetailModal({
     string | null
   >(null);
   const [operationalPdfSearch, setOperationalPdfSearch] = useState('');
+  const [operationalFolderPath, setOperationalFolderPath] = useState<
+    Array<{ id: string; name: string }>
+  >([
+    {
+      id: driveCatalog?.operativosTree?.id || DRIVE_OPERATIONAL_PDF_FOLDER_ID,
+      name: driveCatalog?.operativosTree?.name || 'Carpeta Drive',
+    },
+  ]);
   const [showAddSectionForm, setShowAddSectionForm] = useState(false);
   const [newSectionTitle, setNewSectionTitle] = useState('');
   const [editingPdfNoteKey, setEditingPdfNoteKey] = useState<string | null>(null);
@@ -550,18 +602,86 @@ export function SeguimientoDetailModal({
     }));
   };
 
-  // --- Actions / Hitos handlers ---
+  // --- Documentos disponibles en esta proforma ---
+  const proformasFolderDisplayName =
+    driveCatalog?.proformasTree?.name || 'Carpeta 1';
+  const availableProformaDocuments = useMemo(() => {
+    const byId = new Map<string, { pdf: DrivePdfRef; sourceLabel: string }>();
+    effectiveFollowUp.proformaPdfs.forEach((pdf) => {
+      if (pdf.id && !byId.has(pdf.id)) {
+        byId.set(pdf.id, { pdf, sourceLabel: proformasFolderDisplayName });
+      }
+    });
+    effectiveFollowUp.operationalSections.forEach((sec) => {
+      sec.pdfs.forEach((pdf) => {
+        if (pdf.id && !byId.has(pdf.id)) {
+          byId.set(pdf.id, { pdf, sourceLabel: sec.title });
+        }
+      });
+    });
+    return Array.from(byId.values());
+  }, [
+    effectiveFollowUp.proformaPdfs,
+    effectiveFollowUp.operationalSections,
+    proformasFolderDisplayName,
+  ]);
+
+  const availableDocumentsById = useMemo(() => {
+    const map = new Map<string, { pdf: DrivePdfRef; sourceLabel: string }>();
+    availableProformaDocuments.forEach((entry) => {
+      map.set(entry.pdf.id, entry);
+    });
+    return map;
+  }, [availableProformaDocuments]);
+
+  // --- Acciones handlers ---
   const handleAddAction = async (e: FormEvent) => {
     e.preventDefault();
     const title = newActionTitle.trim();
     if (!title) return;
     const nowIso = new Date().toISOString();
+    const actionId = `act-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const selectedDoc = newActionDocumentId
+      ? availableDocumentsById.get(newActionDocumentId)
+      : undefined;
+    const remDate = newActionReminderDate.trim();
+    const remTime = newActionReminderTime.trim();
+    let createdReminder: ProformaFollowUpReminder | undefined;
+    if (remDate) {
+      createdReminder = {
+        id: `rem-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        text: title,
+        dueDate: remDate,
+        dueTime: remTime || undefined,
+        createdAt: nowIso,
+        completed: false,
+        notifyFrequency: newActionReminderFreq,
+        actionId,
+      };
+    }
+
     const action: ProformaFollowUpAction = {
-      id: `act-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      id: actionId,
       title,
       status: newActionStatus,
       dueDate: newActionDate.trim() || undefined,
       responsible: newActionResponsible.trim() || undefined,
+      ...(createdReminder
+        ? {
+            reminderId: createdReminder.id,
+            reminderDate: createdReminder.dueDate,
+            ...(createdReminder.dueTime
+              ? { reminderTime: createdReminder.dueTime }
+              : {}),
+          }
+        : {}),
+      ...(selectedDoc
+        ? {
+            documentId: selectedDoc.pdf.id,
+            documentName: selectedDoc.pdf.name,
+            documentSource: selectedDoc.sourceLabel,
+          }
+        : {}),
       createdAt: nowIso,
       completedAt: newActionStatus === 'done' ? nowIso : undefined,
     };
@@ -569,9 +689,16 @@ export function SeguimientoDetailModal({
     setNewActionDate('');
     setNewActionResponsible('');
     setNewActionStatus('pending');
+    setNewActionDocumentId('');
+    setNewActionReminderDate('');
+    setNewActionReminderTime('');
+    setNewActionReminderFreq('same_day');
     await applySharedMutation((curr) => ({
       ...curr,
       actions: [action, ...(curr.actions ?? [])],
+      ...(createdReminder
+        ? { reminders: [createdReminder, ...(curr.reminders ?? [])] }
+        : {}),
     }));
   };
 
@@ -597,18 +724,209 @@ export function SeguimientoDetailModal({
   const handleSaveEditedAction = async (actionId: string) => {
     const title = editingActionTitle.trim();
     if (!title) return;
+    const selectedDoc = editingActionDocumentId
+      ? availableDocumentsById.get(editingActionDocumentId)
+      : undefined;
     setEditingActionId(null);
     await applySharedMutation((curr) => ({
       ...curr,
-      actions: (curr.actions ?? []).map((a) =>
-        a.id === actionId
-          ? {
-              ...a,
-              title,
-              dueDate: editingActionDate.trim() || undefined,
-              responsible: editingActionResponsible.trim() || undefined,
-            }
-          : a
+      actions: (curr.actions ?? []).map((a) => {
+        if (a.id !== actionId) return a;
+        const next: ProformaFollowUpAction = {
+          ...a,
+          title,
+          dueDate: editingActionDate.trim() || undefined,
+          responsible: editingActionResponsible.trim() || undefined,
+        };
+        if (selectedDoc) {
+          next.documentId = selectedDoc.pdf.id;
+          next.documentName = selectedDoc.pdf.name;
+          next.documentSource = selectedDoc.sourceLabel;
+        } else if (!editingActionDocumentId) {
+          delete next.documentId;
+          delete next.documentName;
+          delete next.documentSource;
+        }
+        return next;
+      }),
+    }));
+  };
+
+  const handleDuplicateAction = async (source: ProformaFollowUpAction) => {
+    const nowIso = new Date().toISOString();
+    const clonedId = `act-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const clonedTitle = `${source.title} (copia)`;
+    const cloned: ProformaFollowUpAction = {
+      id: clonedId,
+      title: clonedTitle,
+      status: 'pending',
+      ...(source.dueDate ? { dueDate: source.dueDate } : {}),
+      ...(source.responsible ? { responsible: source.responsible } : {}),
+      ...(source.documentId
+        ? {
+            documentId: source.documentId,
+            ...(source.documentName ? { documentName: source.documentName } : {}),
+            ...(source.documentSource
+              ? { documentSource: source.documentSource }
+              : {}),
+          }
+        : {}),
+      createdAt: nowIso,
+    };
+    setActionReminderEditorId(null);
+    setEditingActionId(clonedId);
+    setEditingActionTitle(clonedTitle);
+    setEditingActionDate(cloned.dueDate ?? '');
+    setEditingActionResponsible(cloned.responsible ?? '');
+    setEditingActionDocumentId(cloned.documentId ?? '');
+    await applySharedMutation((curr) => ({
+      ...curr,
+      actions: [cloned, ...(curr.actions ?? [])],
+    }));
+  };
+
+  const handleChangeActionDocument = async (
+    actionId: string,
+    documentId: string
+  ) => {
+    const selectedDoc = documentId
+      ? availableDocumentsById.get(documentId)
+      : undefined;
+    await applySharedMutation((curr) => ({
+      ...curr,
+      actions: (curr.actions ?? []).map((a) => {
+        if (a.id !== actionId) return a;
+        const next: ProformaFollowUpAction = { ...a };
+        if (selectedDoc) {
+          next.documentId = selectedDoc.pdf.id;
+          next.documentName = selectedDoc.pdf.name;
+          next.documentSource = selectedDoc.sourceLabel;
+        } else {
+          delete next.documentId;
+          delete next.documentName;
+          delete next.documentSource;
+        }
+        return next;
+      }),
+    }));
+  };
+
+  const openActionReminderEditor = (action: ProformaFollowUpAction) => {
+    if (actionReminderEditorId === action.id) {
+      setActionReminderEditorId(null);
+      return;
+    }
+    const linked =
+      (action.reminderId
+        ? effectiveFollowUp.reminders.find((r) => r.id === action.reminderId)
+        : undefined) ??
+      effectiveFollowUp.reminders.find((r) => r.actionId === action.id);
+    setActionReminderEditorId(action.id);
+    setActionReminderExistingId(linked ? linked.id : '');
+    setActionReminderText(linked?.text ?? action.title);
+    setActionReminderDate(linked?.dueDate ?? action.reminderDate ?? action.dueDate ?? '');
+    setActionReminderTime(linked?.dueTime ?? action.reminderTime ?? '');
+    setActionReminderFreq(linked?.notifyFrequency ?? 'same_day');
+  };
+
+  const handleSaveActionReminder = async (action: ProformaFollowUpAction) => {
+    if (actionReminderExistingId) {
+      const existing = effectiveFollowUp.reminders.find(
+        (r) => r.id === actionReminderExistingId
+      );
+      if (existing) {
+        setActionReminderEditorId(null);
+        await applySharedMutation((curr) => ({
+          ...curr,
+          actions: (curr.actions ?? []).map((a) =>
+            a.id === action.id
+              ? {
+                  ...a,
+                  reminderId: existing.id,
+                  reminderDate: existing.dueDate,
+                  reminderTime: existing.dueTime,
+                }
+              : a
+          ),
+          reminders: (curr.reminders ?? []).map((r) =>
+            r.id === existing.id ? { ...r, actionId: action.id } : r
+          ),
+        }));
+        return;
+      }
+    }
+
+    const remText = actionReminderText.trim() || action.title;
+    const remDate = actionReminderDate.trim();
+    if (!remDate) return;
+    const remTime = actionReminderTime.trim() || undefined;
+    const linkedId =
+      action.reminderId &&
+      effectiveFollowUp.reminders.some((r) => r.id === action.reminderId)
+        ? action.reminderId
+        : `rem-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+
+    setActionReminderEditorId(null);
+    await applySharedMutation((curr) => {
+      const hasExisting = (curr.reminders ?? []).some((r) => r.id === linkedId);
+      const nextReminders = hasExisting
+        ? (curr.reminders ?? []).map((r) =>
+            r.id === linkedId
+              ? {
+                  ...r,
+                  text: remText,
+                  dueDate: remDate,
+                  dueTime: remTime,
+                  notifyFrequency: actionReminderFreq,
+                  actionId: action.id,
+                }
+              : r
+          )
+        : [
+            {
+              id: linkedId,
+              text: remText,
+              dueDate: remDate,
+              dueTime: remTime,
+              createdAt: new Date().toISOString(),
+              completed: false,
+              notifyFrequency: actionReminderFreq,
+              actionId: action.id,
+            },
+            ...(curr.reminders ?? []),
+          ];
+
+      return {
+        ...curr,
+        reminders: nextReminders,
+        actions: (curr.actions ?? []).map((a) =>
+          a.id === action.id
+            ? {
+                ...a,
+                reminderId: linkedId,
+                reminderDate: remDate,
+                ...(remTime ? { reminderTime: remTime } : { reminderTime: undefined }),
+              }
+            : a
+        ),
+      };
+    });
+  };
+
+  const handleUnlinkActionReminder = async (actionId: string) => {
+    setActionReminderEditorId(null);
+    await applySharedMutation((curr) => ({
+      ...curr,
+      actions: (curr.actions ?? []).map((a) => {
+        if (a.id !== actionId) return a;
+        const copy = { ...a };
+        delete copy.reminderId;
+        delete copy.reminderDate;
+        delete copy.reminderTime;
+        return copy;
+      }),
+      reminders: (curr.reminders ?? []).map((r) =>
+        r.actionId === actionId ? { ...r, actionId: undefined } : r
       ),
     }));
   };
@@ -617,9 +935,15 @@ export function SeguimientoDetailModal({
     if (editingActionId === actionId) {
       setEditingActionId(null);
     }
+    if (actionReminderEditorId === actionId) {
+      setActionReminderEditorId(null);
+    }
     await applySharedMutation((curr) => ({
       ...curr,
       actions: (curr.actions ?? []).filter((a) => a.id !== actionId),
+      reminders: (curr.reminders ?? []).map((r) =>
+        r.actionId === actionId ? { ...r, actionId: undefined } : r
+      ),
     }));
   };
 
@@ -713,6 +1037,7 @@ export function SeguimientoDetailModal({
       id: pdf.id,
       name: pdf.name,
       previewUrl: pdf.previewUrl,
+      ...(pdf.viewUrl ? { viewUrl: pdf.viewUrl } : {}),
       ...(cleanNote ? { note: cleanNote } : {}),
     };
     setShowProformaPdfPicker(false);
@@ -745,8 +1070,13 @@ export function SeguimientoDetailModal({
       ...curr,
       proformaPdfs: (curr.proformaPdfs ?? []).map((p) => {
         if (p.id !== pdfId) return p;
-        const { note: _removed, ...rest } = p;
-        return cleanNote ? { ...rest, note: cleanNote } : rest;
+        const copy: DrivePdfRef = { ...p };
+        if (cleanNote) {
+          copy.note = cleanNote;
+        } else {
+          delete copy.note;
+        }
+        return copy;
       }),
     }));
   };
@@ -815,6 +1145,7 @@ export function SeguimientoDetailModal({
       id: pdf.id,
       name: pdf.name,
       previewUrl: pdf.previewUrl,
+      ...(pdf.viewUrl ? { viewUrl: pdf.viewUrl } : {}),
       ...(cleanNote ? { note: cleanNote } : {}),
     };
     setActivePickerSectionId(null);
@@ -861,8 +1192,13 @@ export function SeguimientoDetailModal({
               ...sec,
               pdfs: sec.pdfs.map((p) => {
                 if (p.id !== pdfId) return p;
-                const { note: _removed, ...rest } = p;
-                return cleanNote ? { ...rest, note: cleanNote } : rest;
+                const copy: DrivePdfRef = { ...p };
+                if (cleanNote) {
+                  copy.note = cleanNote;
+                } else {
+                  delete copy.note;
+                }
+                return copy;
               }),
             }
           : sec
@@ -896,19 +1232,123 @@ export function SeguimientoDetailModal({
     });
   };
 
-  const filteredDriveProformaPdfs = useMemo(() => {
-    const list = driveCatalog?.proformasPdfs ?? [];
-    const q = normalizeSectionTitleKey(proformaPdfSearch);
-    if (!q) return list;
-    return list.filter((p) => normalizeSectionTitleKey(p.name).includes(q));
-  }, [driveCatalog, proformaPdfSearch]);
+  const proformasRootNode = useMemo<DriveFolderNode>(
+    () =>
+      driveCatalog?.proformasTree ?? {
+        id: DRIVE_PROFORMAS_PDF_FOLDER_ID,
+        name: 'Carpeta Drive',
+        folders: [],
+        files: driveCatalog?.proformasPdfs ?? [],
+        hasLoadedChildren: Boolean(driveCatalog),
+      },
+    [driveCatalog]
+  );
 
-  const filteredDriveOperationalPdfs = useMemo(() => {
-    const list = driveCatalog?.operationalPdfs ?? [];
+  useEffect(() => {
+    setProformaFolderPath((prev) => {
+      if (prev.length === 0) {
+        return [{ id: proformasRootNode.id, name: proformasRootNode.name }];
+      }
+      const next = prev.map((c, idx) => {
+        if (idx === 0) {
+          return { id: proformasRootNode.id, name: proformasRootNode.name };
+        }
+        const live = findDriveFolderNodeById(proformasRootNode, c.id);
+        return live ? { id: live.id, name: live.name } : c;
+      });
+      const changed = next.some(
+        (c, idx) => c.id !== prev[idx]?.id || c.name !== prev[idx]?.name
+      );
+      return changed ? next : prev;
+    });
+  }, [proformasRootNode]);
+
+  const currentProformaFolder = useMemo(() => {
+    const active = proformaFolderPath[proformaFolderPath.length - 1];
+    return (
+      (active ? findDriveFolderNodeById(proformasRootNode, active.id) : null) ??
+      proformasRootNode
+    );
+  }, [proformasRootNode, proformaFolderPath]);
+
+  const searchedProformaPdfs = useMemo(() => {
+    const q = normalizeSectionTitleKey(proformaPdfSearch);
+    if (!q) return [];
+    const withPaths = flattenDriveTreeFilesWithPaths(proformasRootNode);
+    const matched = withPaths.filter((entry) =>
+      normalizeSectionTitleKey(entry.pdf.name).includes(q)
+    );
+    if (matched.length > 0) return matched;
+    return (driveCatalog?.proformasPdfs ?? [])
+      .filter((p) => normalizeSectionTitleKey(p.name).includes(q))
+      .map((pdf) => ({ pdf, folderPath: proformasRootNode.name }));
+  }, [proformasRootNode, driveCatalog?.proformasPdfs, proformaPdfSearch]);
+
+  const operativosRootNode = useMemo<DriveFolderNode>(
+    () =>
+      driveCatalog?.operativosTree ?? {
+        id: DRIVE_OPERATIONAL_PDF_FOLDER_ID,
+        name: 'Carpeta Drive',
+        folders: [],
+        files: driveCatalog?.operationalPdfs ?? [],
+        hasLoadedChildren: Boolean(driveCatalog),
+      },
+    [driveCatalog]
+  );
+
+  useEffect(() => {
+    setOperationalFolderPath((prev) => {
+      if (prev.length === 0) {
+        return [{ id: operativosRootNode.id, name: operativosRootNode.name }];
+      }
+      const next = prev.map((c, idx) => {
+        if (idx === 0) {
+          return { id: operativosRootNode.id, name: operativosRootNode.name };
+        }
+        const live = findDriveFolderNodeById(operativosRootNode, c.id);
+        return live ? { id: live.id, name: live.name } : c;
+      });
+      const changed = next.some(
+        (c, idx) => c.id !== prev[idx]?.id || c.name !== prev[idx]?.name
+      );
+      return changed ? next : prev;
+    });
+  }, [operativosRootNode]);
+
+  const currentOperationalFolder = useMemo(() => {
+    const active = operationalFolderPath[operationalFolderPath.length - 1];
+    return (
+      (active ? findDriveFolderNodeById(operativosRootNode, active.id) : null) ??
+      operativosRootNode
+    );
+  }, [operativosRootNode, operationalFolderPath]);
+
+  const searchedOperationalPdfs = useMemo(() => {
     const q = normalizeSectionTitleKey(operationalPdfSearch);
-    if (!q) return list;
-    return list.filter((p) => normalizeSectionTitleKey(p.name).includes(q));
-  }, [driveCatalog, operationalPdfSearch]);
+    if (!q) return [];
+    const withPaths = flattenDriveTreeFilesWithPaths(operativosRootNode);
+    const matched = withPaths.filter((entry) =>
+      normalizeSectionTitleKey(entry.pdf.name).includes(q)
+    );
+    if (matched.length > 0) return matched;
+    return (driveCatalog?.operationalPdfs ?? [])
+      .filter((p) => normalizeSectionTitleKey(p.name).includes(q))
+      .map((pdf) => ({ pdf, folderPath: operativosRootNode.name }));
+  }, [operativosRootNode, driveCatalog?.operationalPdfs, operationalPdfSearch]);
+
+  const handleEnterProformaSubfolder = async (sub: DriveFolderNode) => {
+    setProformaFolderPath((prev) => [...prev, { id: sub.id, name: sub.name }]);
+    if (!sub.hasLoadedChildren && onLoadDriveSubfolder) {
+      await onLoadDriveSubfolder(sub.id, 'proformas', sub.name);
+    }
+  };
+
+  const handleEnterOperationalSubfolder = async (sub: DriveFolderNode) => {
+    setOperationalFolderPath((prev) => [...prev, { id: sub.id, name: sub.name }]);
+    if (!sub.hasLoadedChildren && onLoadDriveSubfolder) {
+      await onLoadDriveSubfolder(sub.id, 'operativos', sub.name);
+    }
+  };
 
   const primaryTotals = computeProformaTotals(primaryRecord.data);
   const primaryTotalVal =
@@ -1236,7 +1676,7 @@ export function SeguimientoDetailModal({
               >
                 <ListChecks className="h-3.5 w-3.5" />
                 <span>
-                  Acciones / Hitos (
+                  Acciones (
                   {pendingActionsCount > 0
                     ? `${pendingActionsCount} pend.`
                     : effectiveFollowUp.actions.length}
@@ -1272,12 +1712,12 @@ export function SeguimientoDetailModal({
                 onClick={() => setRightTab('pdfs')}
                 className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                   rightTab === 'pdfs'
-                    ? 'bg-[#8C5A32] text-white dark:bg-[#C68B59] dark:text-zinc-950'
+                    ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
                     : 'text-zinc-600 hover:bg-zinc-200/60 dark:text-zinc-300 dark:hover:bg-zinc-800'
                 }`}
               >
                 <FileText className="h-3.5 w-3.5" />
-                <span>PDFs Drive ({linkedPdfsCount})</span>
+                <span>Documentos ({linkedPdfsCount})</span>
               </button>
             </div>
 
@@ -1420,16 +1860,16 @@ export function SeguimientoDetailModal({
                 </div>
               )}
 
-              {/* TAB: ACCIONES / HITOS */}
+              {/* TAB: ACCIONES */}
               {rightTab === 'acciones' && (
                 <div className="space-y-4">
                   <div>
                     <h4 className="font-display text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                      Acciones / Hitos ({effectiveFollowUp.actions.length})
+                      Acciones ({effectiveFollowUp.actions.length})
                     </h4>
                     <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                      Registra entregables, hitos operativos, aprobaciones y
-                      avances comerciales clave.
+                      Registra acciones de seguimiento, asóciales un recordatorio,
+                      duplica rápidamente o referencia un documento de esta proforma.
                     </p>
                   </div>
 
@@ -1441,7 +1881,7 @@ export function SeguimientoDetailModal({
                       type="text"
                       value={newActionTitle}
                       onChange={(e) => setNewActionTitle(e.target.value)}
-                      placeholder="Ej: Aprobación de planos, toma de medidas, envío de muestras..."
+                      placeholder="Ej: Enviar planos ajustados, confirmar aprobación o revisar pago..."
                       className="w-full rounded-md border border-[#DCDAD3] bg-white px-2.5 py-1.5 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                     />
                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
@@ -1450,7 +1890,7 @@ export function SeguimientoDetailModal({
                           htmlFor="seg-action-date"
                           className="mb-0.5 block text-[10.5px] font-semibold text-zinc-600 dark:text-zinc-400"
                         >
-                          Fecha hito (opc.)
+                          Fecha objetivo (opc.)
                         </label>
                         <input
                           id="seg-action-date"
@@ -1501,6 +1941,107 @@ export function SeguimientoDetailModal({
                         </select>
                       </div>
                     </div>
+
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      <div>
+                        <label
+                          htmlFor="seg-action-doc"
+                          className="mb-0.5 flex items-center justify-between text-[10.5px] font-semibold text-zinc-600 dark:text-zinc-400"
+                        >
+                          <span>Documento de la proforma (opc.)</span>
+                          {availableProformaDocuments.length === 0 && (
+                            <button
+                              type="button"
+                              onClick={() => setRightTab('pdfs')}
+                              className="text-[10px] font-semibold text-[#8C5A32] underline hover:opacity-80 dark:text-[#D59B69] cursor-pointer"
+                            >
+                              Ir a Documentos
+                            </button>
+                          )}
+                        </label>
+                        <select
+                          id="seg-action-doc"
+                          value={newActionDocumentId}
+                          onChange={(e) =>
+                            setNewActionDocumentId(e.target.value)
+                          }
+                          className="w-full rounded-md border border-[#DCDAD3] bg-white px-2 py-1 text-xs text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                        >
+                          <option value="">
+                            {availableProformaDocuments.length === 0
+                              ? 'Sin documentos en esta proforma aún'
+                              : 'Sin documento asociado'}
+                          </option>
+                          {availableProformaDocuments.map((entry) => (
+                            <option key={entry.pdf.id} value={entry.pdf.id}>
+                              {entry.pdf.name} ({entry.sourceLabel})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-1.5">
+                        <div>
+                          <label
+                            htmlFor="seg-action-rem-date"
+                            className="mb-0.5 block truncate text-[10.5px] font-semibold text-zinc-600 dark:text-zinc-400"
+                          >
+                            Recordatorio (opc.)
+                          </label>
+                          <input
+                            id="seg-action-rem-date"
+                            type="date"
+                            value={newActionReminderDate}
+                            onChange={(e) =>
+                              setNewActionReminderDate(e.target.value)
+                            }
+                            className="w-full rounded-md border border-[#DCDAD3] bg-white px-1.5 py-1 text-[11px] text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                          />
+                        </div>
+                        <div>
+                          <label
+                            htmlFor="seg-action-rem-time"
+                            className="mb-0.5 block truncate text-[10.5px] font-semibold text-zinc-600 dark:text-zinc-400"
+                          >
+                            Hora (opc.)
+                          </label>
+                          <input
+                            id="seg-action-rem-time"
+                            type="time"
+                            value={newActionReminderTime}
+                            onChange={(e) =>
+                              setNewActionReminderTime(e.target.value)
+                            }
+                            disabled={!newActionReminderDate}
+                            className="w-full rounded-md border border-[#DCDAD3] bg-white px-1.5 py-1 text-[11px] text-zinc-900 focus:border-[#8C5A32] focus:outline-none disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                          />
+                        </div>
+                        <div>
+                          <label
+                            htmlFor="seg-action-rem-freq"
+                            className="mb-0.5 block truncate text-[10.5px] font-semibold text-zinc-600 dark:text-zinc-400"
+                          >
+                            Aviso
+                          </label>
+                          <select
+                            id="seg-action-rem-freq"
+                            value={newActionReminderFreq}
+                            disabled={!newActionReminderDate}
+                            onChange={(e) =>
+                              setNewActionReminderFreq(
+                                e.target.value as ReminderNotifyFrequency
+                              )
+                            }
+                            className="w-full rounded-md border border-[#DCDAD3] bg-white px-1.5 py-1 text-[11px] text-zinc-900 focus:border-[#8C5A32] focus:outline-none disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                          >
+                            <option value="day_before">Día antes</option>
+                            <option value="same_day">Mismo día</option>
+                            <option value="never">Nunca</option>
+                          </select>
+                        </div>
+                      </div>
+                    </div>
+
                     <div className="flex justify-end">
                       <button
                         type="submit"
@@ -1508,7 +2049,7 @@ export function SeguimientoDetailModal({
                         className="inline-flex items-center gap-1.5 rounded-md bg-[#8C5A32] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#734827] disabled:opacity-45 cursor-pointer dark:bg-[#C68B59] dark:text-zinc-950"
                       >
                         <Plus className="h-3.5 w-3.5" />
-                        <span>Agregar acción / hito</span>
+                        <span>Agregar acción</span>
                       </button>
                     </div>
                   </form>
@@ -1516,18 +2057,32 @@ export function SeguimientoDetailModal({
                   <div className="space-y-2">
                     {effectiveFollowUp.actions.length === 0 ? (
                       <div className="rounded-lg border border-dashed border-[#DCDAD3] bg-[#FAF9F6] px-3 py-6 text-center text-xs text-zinc-500 dark:border-zinc-700 dark:bg-zinc-800/40 dark:text-zinc-400">
-                        Sin acciones o hitos registrados todavía.
+                        Sin acciones registradas todavía.
                       </div>
                     ) : (
                       effectiveFollowUp.actions.map((action) => {
                         const isEditing = editingActionId === action.id;
+                        const isEditingReminder =
+                          actionReminderEditorId === action.id;
                         const statusMeta = ACTION_STATUS_META[action.status];
+                        const linkedReminder =
+                          (action.reminderId
+                            ? effectiveFollowUp.reminders.find(
+                                (r) => r.id === action.reminderId
+                              )
+                            : undefined) ??
+                          effectiveFollowUp.reminders.find(
+                            (r) => r.actionId === action.id
+                          );
+                        const linkedDocEntry = action.documentId
+                          ? availableDocumentsById.get(action.documentId)
+                          : undefined;
                         return (
                           <div
                             key={action.id}
                             className={`rounded-lg border p-3 text-xs ${
                               action.status === 'done'
-                                ? 'border-[#E5E4DF] bg-zinc-50/80 opacity-80 dark:border-zinc-800 dark:bg-zinc-800/30'
+                                ? 'border-[#E5E4DF] bg-zinc-50/80 opacity-85 dark:border-zinc-800 dark:bg-zinc-800/30'
                                 : 'border-[#E5E4DF] bg-white dark:border-zinc-800 dark:bg-zinc-800/60'
                             }`}
                           >
@@ -1541,7 +2096,7 @@ export function SeguimientoDetailModal({
                                   }
                                   className="w-full rounded-md border border-[#DCDAD3] bg-white px-2.5 py-1.5 text-xs text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                                 />
-                                <div className="grid grid-cols-2 gap-2">
+                                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                                   <input
                                     type="date"
                                     value={editingActionDate}
@@ -1559,6 +2114,26 @@ export function SeguimientoDetailModal({
                                     placeholder="Responsable..."
                                     className="w-full rounded-md border border-[#DCDAD3] bg-white px-2 py-1 text-xs text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                                   />
+                                  <select
+                                    aria-label="Documento de la proforma"
+                                    value={editingActionDocumentId}
+                                    onChange={(e) =>
+                                      setEditingActionDocumentId(e.target.value)
+                                    }
+                                    className="w-full rounded-md border border-[#DCDAD3] bg-white px-2 py-1 text-xs text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                                  >
+                                    <option value="">
+                                      Sin documento asociado
+                                    </option>
+                                    {availableProformaDocuments.map((entry) => (
+                                      <option
+                                        key={entry.pdf.id}
+                                        value={entry.pdf.id}
+                                      >
+                                        {entry.pdf.name} ({entry.sourceLabel})
+                                      </option>
+                                    ))}
+                                  </select>
                                 </div>
                                 <div className="flex justify-end gap-1.5">
                                   <button
@@ -1656,6 +2231,94 @@ export function SeguimientoDetailModal({
                                             {action.responsible}
                                           </span>
                                         )}
+                                        {(linkedReminder ||
+                                          action.reminderDate) && (
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              openActionReminderEditor(action)
+                                            }
+                                            className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10.5px] font-medium cursor-pointer ${
+                                              linkedReminder?.completed
+                                                ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300'
+                                                : 'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200'
+                                            }`}
+                                          >
+                                            <BellRing className="h-3 w-3" />
+                                            <span className="tabular-nums">
+                                              {formatDateSpanish(
+                                                linkedReminder?.dueDate ??
+                                                  action.reminderDate ??
+                                                  ''
+                                              )}
+                                              {(linkedReminder?.dueTime ??
+                                              action.reminderTime)
+                                                ? ` · ${
+                                                    linkedReminder?.dueTime ??
+                                                    action.reminderTime
+                                                  }`
+                                                : ''}
+                                            </span>
+                                          </button>
+                                        )}
+                                      </div>
+
+                                      {/* Selector rápido de documento asociado de esta proforma */}
+                                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                                        <FileText className="h-3 w-3 shrink-0 text-zinc-400" />
+                                        <select
+                                          aria-label={`Documento vinculado a ${action.title}`}
+                                          value={action.documentId ?? ''}
+                                          disabled={isSaving}
+                                          onChange={(e) =>
+                                            void handleChangeActionDocument(
+                                              action.id,
+                                              e.target.value
+                                            )
+                                          }
+                                          className="max-w-[260px] rounded border border-[#DCDAD3] bg-[#FAF9F6] px-1.5 py-0.5 text-[10.5px] text-zinc-700 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 cursor-pointer"
+                                        >
+                                          <option value="">
+                                            {availableProformaDocuments.length ===
+                                            0
+                                              ? 'Sin documentos en esta proforma'
+                                              : 'Vincular documento de proforma...'}
+                                          </option>
+                                          {availableProformaDocuments.map(
+                                            (entry) => (
+                                              <option
+                                                key={entry.pdf.id}
+                                                value={entry.pdf.id}
+                                              >
+                                                {entry.pdf.name} (
+                                                {entry.sourceLabel})
+                                              </option>
+                                            )
+                                          )}
+                                          {action.documentId &&
+                                            !linkedDocEntry &&
+                                            action.documentName && (
+                                              <option value={action.documentId}>
+                                                {action.documentName}
+                                              </option>
+                                            )}
+                                        </select>
+                                        {linkedDocEntry && (
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              setViewerPdf({
+                                                pdf: linkedDocEntry.pdf,
+                                                sourceLabel:
+                                                  linkedDocEntry.sourceLabel,
+                                              })
+                                            }
+                                            className="inline-flex items-center gap-1 rounded border border-[#DCDAD3] bg-white px-1.5 py-0.5 text-[10.5px] font-semibold text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
+                                          >
+                                            <Eye className="h-3 w-3" />
+                                            <span>Ver PDF</span>
+                                          </button>
+                                        )}
                                       </div>
                                     </div>
                                   </div>
@@ -1663,7 +2326,40 @@ export function SeguimientoDetailModal({
                                     <button
                                       type="button"
                                       disabled={isSaving}
+                                      onClick={() =>
+                                        openActionReminderEditor(action)
+                                      }
+                                      title={
+                                        linkedReminder || action.reminderDate
+                                          ? 'Editar recordatorio ligado'
+                                          : 'Asociar o crear recordatorio'
+                                      }
+                                      aria-label="Asociar o crear recordatorio"
+                                      className={`rounded p-1 cursor-pointer ${
+                                        linkedReminder || action.reminderDate
+                                          ? 'text-[#8C5A32] hover:bg-[#FAF6F1] dark:text-[#D59B69] dark:hover:bg-zinc-700'
+                                          : 'text-zinc-400 hover:bg-zinc-200/70 hover:text-zinc-700 dark:hover:bg-zinc-700 dark:hover:text-zinc-200'
+                                      }`}
+                                    >
+                                      <BellRing className="h-3.5 w-3.5" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={isSaving}
+                                      onClick={() =>
+                                        void handleDuplicateAction(action)
+                                      }
+                                      title="Duplicar acción y editar"
+                                      aria-label="Duplicar acción"
+                                      className="rounded p-1 text-zinc-400 hover:bg-zinc-200/70 hover:text-zinc-700 dark:hover:bg-zinc-700 dark:hover:text-zinc-200 cursor-pointer"
+                                    >
+                                      <CopyPlus className="h-3.5 w-3.5" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={isSaving}
                                       onClick={() => {
+                                        setActionReminderEditorId(null);
                                         setEditingActionId(action.id);
                                         setEditingActionTitle(action.title);
                                         setEditingActionDate(
@@ -1672,9 +2368,12 @@ export function SeguimientoDetailModal({
                                         setEditingActionResponsible(
                                           action.responsible ?? ''
                                         );
+                                        setEditingActionDocumentId(
+                                          action.documentId ?? ''
+                                        );
                                       }}
-                                      title="Editar acción / hito"
-                                      aria-label="Editar acción / hito"
+                                      title="Editar acción"
+                                      aria-label="Editar acción"
                                       className="rounded p-1 text-zinc-400 hover:bg-zinc-200/70 hover:text-zinc-700 dark:hover:bg-zinc-700 dark:hover:text-zinc-200 cursor-pointer"
                                     >
                                       <Edit3 className="h-3.5 w-3.5" />
@@ -1685,14 +2384,176 @@ export function SeguimientoDetailModal({
                                       onClick={() =>
                                         void handleDeleteAction(action.id)
                                       }
-                                      title="Eliminar acción / hito"
-                                      aria-label="Eliminar acción / hito"
+                                      title="Eliminar acción"
+                                      aria-label="Eliminar acción"
                                       className="rounded p-1 text-zinc-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/60 dark:hover:text-red-400 cursor-pointer"
                                     >
                                       <Trash2 className="h-3.5 w-3.5" />
                                     </button>
                                   </div>
                                 </div>
+
+                                {isEditingReminder && (
+                                  <div className="mt-2.5 space-y-2 rounded-md border border-[#DCDAD3] bg-[#FAF9F6] p-2.5 dark:border-zinc-700 dark:bg-zinc-900">
+                                    <div className="flex items-center justify-between gap-2">
+                                      <span className="text-[11px] font-semibold text-zinc-800 dark:text-zinc-200">
+                                        Recordatorio de seguimiento para esta
+                                        acción
+                                      </span>
+                                      {(linkedReminder ||
+                                        action.reminderDate) && (
+                                        <button
+                                          type="button"
+                                          disabled={isSaving}
+                                          onClick={() =>
+                                            void handleUnlinkActionReminder(
+                                              action.id
+                                            )
+                                          }
+                                          className="text-[10.5px] font-medium text-red-600 hover:underline dark:text-red-400 cursor-pointer"
+                                        >
+                                          Quitar vínculo
+                                        </button>
+                                      )}
+                                    </div>
+
+                                    {effectiveFollowUp.reminders.length > 0 && (
+                                      <div>
+                                        <label
+                                          htmlFor={`act-rem-existing-${action.id}`}
+                                          className="mb-0.5 block text-[10px] font-semibold text-zinc-500"
+                                        >
+                                          Asociar recordatorio existente o crear
+                                          nuevo
+                                        </label>
+                                        <select
+                                          id={`act-rem-existing-${action.id}`}
+                                          value={actionReminderExistingId}
+                                          onChange={(e) => {
+                                            const val = e.target.value;
+                                            setActionReminderExistingId(val);
+                                            const picked =
+                                              effectiveFollowUp.reminders.find(
+                                                (r) => r.id === val
+                                              );
+                                            if (picked) {
+                                              setActionReminderText(picked.text);
+                                              setActionReminderDate(
+                                                picked.dueDate
+                                              );
+                                              setActionReminderTime(
+                                                picked.dueTime ?? ''
+                                              );
+                                              setActionReminderFreq(
+                                                picked.notifyFrequency ??
+                                                  'same_day'
+                                              );
+                                            }
+                                          }}
+                                          className="w-full rounded border border-[#DCDAD3] bg-white px-2 py-1 text-[11px] text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                                        >
+                                          <option value="">
+                                            + Crear o editar recordatorio propio
+                                          </option>
+                                          {effectiveFollowUp.reminders.map(
+                                            (rem) => (
+                                              <option
+                                                key={rem.id}
+                                                value={rem.id}
+                                              >
+                                                {rem.text} (
+                                                {formatDateSpanish(rem.dueDate)}
+                                                )
+                                              </option>
+                                            )
+                                          )}
+                                        </select>
+                                      </div>
+                                    )}
+
+                                    {!actionReminderExistingId && (
+                                      <>
+                                        <input
+                                          type="text"
+                                          value={actionReminderText}
+                                          onChange={(e) =>
+                                            setActionReminderText(
+                                              e.target.value
+                                            )
+                                          }
+                                          placeholder="Texto del recordatorio..."
+                                          className="w-full rounded border border-[#DCDAD3] bg-white px-2 py-1 text-[11px] text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                                        />
+                                        <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-3">
+                                          <input
+                                            type="date"
+                                            value={actionReminderDate}
+                                            onChange={(e) =>
+                                              setActionReminderDate(
+                                                e.target.value
+                                              )
+                                            }
+                                            className="w-full rounded border border-[#DCDAD3] bg-white px-2 py-1 text-[11px] text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                                          />
+                                          <input
+                                            type="time"
+                                            value={actionReminderTime}
+                                            onChange={(e) =>
+                                              setActionReminderTime(
+                                                e.target.value
+                                              )
+                                            }
+                                            className="w-full rounded border border-[#DCDAD3] bg-white px-2 py-1 text-[11px] text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                                          />
+                                          <select
+                                            value={actionReminderFreq}
+                                            onChange={(e) =>
+                                              setActionReminderFreq(
+                                                e.target
+                                                  .value as ReminderNotifyFrequency
+                                              )
+                                            }
+                                            className="w-full rounded border border-[#DCDAD3] bg-white px-2 py-1 text-[11px] text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                                          >
+                                            <option value="day_before">
+                                              Día antes
+                                            </option>
+                                            <option value="same_day">
+                                              Mismo día
+                                            </option>
+                                            <option value="never">Nunca</option>
+                                          </select>
+                                        </div>
+                                      </>
+                                    )}
+
+                                    <div className="flex justify-end gap-1.5">
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setActionReminderEditorId(null)
+                                        }
+                                        className="rounded border border-[#DCDAD3] bg-white px-2 py-1 text-[10.5px] font-medium text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 cursor-pointer"
+                                      >
+                                        Cancelar
+                                      </button>
+                                      <button
+                                        type="button"
+                                        disabled={
+                                          isSaving ||
+                                          (!actionReminderExistingId &&
+                                            !actionReminderDate.trim())
+                                        }
+                                        onClick={() =>
+                                          void handleSaveActionReminder(action)
+                                        }
+                                        className="rounded bg-[#8C5A32] px-2.5 py-1 text-[10.5px] font-semibold text-white hover:bg-[#734827] disabled:opacity-45 cursor-pointer"
+                                      >
+                                        Guardar recordatorio
+                                      </button>
+                                    </div>
+                                  </div>
+                                )}
                               </>
                             )}
                           </div>
@@ -2002,14 +2863,14 @@ export function SeguimientoDetailModal({
                 </div>
               )}
 
-              {/* TAB: PDFs DE GOOGLE DRIVE */}
+              {/* TAB: DOCUMENTOS */}
               {rightTab === 'pdfs' && (
                 <div className="space-y-5">
                   {/* Barra de conexión / recarga de Drive vía Apps Script (?action=listDrivePdfs) */}
                   <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#E5E4DF] bg-[#FAF9F6] px-3.5 py-2.5 dark:border-zinc-800 dark:bg-zinc-800/50">
                     <div>
                       <p className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
-                        Archivos PDF en Google Drive
+                        Documentos en Google Drive
                       </p>
                       <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
                         Solo se guardan referencias ligeras (id, name,
@@ -2030,8 +2891,8 @@ export function SeguimientoDetailModal({
                       />
                       <span>
                         {isLoadingDriveCatalog
-                          ? 'Cargando Drive...'
-                          : 'Actualizar lista Drive'}
+                          ? 'Cargando carpetas...'
+                          : 'Actualizar carpetas'}
                       </span>
                     </button>
                   </div>
@@ -2039,7 +2900,7 @@ export function SeguimientoDetailModal({
                   {!hasAppsScriptUrl && (
                     <div className="rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2.5 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">
                       Configura primero la URL de Google Apps Script en Integración
-                      para listar PDFs de Drive.
+                      para consultar documentos de Drive.
                     </div>
                   )}
 
@@ -2050,35 +2911,47 @@ export function SeguimientoDetailModal({
                     </div>
                   )}
 
-                  {/* ORIGEN 1: Proformas PDF (1TxhCJ1R6_roVP4y8uhOID9cALmHlZ3QO) */}
+                  {/* ORIGEN 1: Carpeta raíz 1 de Drive */}
                   <section className="rounded-xl border border-[#E5E4DF] bg-white p-4 dark:border-zinc-800 dark:bg-zinc-950/50">
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div>
                         <div className="flex flex-wrap items-center gap-2">
                           <FileText className="h-4 w-4 text-[#8C5A32] dark:text-[#D59B69]" />
                           <h4 className="font-display text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                            Proformas PDF (Cotización final emitida)
+                            {proformasRootNode.name}
                           </h4>
                         </div>
                         <p className="mt-0.5 font-mono text-[10.5px] text-zinc-400">
-                          Carpeta Drive: {DRIVE_PROFORMAS_PDF_FOLDER_ID}
+                          ID: {proformasRootNode.id}
                         </p>
                       </div>
                       <button
                         type="button"
                         onClick={() => {
-                          setShowProformaPdfPicker((prev) => !prev);
+                          setShowProformaPdfPicker((prev) => {
+                            const next = !prev;
+                            if (next) {
+                              setProformaFolderPath([
+                                {
+                                  id: proformasRootNode.id,
+                                  name: proformasRootNode.name,
+                                },
+                              ]);
+                              setProformaPdfSearch('');
+                            }
+                            return next;
+                          });
                           if (!driveCatalog && hasAppsScriptUrl && !isLoadingDriveCatalog) {
                             onRefreshDriveCatalog();
                           }
                         }}
-                        className="inline-flex items-center gap-1 rounded-md border border-[#8C5A32]/40 bg-[#FAF6F1] px-2.5 py-1 text-xs font-semibold text-[#8C5A32] hover:bg-[#F3EBE1] dark:border-[#C68B59]/40 dark:bg-zinc-800 dark:text-[#D59B69] cursor-pointer"
+                        className="inline-flex items-center gap-1 rounded-md border border-[#DCDAD3] bg-[#FAF9F6] px-2.5 py-1 text-xs font-semibold text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
                       >
                         <Plus className="h-3.5 w-3.5" />
                         <span>
                           {showProformaPdfPicker
                             ? 'Cerrar selector'
-                            : 'Vincular Proforma PDF'}
+                            : 'Vincular documento'}
                         </span>
                       </button>
                     </div>
@@ -2140,7 +3013,7 @@ export function SeguimientoDetailModal({
                                     onClick={() =>
                                       setViewerPdf({
                                         pdf,
-                                        sourceLabel: 'Proformas PDF',
+                                        sourceLabel: proformasRootNode.name,
                                       })
                                     }
                                     className="inline-flex items-center gap-1 rounded border border-[#DCDAD3] bg-white px-2 py-1 text-[11px] font-semibold text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
@@ -2217,91 +3090,227 @@ export function SeguimientoDetailModal({
                       )}
                     </div>
 
-                    {/* Selector buscable de Drive para Proformas PDF */}
+                    {/* Selector buscable y navegable por subcarpetas para Proformas PDF */}
                     {showProformaPdfPicker && (
-                      <div className="mt-3 rounded-lg border border-[#DCDAD3] bg-[#FAF9F6] p-3 dark:border-zinc-700 dark:bg-zinc-900">
-                        <div className="relative mb-2">
+                      <div className="mt-3 space-y-2 rounded-lg border border-[#DCDAD3] bg-[#FAF9F6] p-3 dark:border-zinc-700 dark:bg-zinc-900">
+                        <div className="relative">
                           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400" />
                           <input
                             type="text"
                             value={proformaPdfSearch}
                             onChange={(e) => setProformaPdfSearch(e.target.value)}
-                            placeholder="Buscar archivo PDF en carpeta Proformas..."
+                            placeholder={`Buscar archivo PDF en ${proformasRootNode.name}...`}
                             className="w-full rounded-md border border-[#DCDAD3] bg-white py-1.5 pl-8 pr-3 text-xs text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                           />
                         </div>
-                        <div className="max-h-48 overflow-y-auto space-y-1 pr-1">
+
+                        {!proformaPdfSearch.trim() && (
+                          <div className="flex flex-wrap items-center gap-1 rounded border border-[#E5E4DF] bg-white px-2.5 py-1.5 text-[11px] dark:border-zinc-800 dark:bg-zinc-950">
+                            {proformaFolderPath.length > 1 && (
+                              <button
+                                type="button"
+                                disabled={isLoadingDriveCatalog}
+                                onClick={() =>
+                                  setProformaFolderPath((prev) =>
+                                    prev.length > 1 ? prev.slice(0, -1) : prev
+                                  )
+                                }
+                                className="mr-1 inline-flex items-center gap-1 rounded border border-[#DCDAD3] bg-[#FAF9F6] px-1.5 py-0.5 text-[10.5px] font-semibold text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
+                              >
+                                <ArrowLeft className="h-3 w-3" />
+                                <span>Volver</span>
+                              </button>
+                            )}
+                            {proformaFolderPath.map((crumb, idx) => {
+                              const isLast = idx === proformaFolderPath.length - 1;
+                              const liveName =
+                                findDriveFolderNodeById(
+                                  proformasRootNode,
+                                  crumb.id
+                                )?.name || crumb.name;
+                              return (
+                                <Fragment key={`${crumb.id}-${idx}`}>
+                                  {idx > 0 && (
+                                    <span className="text-zinc-400">/</span>
+                                  )}
+                                  <button
+                                    type="button"
+                                    disabled={isLast || isLoadingDriveCatalog}
+                                    onClick={() =>
+                                      setProformaFolderPath((prev) =>
+                                        prev.slice(0, idx + 1)
+                                      )
+                                    }
+                                    className={`rounded px-1.5 py-0.5 font-semibold ${
+                                      isLast
+                                        ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
+                                        : 'text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800 cursor-pointer'
+                                    }`}
+                                  >
+                                    {liveName}
+                                  </button>
+                                </Fragment>
+                              );
+                            })}
+                          </div>
+                        )}
+
+                        <div className="max-h-56 overflow-y-auto space-y-1 pr-1">
                           {isLoadingDriveCatalog ? (
                             <p className="py-4 text-center text-xs text-zinc-500">
-                              Consultando archivos en Google Drive...
+                              Consultando archivos y carpetas en Google Drive...
                             </p>
-                          ) : filteredDriveProformaPdfs.length === 0 ? (
+                          ) : proformaPdfSearch.trim() ? (
+                            searchedProformaPdfs.length === 0 ? (
+                              <p className="py-4 text-center text-xs text-zinc-500">
+                                No se encontraron PDFs con ese nombre.
+                              </p>
+                            ) : (
+                              searchedProformaPdfs.map(({ pdf, folderPath }) => {
+                                const alreadyLinked =
+                                  effectiveFollowUp.proformaPdfs.some(
+                                    (p) => p.id === pdf.id
+                                  );
+                                return (
+                                  <div
+                                    key={pdf.id}
+                                    className="flex items-center justify-between gap-2 rounded border border-[#E5E4DF] bg-white px-2.5 py-1.5 text-xs dark:border-zinc-800 dark:bg-zinc-950"
+                                  >
+                                    <div className="min-w-0 flex-1">
+                                      <p className="truncate font-medium text-zinc-800 dark:text-zinc-200">
+                                        {pdf.name}
+                                      </p>
+                                      {folderPath && (
+                                        <p className="truncate text-[10px] text-zinc-400">
+                                          {folderPath}
+                                        </p>
+                                      )}
+                                    </div>
+                                    <div className="flex items-center gap-1 shrink-0">
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setViewerPdf({
+                                            pdf,
+                                            sourceLabel:
+                                              folderPath ||
+                                              proformasRootNode.name,
+                                          })
+                                        }
+                                        className="rounded border border-[#DCDAD3] px-1.5 py-0.5 text-[10.5px] font-medium text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 cursor-pointer"
+                                      >
+                                        Vista
+                                      </button>
+                                      <button
+                                        type="button"
+                                        disabled={alreadyLinked || isSaving}
+                                        onClick={() =>
+                                          void handleLinkProformaPdf(pdf)
+                                        }
+                                        className={`rounded px-2 py-0.5 text-[10.5px] font-semibold cursor-pointer ${
+                                          alreadyLinked
+                                            ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
+                                            : 'bg-[#8C5A32] text-white hover:bg-[#734827] dark:bg-[#C68B59] dark:text-zinc-950'
+                                        }`}
+                                      >
+                                        {alreadyLinked ? 'Vinculado' : 'Vincular'}
+                                      </button>
+                                    </div>
+                                  </div>
+                                );
+                              })
+                            )
+                          ) : currentProformaFolder.folders.length === 0 &&
+                            currentProformaFolder.files.length === 0 ? (
                             <p className="py-4 text-center text-xs text-zinc-500">
-                              No se encontraron PDFs en esta carpeta.
+                              No se encontraron subcarpetas ni PDFs en esta carpeta.
                             </p>
                           ) : (
-                            filteredDriveProformaPdfs.map((pdf) => {
-                              const alreadyLinked =
-                                effectiveFollowUp.proformaPdfs.some(
-                                  (p) => p.id === pdf.id
-                                );
-                              return (
-                                <div
-                                  key={pdf.id}
-                                  className="flex items-center justify-between gap-2 rounded border border-[#E5E4DF] bg-white px-2.5 py-1.5 text-xs dark:border-zinc-800 dark:bg-zinc-950"
+                            <>
+                              {currentProformaFolder.folders.map((sub) => (
+                                <button
+                                  key={sub.id}
+                                  type="button"
+                                  onClick={() =>
+                                    void handleEnterProformaSubfolder(sub)
+                                  }
+                                  className="flex w-full items-center justify-between gap-2 rounded border border-[#E5E4DF] bg-white px-2.5 py-1.5 text-left text-xs hover:border-[#8C5A32]/50 hover:bg-[#FAF6F1] dark:border-zinc-800 dark:bg-zinc-950 dark:hover:bg-zinc-800 cursor-pointer"
                                 >
-                                  <span className="truncate font-medium text-zinc-800 dark:text-zinc-200">
-                                    {pdf.name}
+                                  <span className="flex min-w-0 items-center gap-2 font-medium text-zinc-800 dark:text-zinc-200">
+                                    <Folder className="h-3.5 w-3.5 shrink-0 text-[#8C5A32] dark:text-[#D59B69]" />
+                                    <span className="truncate">{sub.name}</span>
                                   </span>
-                                  <div className="flex items-center gap-1 shrink-0">
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        setViewerPdf({
-                                          pdf,
-                                          sourceLabel: 'Proformas PDF',
-                                        })
-                                      }
-                                      className="rounded border border-[#DCDAD3] px-1.5 py-0.5 text-[10.5px] font-medium text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 cursor-pointer"
-                                    >
-                                      Vista
-                                    </button>
-                                    <button
-                                      type="button"
-                                      disabled={alreadyLinked || isSaving}
-                                      onClick={() =>
-                                        void handleLinkProformaPdf(pdf)
-                                      }
-                                      className={`rounded px-2 py-0.5 text-[10.5px] font-semibold cursor-pointer ${
-                                        alreadyLinked
-                                          ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
-                                          : 'bg-[#8C5A32] text-white hover:bg-[#734827] dark:bg-[#C68B59] dark:text-zinc-950'
-                                      }`}
-                                    >
-                                      {alreadyLinked ? 'Vinculado' : 'Vincular'}
-                                    </button>
+                                  <span className="shrink-0 text-[10.5px] font-semibold text-[#8C5A32] dark:text-[#D59B69]">
+                                    Abrir carpeta →
+                                  </span>
+                                </button>
+                              ))}
+                              {currentProformaFolder.files.map((pdf) => {
+                                const alreadyLinked =
+                                  effectiveFollowUp.proformaPdfs.some(
+                                    (p) => p.id === pdf.id
+                                  );
+                                return (
+                                  <div
+                                    key={pdf.id}
+                                    className="flex items-center justify-between gap-2 rounded border border-[#E5E4DF] bg-white px-2.5 py-1.5 text-xs dark:border-zinc-800 dark:bg-zinc-950"
+                                  >
+                                    <span className="flex min-w-0 items-center gap-1.5 font-medium text-zinc-800 dark:text-zinc-200">
+                                      <FileText className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
+                                      <span className="truncate">{pdf.name}</span>
+                                    </span>
+                                    <div className="flex items-center gap-1 shrink-0">
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setViewerPdf({
+                                            pdf,
+                                            sourceLabel:
+                                              currentProformaFolder.name ||
+                                              proformasRootNode.name,
+                                          })
+                                        }
+                                        className="rounded border border-[#DCDAD3] px-1.5 py-0.5 text-[10.5px] font-medium text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 cursor-pointer"
+                                      >
+                                        Vista
+                                      </button>
+                                      <button
+                                        type="button"
+                                        disabled={alreadyLinked || isSaving}
+                                        onClick={() =>
+                                          void handleLinkProformaPdf(pdf)
+                                        }
+                                        className={`rounded px-2 py-0.5 text-[10.5px] font-semibold cursor-pointer ${
+                                          alreadyLinked
+                                            ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
+                                            : 'bg-[#8C5A32] text-white hover:bg-[#734827] dark:bg-[#C68B59] dark:text-zinc-950'
+                                        }`}
+                                      >
+                                        {alreadyLinked ? 'Vinculado' : 'Vincular'}
+                                      </button>
+                                    </div>
                                   </div>
-                                </div>
-                              );
-                            })
+                                );
+                              })}
+                            </>
                           )}
                         </div>
                       </div>
                     )}
                   </section>
 
-                  {/* ORIGEN 2: Documentos Operativos y Comprobantes (1hOqiq5kFa1k-344oDRGkgVn_GRpD9VwE) */}
+                  {/* ORIGEN 2: Carpeta raíz 2 de Drive */}
                   <section className="space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <div className="flex flex-wrap items-center gap-2">
                           <FolderOpen className="h-4 w-4 text-[#8C5A32] dark:text-[#D59B69]" />
                           <h4 className="font-display text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                            Documentos Operativos y Comprobantes
+                            {operativosRootNode.name}
                           </h4>
                         </div>
                         <p className="mt-0.5 font-mono text-[10.5px] text-zinc-400">
-                          Carpeta Drive: {DRIVE_OPERATIONAL_PDF_FOLDER_ID}
+                          ID: {operativosRootNode.id}
                         </p>
                       </div>
 
@@ -2389,6 +3398,13 @@ export function SeguimientoDetailModal({
                                     setActivePickerSectionId(
                                       isPickerOpen ? null : sec.id
                                     );
+                                    setOperationalFolderPath([
+                                      {
+                                        id: operativosRootNode.id,
+                                        name: operativosRootNode.name,
+                                      },
+                                    ]);
+                                    setOperationalPdfSearch('');
                                     if (
                                       !driveCatalog &&
                                       hasAppsScriptUrl &&
@@ -2571,8 +3587,8 @@ export function SeguimientoDetailModal({
                                 )}
 
                                 {isPickerOpen && (
-                                  <div className="rounded-lg border border-[#DCDAD3] bg-[#FAF9F6] p-2.5 dark:border-zinc-700 dark:bg-zinc-900">
-                                    <div className="relative mb-2">
+                                  <div className="space-y-2 rounded-lg border border-[#DCDAD3] bg-[#FAF9F6] p-2.5 dark:border-zinc-700 dark:bg-zinc-900">
+                                    <div className="relative">
                                       <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400" />
                                       <input
                                         type="text"
@@ -2586,72 +3602,242 @@ export function SeguimientoDetailModal({
                                         className="w-full rounded-md border border-[#DCDAD3] bg-white py-1 pl-8 pr-3 text-xs text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                                       />
                                     </div>
-                                    <div className="max-h-44 overflow-y-auto space-y-1 pr-1">
-                                      {isLoadingDriveCatalog ? (
-                                        <p className="py-3 text-center text-xs text-zinc-500">
-                                          Consultando documentos en Drive...
-                                        </p>
-                                      ) : filteredDriveOperationalPdfs.length ===
-                                        0 ? (
-                                        <p className="py-3 text-center text-xs text-zinc-500">
-                                          No se encontraron PDFs disponibles en la
-                                          carpeta operativa.
-                                        </p>
-                                      ) : (
-                                        filteredDriveOperationalPdfs.map(
-                                          (pdf) => {
-                                            const alreadyLinked =
-                                              sec.pdfs.some(
-                                                (p) => p.id === pdf.id
-                                              );
+
+                                    {!operationalPdfSearch.trim() && (
+                                      <div className="flex flex-wrap items-center gap-1 rounded border border-[#E5E4DF] bg-white px-2.5 py-1.5 text-[11px] dark:border-zinc-800 dark:bg-zinc-950">
+                                        {operationalFolderPath.length > 1 && (
+                                          <button
+                                            type="button"
+                                            disabled={isLoadingDriveCatalog}
+                                            onClick={() =>
+                                              setOperationalFolderPath((prev) =>
+                                                prev.length > 1
+                                                  ? prev.slice(0, -1)
+                                                  : prev
+                                              )
+                                            }
+                                            className="mr-1 inline-flex items-center gap-1 rounded border border-[#DCDAD3] bg-[#FAF9F6] px-1.5 py-0.5 text-[10.5px] font-semibold text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
+                                          >
+                                            <ArrowLeft className="h-3 w-3" />
+                                            <span>Volver</span>
+                                          </button>
+                                        )}
+                                        {operationalFolderPath.map(
+                                          (crumb, idx) => {
+                                            const isLast =
+                                              idx ===
+                                              operationalFolderPath.length - 1;
+                                            const liveName =
+                                              findDriveFolderNodeById(
+                                                operativosRootNode,
+                                                crumb.id
+                                              )?.name || crumb.name;
                                             return (
-                                              <div
-                                                key={pdf.id}
-                                                className="flex items-center justify-between gap-2 rounded border border-[#E5E4DF] bg-white px-2.5 py-1.5 text-xs dark:border-zinc-800 dark:bg-zinc-950"
+                                              <Fragment
+                                                key={`${crumb.id}-${idx}`}
                                               >
-                                                <span className="truncate font-medium text-zinc-800 dark:text-zinc-200">
-                                                  {pdf.name}
-                                                </span>
-                                                <div className="flex items-center gap-1 shrink-0">
-                                                  <button
-                                                    type="button"
-                                                    onClick={() =>
-                                                      setViewerPdf({
-                                                        pdf,
-                                                        sourceLabel: sec.title,
-                                                      })
-                                                    }
-                                                    className="rounded border border-[#DCDAD3] px-1.5 py-0.5 text-[10.5px] font-medium text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 cursor-pointer"
-                                                  >
-                                                    Vista
-                                                  </button>
-                                                  <button
-                                                    type="button"
-                                                    disabled={
-                                                      alreadyLinked || isSaving
-                                                    }
-                                                    onClick={() =>
-                                                      void handleLinkOperationalPdf(
-                                                        sec.id,
-                                                        sec.title,
-                                                        pdf
-                                                      )
-                                                    }
-                                                    className={`rounded px-2 py-0.5 text-[10.5px] font-semibold cursor-pointer ${
-                                                      alreadyLinked
-                                                        ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
-                                                        : 'bg-[#8C5A32] text-white hover:bg-[#734827] dark:bg-[#C68B59] dark:text-zinc-950'
-                                                    }`}
-                                                  >
-                                                    {alreadyLinked
-                                                      ? 'Vinculado'
-                                                      : 'Vincular'}
-                                                  </button>
-                                                </div>
-                                              </div>
+                                                {idx > 0 && (
+                                                  <span className="text-zinc-400">
+                                                    /
+                                                  </span>
+                                                )}
+                                                <button
+                                                  type="button"
+                                                  disabled={
+                                                    isLast ||
+                                                    isLoadingDriveCatalog
+                                                  }
+                                                  onClick={() =>
+                                                    setOperationalFolderPath(
+                                                      (prev) =>
+                                                        prev.slice(0, idx + 1)
+                                                    )
+                                                  }
+                                                  className={`rounded px-1.5 py-0.5 font-semibold ${
+                                                    isLast
+                                                      ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
+                                                      : 'text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800 cursor-pointer'
+                                                  }`}
+                                                >
+                                                  {liveName}
+                                                </button>
+                                              </Fragment>
                                             );
                                           }
+                                        )}
+                                      </div>
+                                    )}
+
+                                    <div className="max-h-52 overflow-y-auto space-y-1 pr-1">
+                                      {isLoadingDriveCatalog ? (
+                                        <p className="py-3 text-center text-xs text-zinc-500">
+                                          Consultando documentos y subcarpetas en
+                                          Drive...
+                                        </p>
+                                      ) : operationalPdfSearch.trim() ? (
+                                        searchedOperationalPdfs.length === 0 ? (
+                                          <p className="py-3 text-center text-xs text-zinc-500">
+                                            No se encontraron PDFs con ese nombre.
+                                          </p>
+                                        ) : (
+                                          searchedOperationalPdfs.map(
+                                            ({ pdf, folderPath }) => {
+                                              const alreadyLinked =
+                                                sec.pdfs.some(
+                                                  (p) => p.id === pdf.id
+                                                );
+                                              return (
+                                                <div
+                                                  key={pdf.id}
+                                                  className="flex items-center justify-between gap-2 rounded border border-[#E5E4DF] bg-white px-2.5 py-1.5 text-xs dark:border-zinc-800 dark:bg-zinc-950"
+                                                >
+                                                  <div className="min-w-0 flex-1">
+                                                    <p className="truncate font-medium text-zinc-800 dark:text-zinc-200">
+                                                      {pdf.name}
+                                                    </p>
+                                                    {folderPath && (
+                                                      <p className="truncate text-[10px] text-zinc-400">
+                                                        {folderPath}
+                                                      </p>
+                                                    )}
+                                                  </div>
+                                                  <div className="flex items-center gap-1 shrink-0">
+                                                    <button
+                                                      type="button"
+                                                      onClick={() =>
+                                                        setViewerPdf({
+                                                          pdf,
+                                                          sourceLabel:
+                                                            sec.title,
+                                                        })
+                                                      }
+                                                      className="rounded border border-[#DCDAD3] px-1.5 py-0.5 text-[10.5px] font-medium text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 cursor-pointer"
+                                                    >
+                                                      Vista
+                                                    </button>
+                                                    <button
+                                                      type="button"
+                                                      disabled={
+                                                        alreadyLinked ||
+                                                        isSaving
+                                                      }
+                                                      onClick={() =>
+                                                        void handleLinkOperationalPdf(
+                                                          sec.id,
+                                                          sec.title,
+                                                          pdf
+                                                        )
+                                                      }
+                                                      className={`rounded px-2 py-0.5 text-[10.5px] font-semibold cursor-pointer ${
+                                                        alreadyLinked
+                                                          ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
+                                                          : 'bg-[#8C5A32] text-white hover:bg-[#734827] dark:bg-[#C68B59] dark:text-zinc-950'
+                                                      }`}
+                                                    >
+                                                      {alreadyLinked
+                                                        ? 'Vinculado'
+                                                        : 'Vincular'}
+                                                    </button>
+                                                  </div>
+                                                </div>
+                                              );
+                                            }
+                                          )
                                         )
+                                      ) : currentOperationalFolder.folders
+                                          .length === 0 &&
+                                        currentOperationalFolder.files
+                                          .length === 0 ? (
+                                        <p className="py-3 text-center text-xs text-zinc-500">
+                                          No se encontraron subcarpetas ni PDFs
+                                          disponibles aquí.
+                                        </p>
+                                      ) : (
+                                        <>
+                                          {currentOperationalFolder.folders.map(
+                                            (sub) => (
+                                              <button
+                                                key={sub.id}
+                                                type="button"
+                                                onClick={() =>
+                                                  void handleEnterOperationalSubfolder(
+                                                    sub
+                                                  )
+                                                }
+                                                className="flex w-full items-center justify-between gap-2 rounded border border-[#E5E4DF] bg-white px-2.5 py-1.5 text-left text-xs hover:border-[#8C5A32]/50 hover:bg-[#FAF6F1] dark:border-zinc-800 dark:bg-zinc-950 dark:hover:bg-zinc-800 cursor-pointer"
+                                              >
+                                                <span className="flex min-w-0 items-center gap-2 font-medium text-zinc-800 dark:text-zinc-200">
+                                                  <Folder className="h-3.5 w-3.5 shrink-0 text-[#8C5A32] dark:text-[#D59B69]" />
+                                                  <span className="truncate">
+                                                    {sub.name}
+                                                  </span>
+                                                </span>
+                                                <span className="shrink-0 text-[10.5px] font-semibold text-[#8C5A32] dark:text-[#D59B69]">
+                                                  Abrir carpeta →
+                                                </span>
+                                              </button>
+                                            )
+                                          )}
+                                          {currentOperationalFolder.files.map(
+                                            (pdf) => {
+                                              const alreadyLinked =
+                                                sec.pdfs.some(
+                                                  (p) => p.id === pdf.id
+                                                );
+                                              return (
+                                                <div
+                                                  key={pdf.id}
+                                                  className="flex items-center justify-between gap-2 rounded border border-[#E5E4DF] bg-white px-2.5 py-1.5 text-xs dark:border-zinc-800 dark:bg-zinc-950"
+                                                >
+                                                  <span className="flex min-w-0 items-center gap-1.5 font-medium text-zinc-800 dark:text-zinc-200">
+                                                    <FileText className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
+                                                    <span className="truncate">
+                                                      {pdf.name}
+                                                    </span>
+                                                  </span>
+                                                  <div className="flex items-center gap-1 shrink-0">
+                                                    <button
+                                                      type="button"
+                                                      onClick={() =>
+                                                        setViewerPdf({
+                                                          pdf,
+                                                          sourceLabel:
+                                                            sec.title,
+                                                        })
+                                                      }
+                                                      className="rounded border border-[#DCDAD3] px-1.5 py-0.5 text-[10.5px] font-medium text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 cursor-pointer"
+                                                    >
+                                                      Vista
+                                                    </button>
+                                                    <button
+                                                      type="button"
+                                                      disabled={
+                                                        alreadyLinked ||
+                                                        isSaving
+                                                      }
+                                                      onClick={() =>
+                                                        void handleLinkOperationalPdf(
+                                                          sec.id,
+                                                          sec.title,
+                                                          pdf
+                                                        )
+                                                      }
+                                                      className={`rounded px-2 py-0.5 text-[10.5px] font-semibold cursor-pointer ${
+                                                        alreadyLinked
+                                                          ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
+                                                          : 'bg-[#8C5A32] text-white hover:bg-[#734827] dark:bg-[#C68B59] dark:text-zinc-950'
+                                                      }`}
+                                                    >
+                                                      {alreadyLinked
+                                                        ? 'Vinculado'
+                                                        : 'Vincular'}
+                                                    </button>
+                                                  </div>
+                                                </div>
+                                              );
+                                            }
+                                          )}
+                                        </>
                                       )}
                                     </div>
                                   </div>
@@ -2699,9 +3885,6 @@ export function SeguimientoDetailModal({
                   >
                     {viewerPdf.pdf.name}
                   </h4>
-                  <span className="rounded border border-[#DCDAD3] bg-white px-2 py-0.5 text-[10px] font-semibold text-zinc-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300">
-                    {viewerPdf.sourceLabel}
-                  </span>
                 </div>
                 {viewerPdf.pdf.note && (
                   <p className="mt-0.5 truncate pl-6 text-[11px] text-zinc-600 dark:text-zinc-300">
@@ -2724,7 +3907,7 @@ export function SeguimientoDetailModal({
                   <span>Descargar PDF</span>
                 </a>
                 <a
-                  href={viewerPdf.pdf.previewUrl}
+                  href={viewerPdf.pdf.viewUrl || viewerPdf.pdf.previewUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1 rounded-md border border-[#DCDAD3] bg-white px-2.5 py-1.5 text-xs font-semibold text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
@@ -2751,28 +3934,6 @@ export function SeguimientoDetailModal({
                 allow="autoplay"
               />
             </div>
-          </div>
-        </div>
-      )}
-
-      {/* Indicador grande y centrado de bloqueo mientras consulta Drive o actualiza vínculos/notas */}
-      {(isLoadingDriveCatalog || isSaving) && (
-        <div
-          role="status"
-          aria-live="assertive"
-          aria-busy="true"
-          className="fixed inset-0 z-[80] flex items-center justify-center bg-zinc-950/60 p-4 backdrop-blur-[2px]"
-        >
-          <div className="flex w-full max-w-sm flex-col items-center gap-3 rounded-2xl border border-[#E5E4DF] bg-white px-8 py-7 text-center shadow-2xl dark:border-zinc-700 dark:bg-zinc-900">
-            <Loader2 className="h-11 w-11 animate-spin text-[#8C5A32] dark:text-[#D59B69]" />
-            <p className="font-display text-xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
-              Cargando
-            </p>
-            <p className="text-xs text-zinc-600 dark:text-zinc-300">
-              {isLoadingDriveCatalog
-                ? 'Consultando archivos PDF en carpetas de Google Drive...'
-                : 'Actualizando documentos y sincronizando cambios...'}
-            </p>
           </div>
         </div>
       )}

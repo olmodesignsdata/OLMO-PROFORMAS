@@ -219,6 +219,15 @@ interface SeguimientoTableProps {
     toastMessage?: string
   ) => Promise<void>;
   onFetchDrivePdfs?: () => Promise<DrivePdfCatalogResult>;
+  driveCatalog?: DrivePdfCatalogResult | null;
+  isLoadingDriveCatalog?: boolean;
+  driveCatalogError?: string | null;
+  onRefreshDriveCatalog?: () => void;
+  onLoadDriveSubfolder?: (
+    folderId: string,
+    tipo: 'proformas' | 'operativos',
+    folderName?: string
+  ) => Promise<void>;
 }
 
 export function SeguimientoTable({
@@ -234,6 +243,11 @@ export function SeguimientoTable({
   onUpdateFollowUp,
   onUpdateFollowUpBatch,
   onFetchDrivePdfs,
+  driveCatalog: sharedDriveCatalog,
+  isLoadingDriveCatalog: sharedIsLoadingDriveCatalog,
+  driveCatalogError: sharedDriveCatalogError,
+  onRefreshDriveCatalog: sharedOnRefreshDriveCatalog,
+  onLoadDriveSubfolder,
 }: SeguimientoTableProps) {
   const cardSurface =
     'rounded-xl border border-[#E3E1DA] bg-white shadow-[0_1px_3px_rgba(24,24,27,0.04)] dark:border-zinc-800 dark:bg-zinc-900 dark:shadow-none';
@@ -269,13 +283,24 @@ export function SeguimientoTable({
   const [detailGroupMode, setDetailGroupMode] = useState(false);
 
   // Catálogo de PDFs de Google Drive (?action=listDrivePdfs)
-  const [driveCatalog, setDriveCatalog] = useState<DrivePdfCatalogResult | null>(
-    null
-  );
-  const [isLoadingDriveCatalog, setIsLoadingDriveCatalog] = useState(false);
-  const [driveCatalogError, setDriveCatalogError] = useState<string | null>(
-    null
-  );
+  const [localDriveCatalog, setLocalDriveCatalog] =
+    useState<DrivePdfCatalogResult | null>(null);
+  const [localIsLoadingDriveCatalog, setLocalIsLoadingDriveCatalog] =
+    useState(false);
+  const [localDriveCatalogError, setLocalDriveCatalogError] = useState<
+    string | null
+  >(null);
+
+  const driveCatalog =
+    sharedDriveCatalog !== undefined ? sharedDriveCatalog : localDriveCatalog;
+  const isLoadingDriveCatalog =
+    sharedIsLoadingDriveCatalog !== undefined
+      ? sharedIsLoadingDriveCatalog
+      : localIsLoadingDriveCatalog;
+  const driveCatalogError =
+    sharedDriveCatalogError !== undefined
+      ? sharedDriveCatalogError
+      : localDriveCatalogError;
 
   // Formulario rápido de creación de recordatorio dentro de Notificaciones y Recordatorios
   const [quickRemRecordKey, setQuickRemRecordKey] = useState('');
@@ -300,22 +325,26 @@ export function SeguimientoTable({
   }, [isClientMenuOpen]);
 
   const handleRefreshDriveCatalog = useCallback(async () => {
+    if (sharedOnRefreshDriveCatalog) {
+      sharedOnRefreshDriveCatalog();
+      return;
+    }
     if (!onFetchDrivePdfs || !hasAppsScriptUrl) return;
-    setIsLoadingDriveCatalog(true);
-    setDriveCatalogError(null);
+    setLocalIsLoadingDriveCatalog(true);
+    setLocalDriveCatalogError(null);
     try {
       const res = await onFetchDrivePdfs();
-      setDriveCatalog(res);
+      setLocalDriveCatalog(res);
     } catch (err) {
-      setDriveCatalogError(
+      setLocalDriveCatalogError(
         err instanceof Error
           ? err.message
           : 'No se pudieron consultar los PDFs de Google Drive.'
       );
     } finally {
-      setIsLoadingDriveCatalog(false);
+      setLocalIsLoadingDriveCatalog(false);
     }
-  }, [onFetchDrivePdfs, hasAppsScriptUrl]);
+  }, [sharedOnRefreshDriveCatalog, onFetchDrivePdfs, hasAppsScriptUrl]);
 
   const sheetRecords = useMemo(() => {
     const localByKey = new Map<string, SavedProformaRecord>();
@@ -1049,7 +1078,7 @@ export function SeguimientoTable({
           </div>
           <p className="mt-0.5 text-xs text-zinc-600 dark:text-zinc-400">
             Toca cualquier proforma para ver su vista previa en solo lectura y
-            gestionar notas, hitos, recordatorios, expedientes y PDFs de Drive.
+            gestionar notas, acciones, recordatorios, expedientes y documentos.
           </p>
         </div>
 
@@ -1682,7 +1711,7 @@ export function SeguimientoTable({
           </p>
           <p className="mx-auto mt-1 max-w-md text-xs text-zinc-500 dark:text-zinc-400">
             Sincroniza la hoja PROFORMAS para gestionar la etapa comercial, las
-            notas libres, hitos, recordatorios y documentos PDF de Drive.
+            notas libres, acciones, recordatorios y documentos.
           </p>
         </div>
       ) : filteredRecords.length === 0 ? (
@@ -2134,6 +2163,7 @@ export function SeguimientoTable({
           isLoadingDriveCatalog={isLoadingDriveCatalog}
           driveCatalogError={driveCatalogError}
           onRefreshDriveCatalog={() => void handleRefreshDriveCatalog()}
+          onLoadDriveSubfolder={onLoadDriveSubfolder}
           onSaveFollowUp={onUpdateFollowUp}
           onSaveGroupFollowUp={handleSaveGroupFollowUp}
           onUnmergeSingle={handleUnmergeSingleRecord}
@@ -2144,28 +2174,6 @@ export function SeguimientoTable({
           }}
         />
       )}
-      {/* Indicador grande y centrado de bloqueo mientras consulta Drive o guarda cambios en Seguimiento */}
-      {!activeDetailRecord &&
-        (isLoadingDriveCatalog || Boolean(savingRecordKey) || isSyncingSheet) && (
-          <div
-            role="status"
-            aria-live="assertive"
-            aria-busy="true"
-            className="fixed inset-0 z-[80] flex items-center justify-center bg-zinc-950/60 p-4 backdrop-blur-[2px]"
-          >
-            <div className="flex w-full max-w-sm flex-col items-center gap-3 rounded-2xl border border-[#E5E4DF] bg-white px-8 py-7 text-center shadow-2xl dark:border-zinc-700 dark:bg-zinc-900">
-              <Loader2 className="h-11 w-11 animate-spin text-[#8C5A32] dark:text-[#D59B69]" />
-              <p className="font-display text-xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
-                Cargando
-              </p>
-              <p className="text-xs text-zinc-600 dark:text-zinc-300">
-                {isLoadingDriveCatalog
-                  ? 'Consultando archivos PDF en carpetas de Google Drive...'
-                  : 'Actualizando seguimiento y sincronizando con Google Sheets...'}
-              </p>
-            </div>
-          </div>
-        )}
     </section>
   );
 }

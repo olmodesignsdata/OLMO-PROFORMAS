@@ -29,11 +29,13 @@ import {
   SaveSpecTemplateOptions,
   SaveTerminoTemplateOptions,
 } from './components/ClientsView';
+import { BlockingLoadingOverlay } from './components/BlockingLoadingOverlay';
 import { DashboardView } from './components/DashboardView';
 import { EditorPanel } from './components/EditorPanel';
 import { HistoryView, mergeProformaHistoryRecords } from './components/HistoryView';
 import { ImportFromSheetModal } from './components/ImportFromSheetModal';
 import { IntegrationView } from './components/IntegrationView';
+import { PdfExportDriveModal } from './components/PdfExportDriveModal';
 import {
   getProformaFollowUpData,
   shouldTriggerFollowUpBell,
@@ -67,6 +69,8 @@ import {
   CloudSyncConfig,
   CompanyInfo,
   DocumentTranslationOptions,
+  DriveFolderNode,
+  DrivePdfRef,
   EditorTab,
   FooterLogoSizePreset,
   GoogleSheetsConfig,
@@ -91,19 +95,30 @@ import {
 import {
   deleteClientFromGoogleSheet,
   deleteProformaFromSheet,
+  DRIVE_OPERATIONAL_PDF_FOLDER_ID,
+  DRIVE_PROFORMAS_PDF_FOLDER_ID,
+  DriveCatalogTipo,
   DrivePdfCatalogResult,
   fetchClientsFromAppsScript,
   fetchDrivePdfsFromAppsScript,
+  fetchDriveSubfolderFromAppsScript,
   fetchEspecificacionesYTerminosFromAppsScript,
   fetchRemoteProformasFromAppsScript,
+  flattenDriveTreeFiles,
   hasPendingPostSync,
+  mergeDriveSubtreeNode,
+  mergeUniqueDrivePdfs,
   parseProformaFromJsonInput,
   saveSpecTemplateToGoogleSheet,
   saveTerminoTemplateToGoogleSheet,
   sendClientToGoogleSheet,
   sendProformaToWebhook,
+  uploadPdfToDriveViaAppsScript,
 } from './utils/cloudSync';
-import { generateProformaPDF } from './utils/exporters';
+import {
+  generateProformaPDF,
+  savePdfBlobLocally,
+} from './utils/exporters';
 import {
   computeProductCellMergeMap,
   computeProformaTotals,
@@ -544,6 +559,33 @@ function applyServerDriveImageUrls(
     : local;
 }
 
+function insertDriveFileIntoFolderNode(
+  node: DriveFolderNode,
+  targetFolderId: string,
+  file: DrivePdfRef
+): DriveFolderNode {
+  const cleanFile: DrivePdfRef = {
+    id: file.id,
+    name: file.name,
+    previewUrl: file.previewUrl,
+    ...(file.viewUrl ? { viewUrl: file.viewUrl } : {}),
+    ...(file.note ? { note: file.note } : {}),
+  };
+  if (node.id === targetFolderId) {
+    const filtered = node.files.filter((f) => f.id !== cleanFile.id);
+    return {
+      ...node,
+      files: [cleanFile, ...filtered],
+    };
+  }
+  return {
+    ...node,
+    folders: node.folders.map((sub) =>
+      insertDriveFileIntoFolderNode(sub, targetFolderId, cleanFile)
+    ),
+  };
+}
+
 export default function App() {
   const [nextConsecutivo, setNextConsecutivoState] = useState<number>(() => {
     const computed = computeNextConsecutivoFromRecords(
@@ -737,9 +779,27 @@ export default function App() {
     useState<AutoRefreshMinutes>(() => loadAutoRefreshMinutes());
   const [isSendingToSheet, setIsSendingToSheet] = useState(false);
   const [showSendToSheetConfirm, setShowSendToSheetConfirm] = useState(false);
-  const [postPdfActionModal, setPostPdfActionModal] = useState<{
+  const [pdfExportModal, setPdfExportModal] = useState<{
     fileName: string;
+    pdfBlob: Blob | null;
+    targetData: ProformaData;
+    isActiveTarget: boolean;
+    uploadedPdf: DrivePdfRef | null;
   } | null>(null);
+  const [driveCatalog, setDriveCatalog] = useState<DrivePdfCatalogResult | null>(
+    null
+  );
+  const [isLoadingDriveCatalog, setIsLoadingDriveCatalog] = useState(false);
+  const [driveCatalogError, setDriveCatalogError] = useState<string | null>(
+    null
+  );
+  const [isUploadingPdfToDrive, setIsUploadingPdfToDrive] = useState(false);
+  const [isMutatingDatabaseSheet, setIsMutatingDatabaseSheet] = useState(false);
+  const [foregroundHistorySyncCount, setForegroundHistorySyncCount] =
+    useState(0);
+  const [foregroundClientsSyncCount, setForegroundClientsSyncCount] =
+    useState(0);
+  const [foregroundAranSyncCount, setForegroundAranSyncCount] = useState(0);
   const [pendingDeleteProforma, setPendingDeleteProforma] =
     useState<SavedProformaRecord | null>(null);
   const [isDeletingProforma, setIsDeletingProforma] = useState(false);
@@ -885,6 +945,8 @@ export default function App() {
   const latestCloudConfigRef = useRef(cloudConfig);
   const latestSavedClientsRef = useRef(savedClients);
   const latestClientsImportConfigRef = useRef(clientsImportConfig);
+  const driveCatalogRef = useRef(driveCatalog);
+  driveCatalogRef.current = driveCatalog;
   const isSendingToSheetRef = useRef(isSendingToSheet);
   const isClosingAndSavingRef = useRef(isClosingAndSaving);
   const isAutoBackingUpSheetRef = useRef(false);
@@ -898,7 +960,7 @@ export default function App() {
     loadLastSheetBaseline()
   );
   const syncHistoryFromSheetRef = useRef<
-    ((silent?: boolean) => Promise<void>) | null
+    ((silent?: boolean, options?: { background?: boolean }) => Promise<void>) | null
   >(null);
   const recentFollowUpWritesRef = useRef<
     Record<
@@ -1254,7 +1316,7 @@ export default function App() {
     setShowCloseQuoteConfirm(false);
     setOverwriteSheetConfirm(null);
     setPendingLoadDraft(null);
-    setPostPdfActionModal(null);
+    setPdfExportModal(null);
     setPendingDeleteProforma(null);
     setSheetPreviewModal((prev) => ({ ...prev, isOpen: false }));
     setActiveSection('auth');
@@ -1332,7 +1394,7 @@ export default function App() {
         showNewQuoteConfirm ||
         showCreateOrLoadModal ||
         showCloseQuoteConfirm ||
-        postPdfActionModal ||
+        pdfExportModal ||
         overwriteSheetConfirm ||
         pendingLoadDraft ||
         showSendToSheetConfirm ||
@@ -1369,7 +1431,7 @@ export default function App() {
     showNewQuoteConfirm,
     showCreateOrLoadModal,
     showCloseQuoteConfirm,
-    postPdfActionModal,
+    pdfExportModal,
     overwriteSheetConfirm,
     pendingLoadDraft,
     showSendToSheetConfirm,
@@ -1388,6 +1450,8 @@ export default function App() {
       const currentCloudCfg = latestCloudConfigRef.current;
 
       if (currentCloudCfg.webhookUrl.trim()) {
+        setForegroundHistorySyncCount((c) => c + 1);
+        setIsSyncingRemoteHistory(true);
         try {
           const fetched =
             await fetchRemoteProformasFromAppsScript(currentCloudCfg);
@@ -1434,6 +1498,9 @@ export default function App() {
           }
         } catch {
           // Usa historial cacheado si la red falla momentáneamente
+        } finally {
+          setIsSyncingRemoteHistory(false);
+          setForegroundHistorySyncCount((c) => Math.max(0, c - 1));
         }
       }
 
@@ -1727,11 +1794,116 @@ export default function App() {
     showToast(`Consecutivo sincronizado a Nº ${nextNum} desde PROFORMAS.`);
   };
 
+  const handleRefreshDriveCatalog = useCallback(async () => {
+    const cfg = latestCloudConfigRef.current;
+    if (!cfg.webhookUrl.trim()) {
+      const msg =
+        'Configura primero la URL de Google Apps Script (/exec) en Integración para listar PDFs de Drive.';
+      setDriveCatalogError(msg);
+      return null;
+    }
+    setIsLoadingDriveCatalog(true);
+    setDriveCatalogError(null);
+    try {
+      const res = await fetchDrivePdfsFromAppsScript(cfg);
+      setDriveCatalog(res);
+      return res;
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : 'No se pudieron consultar los PDFs de Google Drive.';
+      setDriveCatalogError(msg);
+      return null;
+    } finally {
+      setIsLoadingDriveCatalog(false);
+    }
+  }, []);
+
+  const handleLoadDriveSubfolder = useCallback(
+    async (
+      folderId: string,
+      tipo: DriveCatalogTipo,
+      folderName?: string
+    ): Promise<void> => {
+      const cfg = latestCloudConfigRef.current;
+      if (!cfg.webhookUrl.trim()) return;
+      setIsLoadingDriveCatalog(true);
+      setDriveCatalogError(null);
+      try {
+        const subNode = await fetchDriveSubfolderFromAppsScript(
+          cfg,
+          folderId,
+          tipo,
+          folderName
+        );
+        setDriveCatalog((prev) => {
+          const base: DrivePdfCatalogResult = prev ?? {
+            proformasPdfs: [],
+            operationalPdfs: [],
+            proformasTree: {
+              id: DRIVE_PROFORMAS_PDF_FOLDER_ID,
+              name: 'Proformas PDF',
+              folders: [],
+              files: [],
+              hasLoadedChildren: false,
+            },
+            operativosTree: {
+              id: DRIVE_OPERATIONAL_PDF_FOLDER_ID,
+              name: 'Documentos Operativos',
+              folders: [],
+              files: [],
+              hasLoadedChildren: false,
+            },
+          };
+          if (tipo === 'proformas') {
+            const nextTree = mergeDriveSubtreeNode(
+              base.proformasTree,
+              subNode.id,
+              subNode
+            );
+            return {
+              ...base,
+              proformasTree: nextTree,
+              proformasPdfs: mergeUniqueDrivePdfs([
+                base.proformasPdfs,
+                flattenDriveTreeFiles(nextTree),
+              ]),
+            };
+          }
+          const nextTree = mergeDriveSubtreeNode(
+            base.operativosTree,
+            subNode.id,
+            subNode
+          );
+          return {
+            ...base,
+            operativosTree: nextTree,
+            operationalPdfs: mergeUniqueDrivePdfs([
+              base.operationalPdfs,
+              flattenDriveTreeFiles(nextTree),
+            ]),
+          };
+        });
+      } catch (err) {
+        const msg =
+          err instanceof Error
+            ? err.message
+            : 'No se pudo cargar la subcarpeta de Google Drive.';
+        setDriveCatalogError(msg);
+        showToast(msg, true);
+      } finally {
+        setIsLoadingDriveCatalog(false);
+      }
+    },
+    [showToast]
+  );
+
   const runPdfExportForData = useCallback(
     async (
       targetData: ProformaData,
       isActiveTarget: boolean,
-      promptPostPdfAction = false
+      _promptPostPdfAction = false
     ) => {
       try {
         const targetTotals = computeProformaTotals(targetData);
@@ -1742,12 +1914,9 @@ export default function App() {
           Array.isArray(targetData.additionalLogos)
             ? targetData.additionalLogos
             : [],
-          translationOptions
+          translationOptions,
+          { skipLocalDownload: true }
         );
-        if (result.canceled) {
-          showToast('Exportación de PDF cancelada.');
-          return;
-        }
         if (isActiveTarget) {
           const savedAt = saveDraftProforma(targetData);
           if (savedAt) {
@@ -1774,11 +1943,17 @@ export default function App() {
             true
           );
         } else {
-          showToast(`PDF "${result.fileName}" generado correctamente.`);
+          showToast(
+            `PDF "${result.fileName}" listo para descargar en tu dispositivo.`
+          );
         }
-        if (promptPostPdfAction && isActiveTarget) {
-          setPostPdfActionModal({ fileName: result.fileName });
-        }
+        setPdfExportModal({
+          fileName: result.fileName,
+          pdfBlob: result.pdfBlob ?? null,
+          targetData,
+          isActiveTarget,
+          uploadedPdf: null,
+        });
       } catch {
         showToast(
           'Ocurrió un error al generar el PDF. Intenta de nuevo.',
@@ -1786,7 +1961,7 @@ export default function App() {
         );
       }
     },
-    [mainLogo, translationOptions, showToast]
+    [mainLogo, translationOptions, showToast, handleRefreshDriveCatalog]
   );
 
   const handleDownloadPDF = async (promptPostPdfAction = false) => {
@@ -2018,7 +2193,7 @@ export default function App() {
       setShowSendToSheetConfirm(false);
       setOverwriteSheetConfirm(null);
       setShowCloseQuoteConfirm(false);
-      setPostPdfActionModal(null);
+      setPdfExportModal(null);
 
       if (closeAfterSave) {
         clearActiveProformaSession(updatedHistory);
@@ -2169,11 +2344,11 @@ export default function App() {
           if (res.opaque) {
             window.setTimeout(() => {
               if (!hasPendingPostSync()) {
-                void syncHistoryFromSheetRef.current?.(true);
+                void syncHistoryFromSheetRef.current?.(true, { background: true });
               }
             }, 1200);
           } else {
-            await syncHistoryFromSheetRef.current?.(true);
+            await syncHistoryFromSheetRef.current?.(true, { background: true });
           }
         }
       }
@@ -2340,7 +2515,7 @@ export default function App() {
       const existingSheetRecord = findExistingSheetProforma(proforma);
       if (existingSheetRecord) {
         setShowCloseQuoteConfirm(false);
-        setPostPdfActionModal(null);
+        setPdfExportModal(null);
         setOverwriteModalTab('table');
         setOverwriteSheetConfirm({
           existingRecord: existingSheetRecord,
@@ -2353,6 +2528,7 @@ export default function App() {
         overwrite: false,
         closeAfterSave: true,
       });
+      setPdfExportModal(null);
       return;
     }
 
@@ -2365,7 +2541,7 @@ export default function App() {
     latestHistoryRef.current = updatedHistory;
 
     setShowCloseQuoteConfirm(false);
-    setPostPdfActionModal(null);
+    setPdfExportModal(null);
     clearActiveProformaSession(updatedHistory);
     showToast(
       `Proforma ${currentLabel} guardada en historial local y cerrada.`
@@ -2476,7 +2652,7 @@ export default function App() {
     }
 
     setShowCloseQuoteConfirm(false);
-    setPostPdfActionModal(null);
+    setPdfExportModal(null);
     clearActiveProformaSession(nextHistory);
     showToast(
       `Cotización ${currentLabel} cerrada sin guardar cambios recientes.`
@@ -2973,8 +3149,184 @@ export default function App() {
   );
 
   const handleFetchDrivePdfs = useCallback(async (): Promise<DrivePdfCatalogResult> => {
-    return fetchDrivePdfsFromAppsScript(latestCloudConfigRef.current);
-  }, []);
+    const res = await handleRefreshDriveCatalog();
+    if (!res) {
+      throw new Error(
+        'No se pudieron consultar los PDFs de Google Drive desde Apps Script.'
+      );
+    }
+    return res;
+  }, [handleRefreshDriveCatalog]);
+
+  const handleUploadPdfToDrive = useCallback(
+    async ({
+      fileName,
+      folderId,
+      folderName,
+      note,
+    }: {
+      fileName: string;
+      folderId: string;
+      folderName: string;
+      note: string;
+    }) => {
+      const driveUploadTemporarilyLocked = true;
+      if (driveUploadTemporarilyLocked) {
+        showToast(
+          'El guardado directo de PDFs en Google Drive está bloqueado temporalmente por ahora.',
+          true
+        );
+        return;
+      }
+      if (!pdfExportModal?.pdfBlob) {
+        showToast('No hay archivo PDF generado para subir a Google Drive.', true);
+        return;
+      }
+      const cfg = latestCloudConfigRef.current;
+      if (!cfg.webhookUrl.trim()) {
+        showToast(
+          'Configura primero la URL de Google Apps Script (/exec) en Integración.',
+          true
+        );
+        return;
+      }
+      setIsUploadingPdfToDrive(true);
+      try {
+        const res = await uploadPdfToDriveViaAppsScript(cfg, {
+          pdfBlob: pdfExportModal.pdfBlob,
+          fileName,
+          folderId,
+          tipo: 'proformas',
+          consecutivo: pdfExportModal.targetData.consecutivo,
+          proformaId: pdfExportModal.targetData.id,
+          note,
+        });
+        if (!res.ok) {
+          showToast(res.message, true);
+          return;
+        }
+
+        const uploaded = res.file;
+        if (uploaded) {
+          const cleanNote = note.trim().slice(0, 160);
+          const lightPdf: DrivePdfRef = {
+            id: uploaded.id,
+            name: uploaded.name,
+            previewUrl: uploaded.previewUrl,
+            ...(uploaded.viewUrl ? { viewUrl: uploaded.viewUrl } : {}),
+            ...(cleanNote
+              ? { note: cleanNote }
+              : uploaded.note
+                ? { note: uploaded.note }
+                : {}),
+          };
+
+          setDriveCatalog((prev) => {
+            const base: DrivePdfCatalogResult = prev ?? {
+              proformasPdfs: [],
+              operationalPdfs: [],
+              proformasTree: {
+                id: DRIVE_PROFORMAS_PDF_FOLDER_ID,
+                name: 'Proformas PDF',
+                folders: [],
+                files: [],
+                hasLoadedChildren: true,
+              },
+              operativosTree: {
+                id: DRIVE_OPERATIONAL_PDF_FOLDER_ID,
+                name: 'Documentos Operativos',
+                folders: [],
+                files: [],
+                hasLoadedChildren: false,
+              },
+            };
+            const nextTree = insertDriveFileIntoFolderNode(
+              base.proformasTree,
+              folderId || DRIVE_PROFORMAS_PDF_FOLDER_ID,
+              lightPdf
+            );
+            return {
+              ...base,
+              proformasTree: nextTree,
+              proformasPdfs: mergeUniqueDrivePdfs([
+                [lightPdf],
+                base.proformasPdfs,
+                flattenDriveTreeFiles(nextTree),
+              ]),
+            };
+          });
+
+          // Vincular automáticamente a la proforma en Datos_JSON y Sheet
+          const target = pdfExportModal.targetData;
+          const activeMatch =
+            pdfExportModal.isActiveTarget &&
+            latestIsProformaConfirmedRef.current &&
+            (latestProformaRef.current.id === target.id ||
+              (target.consecutivo > 0 &&
+                latestProformaRef.current.consecutivo === target.consecutivo));
+          const latestDataSource = activeMatch ? latestProformaRef.current : target;
+          const prevFollow = latestDataSource.seguimiento;
+          const existingPdfs = prevFollow?.proformaPdfs ?? [];
+          const nextPdfs = [
+            lightPdf,
+            ...existingPdfs.filter((p) => p.id !== lightPdf.id),
+          ];
+          const nextFollowUp: ProformaFollowUpData = {
+            stage: prevFollow?.stage ?? 'Cotizada',
+            notes: prevFollow?.notes ?? [],
+            reminders: prevFollow?.reminders ?? [],
+            actions: prevFollow?.actions ?? [],
+            ...(prevFollow?.groupId ? { groupId: prevFollow.groupId } : {}),
+            ...(prevFollow?.groupName ? { groupName: prevFollow.groupName } : {}),
+            proformaPdfs: nextPdfs,
+            operationalSections: prevFollow?.operationalSections ?? [],
+            isDefinitive: prevFollow?.isDefinitive !== false,
+            updatedAt: new Date().toISOString(),
+          };
+
+          const recordToSave: SavedProformaRecord = {
+            id: latestDataSource.id,
+            consecutivo: latestDataSource.consecutivo,
+            savedAt: nextFollowUp.updatedAt ?? new Date().toISOString(),
+            total: computeProformaTotals(latestDataSource).total,
+            data: latestDataSource,
+          };
+
+          await handleUpdateProformaFollowUp(recordToSave, nextFollowUp);
+
+          setPdfExportModal((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  fileName: lightPdf.name,
+                  uploadedPdf: lightPdf,
+                  targetData: {
+                    ...latestDataSource,
+                    seguimiento: nextFollowUp,
+                  },
+                }
+              : null
+          );
+          showToast(
+            `PDF "${lightPdf.name}" guardado en Drive (${folderName}) y vinculado a la proforma.`
+          );
+        } else {
+          await handleRefreshDriveCatalog();
+          showToast(res.message);
+        }
+      } catch {
+        showToast('Ocurrió un error al subir el PDF a Google Drive.', true);
+      } finally {
+        setIsUploadingPdfToDrive(false);
+      }
+    },
+    [
+      pdfExportModal,
+      handleRefreshDriveCatalog,
+      handleUpdateProformaFollowUp,
+      showToast,
+    ]
+  );
 
   const handleChangeVisualReferenceSize = useCallback(
     (refId: string, nextSize: VisualReferenceSize) => {
@@ -3665,29 +4017,34 @@ export default function App() {
       latestClientsImportConfigRef.current.sheetName || DEFAULT_CLIENTS_SHEET_NAME;
 
     if (syncToSheet && appsScriptUrl) {
-      const res = await sendClientToGoogleSheet(
-        appsScriptUrl,
-        payload,
-        sheetName,
-        originalClient?.cliente,
-        savedClientId
-      );
-      if (res.ok) {
-        try {
-          const freshClients = await fetchClientsFromAppsScript(
-            appsScriptUrl,
-            sheetName
-          );
-          if (freshClients.length > 0) {
-            handleImportClients(freshClients, 'replace', { silent: true });
+      setIsMutatingDatabaseSheet(true);
+      try {
+        const res = await sendClientToGoogleSheet(
+          appsScriptUrl,
+          payload,
+          sheetName,
+          originalClient?.cliente,
+          savedClientId
+        );
+        if (res.ok) {
+          try {
+            const freshClients = await fetchClientsFromAppsScript(
+              appsScriptUrl,
+              sheetName
+            );
+            if (freshClients.length > 0) {
+              handleImportClients(freshClients, 'replace', { silent: true });
+            }
+          } catch {
+            // Mantiene lista actualizada localmente si doGet no responde
           }
-        } catch {
-          // Mantiene lista actualizada localmente si doGet no responde
         }
+        setClientsSyncFeedback({ ok: res.ok, message: res.message });
+        showToast(res.message, !res.ok);
+        return { ok: res.ok, message: res.message };
+      } finally {
+        setIsMutatingDatabaseSheet(false);
       }
-      setClientsSyncFeedback({ ok: res.ok, message: res.message });
-      showToast(res.message, !res.ok);
-      return { ok: res.ok, message: res.message };
     }
 
     const msg = editingId
@@ -3744,27 +4101,32 @@ export default function App() {
       latestClientsImportConfigRef.current.sheetName || DEFAULT_CLIENTS_SHEET_NAME;
 
     if (appsScriptUrl) {
-      const res = await deleteClientFromGoogleSheet(
-        appsScriptUrl,
-        target.cliente,
-        sheetName,
-        target.id,
-        target
-      );
-      if (res.ok) {
-        try {
-          const freshClients = await fetchClientsFromAppsScript(
-            appsScriptUrl,
-            sheetName
-          );
-          handleImportClients(freshClients, 'replace', { silent: true });
-        } catch {
-          // Mantiene lista ya filtrada localmente si doGet no responde
+      setIsMutatingDatabaseSheet(true);
+      try {
+        const res = await deleteClientFromGoogleSheet(
+          appsScriptUrl,
+          target.cliente,
+          sheetName,
+          target.id,
+          target
+        );
+        if (res.ok) {
+          try {
+            const freshClients = await fetchClientsFromAppsScript(
+              appsScriptUrl,
+              sheetName
+            );
+            handleImportClients(freshClients, 'replace', { silent: true });
+          } catch {
+            // Mantiene lista ya filtrada localmente si doGet no responde
+          }
         }
+        setClientsSyncFeedback({ ok: res.ok, message: res.message });
+        showToast(res.message, !res.ok);
+        return { ok: res.ok, message: res.message };
+      } finally {
+        setIsMutatingDatabaseSheet(false);
       }
-      setClientsSyncFeedback({ ok: res.ok, message: res.message });
-      showToast(res.message, !res.ok);
-      return { ok: res.ok, message: res.message };
     }
 
     const msg = `Cliente "${target.cliente}" eliminado del directorio.`;
@@ -3932,7 +4294,8 @@ export default function App() {
   const handleSyncAranTemplates = useCallback(
     async (
       silent = false,
-      overrideUrl?: string
+      overrideUrl?: string,
+      options?: { background?: boolean }
     ): Promise<{ ok: boolean; message: string; count: number }> => {
       const currentConfig = latestCloudConfigRef.current;
       const targetUrl = (
@@ -3956,6 +4319,8 @@ export default function App() {
         return { ok: false, message: msg, count: 0 };
       }
 
+      const isForeground = !options?.background;
+      if (isForeground) setForegroundAranSyncCount((c) => c + 1);
       setIsSyncingAran(true);
       try {
         const result = await fetchEspecificacionesYTerminosFromAppsScript(
@@ -4017,6 +4382,9 @@ export default function App() {
         return { ok: false, message: msg, count: 0 };
       } finally {
         setIsSyncingAran(false);
+        if (isForeground) {
+          setForegroundAranSyncCount((c) => Math.max(0, c - 1));
+        }
       }
     },
     [showToast]
@@ -4045,43 +4413,48 @@ export default function App() {
         contenido: payload.contenido,
       };
 
-      const res = await saveTerminoTemplateToGoogleSheet(
-        targetUrl,
-        {
-          id: savedId,
-          tipoCotizacion: nextRecord.tipoCotizacion,
-          titulo: nextRecord.titulo,
-          contenido: nextRecord.contenido,
-          originalTitulo: options.originalTitulo,
-          originalTipoCotizacion: options.originalTipoCotizacion,
-        },
-        options.mode,
-        currentConfig.secretToken
-      );
+      setIsMutatingDatabaseSheet(true);
+      try {
+        const res = await saveTerminoTemplateToGoogleSheet(
+          targetUrl,
+          {
+            id: savedId,
+            tipoCotizacion: nextRecord.tipoCotizacion,
+            titulo: nextRecord.titulo,
+            contenido: nextRecord.contenido,
+            originalTitulo: options.originalTitulo,
+            originalTipoCotizacion: options.originalTipoCotizacion,
+          },
+          options.mode,
+          currentConfig.secretToken
+        );
 
-      if (!res.ok) {
-        showToast(res.message, true);
-        return { ok: false, message: res.message };
+        if (!res.ok) {
+          showToast(res.message, true);
+          return { ok: false, message: res.message };
+        }
+
+        setTerminosTemplates((prev) => {
+          const idx =
+            options.mode === 'update' && options.targetId
+              ? prev.findIndex((item) => item.id === options.targetId)
+              : -1;
+          const nextList =
+            idx >= 0
+              ? prev.map((item, i) => (i === idx ? nextRecord : item))
+              : [...prev, nextRecord];
+          saveTerminosTemplatesCache(nextList);
+          return nextList;
+        });
+
+        showToast(res.message);
+        if (res.opaque === false) {
+          void handleSyncAranTemplates(true, undefined, { background: true });
+        }
+        return { ok: true, message: res.message, savedId };
+      } finally {
+        setIsMutatingDatabaseSheet(false);
       }
-
-      setTerminosTemplates((prev) => {
-        const idx =
-          options.mode === 'update' && options.targetId
-            ? prev.findIndex((item) => item.id === options.targetId)
-            : -1;
-        const nextList =
-          idx >= 0
-            ? prev.map((item, i) => (i === idx ? nextRecord : item))
-            : [...prev, nextRecord];
-        saveTerminosTemplatesCache(nextList);
-        return nextList;
-      });
-
-      showToast(res.message);
-      if (res.opaque === false) {
-        void handleSyncAranTemplates(true);
-      }
-      return { ok: true, message: res.message, savedId };
     },
     [handleSyncAranTemplates, showToast]
   );
@@ -4109,42 +4482,47 @@ export default function App() {
         contenido: payload.contenido,
       };
 
-      const res = await saveSpecTemplateToGoogleSheet(
-        targetUrl,
-        {
-          id: savedId,
-          titulo: nextRecord.titulo,
-          subtitulo: nextRecord.subtitulo,
-          contenido: nextRecord.contenido,
-          originalTitulo: options.originalTitulo,
-        },
-        options.mode,
-        currentConfig.secretToken
-      );
+      setIsMutatingDatabaseSheet(true);
+      try {
+        const res = await saveSpecTemplateToGoogleSheet(
+          targetUrl,
+          {
+            id: savedId,
+            titulo: nextRecord.titulo,
+            subtitulo: nextRecord.subtitulo,
+            contenido: nextRecord.contenido,
+            originalTitulo: options.originalTitulo,
+          },
+          options.mode,
+          currentConfig.secretToken
+        );
 
-      if (!res.ok) {
-        showToast(res.message, true);
-        return { ok: false, message: res.message };
+        if (!res.ok) {
+          showToast(res.message, true);
+          return { ok: false, message: res.message };
+        }
+
+        setAranTemplates((prev) => {
+          const idx =
+            options.mode === 'update' && options.targetId
+              ? prev.findIndex((item) => item.id === options.targetId)
+              : -1;
+          const nextList =
+            idx >= 0
+              ? prev.map((item, i) => (i === idx ? nextRecord : item))
+              : [...prev, nextRecord];
+          saveAranTemplatesCache(nextList);
+          return nextList;
+        });
+
+        showToast(res.message);
+        if (res.opaque === false) {
+          void handleSyncAranTemplates(true, undefined, { background: true });
+        }
+        return { ok: true, message: res.message, savedId };
+      } finally {
+        setIsMutatingDatabaseSheet(false);
       }
-
-      setAranTemplates((prev) => {
-        const idx =
-          options.mode === 'update' && options.targetId
-            ? prev.findIndex((item) => item.id === options.targetId)
-            : -1;
-        const nextList =
-          idx >= 0
-            ? prev.map((item, i) => (i === idx ? nextRecord : item))
-            : [...prev, nextRecord];
-        saveAranTemplatesCache(nextList);
-        return nextList;
-      });
-
-      showToast(res.message);
-      if (res.opaque === false) {
-        void handleSyncAranTemplates(true);
-      }
-      return { ok: true, message: res.message, savedId };
     },
     [handleSyncAranTemplates, showToast]
   );
@@ -4159,7 +4537,7 @@ export default function App() {
   }, [authState.isAuthenticated, cloudConfig.aranScriptUrl, handleSyncAranTemplates]);
 
   const handleSyncHistoryFromSheet = useCallback(
-    async (silent = false) => {
+    async (silent = false, options?: { background?: boolean }) => {
       const currentCloudConfig = latestCloudConfigRef.current;
       if (!currentCloudConfig.webhookUrl.trim()) {
         const msg =
@@ -4169,6 +4547,8 @@ export default function App() {
         return;
       }
 
+      const isForeground = !options?.background;
+      if (isForeground) setForegroundHistorySyncCount((c) => c + 1);
       setIsSyncingRemoteHistory(true);
       if (!silent) {
         setRemoteHistoryFeedback(null);
@@ -4297,6 +4677,9 @@ export default function App() {
         if (!silent) showToast(msg, true);
       } finally {
         setIsSyncingRemoteHistory(false);
+        if (isForeground) {
+          setForegroundHistorySyncCount((c) => Math.max(0, c - 1));
+        }
       }
     },
     [showToast]
@@ -4306,7 +4689,8 @@ export default function App() {
 
   const handleSyncClientsFromSheet = useCallback(
     async (
-      silent = false
+      silent = false,
+      options?: { background?: boolean }
     ): Promise<{
       ok: boolean;
       message: string;
@@ -4324,6 +4708,8 @@ export default function App() {
         return { ok: false, message: msg };
       }
 
+      const isForeground = !options?.background;
+      if (isForeground) setForegroundClientsSyncCount((c) => c + 1);
       setIsSyncingClients(true);
       if (!silent) {
         setClientsSyncFeedback(null);
@@ -4421,6 +4807,9 @@ export default function App() {
         return { ok: false, message: msg };
       } finally {
         setIsSyncingClients(false);
+        if (isForeground) {
+          setForegroundClientsSyncCount((c) => Math.max(0, c - 1));
+        }
       }
     },
     [handleImportClients, showToast]
@@ -4443,8 +4832,8 @@ export default function App() {
     if (!authState.isAuthenticated) return;
     const intervalMs = autoRefreshMinutes * 60 * 1000;
     const timerId = window.setInterval(() => {
-      void handleSyncHistoryFromSheet(true);
-      void handleSyncClientsFromSheet(true);
+      void handleSyncHistoryFromSheet(true, { background: true });
+      void handleSyncClientsFromSheet(true, { background: true });
     }, intervalMs);
     return () => window.clearInterval(timerId);
   }, [
@@ -5077,6 +5466,69 @@ export default function App() {
 
   const isSheetWebhookConnected =
     Boolean(cloudConfig.webhookUrl.trim()) && cloudConfig.lastStatus !== 'error';
+
+  const blockingLoadingState = useMemo(() => {
+    if (isUploadingPdfToDrive) {
+      return {
+        isVisible: true,
+        message: 'Subiendo archivo PDF a Google Drive y vinculando referencia...',
+      };
+    }
+    if (isLoadingDriveCatalog) {
+      return {
+        isVisible: true,
+        message: 'Consultando carpetas y archivos PDF en Google Drive...',
+      };
+    }
+    if (isSendingToSheet || isClosingAndSaving) {
+      return {
+        isVisible: true,
+        message: 'Enviando y guardando proforma en Google Sheets...',
+      };
+    }
+    if (isDeletingProforma) {
+      return {
+        isVisible: true,
+        message: 'Eliminando proforma en Google Sheets...',
+      };
+    }
+    if (Boolean(savingFollowUpKey)) {
+      return {
+        isVisible: true,
+        message: 'Guardando seguimiento, documentos y notas en Google Sheets...',
+      };
+    }
+    if (isMutatingDatabaseSheet) {
+      return {
+        isVisible: true,
+        message: 'Actualizando registros en Google Sheets...',
+      };
+    }
+    if (foregroundHistorySyncCount > 0) {
+      return {
+        isVisible: true,
+        message: 'Leyendo proformas desde Google Sheets...',
+      };
+    }
+    if (foregroundClientsSyncCount > 0 || foregroundAranSyncCount > 0) {
+      return {
+        isVisible: true,
+        message: 'Consultando datos actualizados en Google Sheets...',
+      };
+    }
+    return { isVisible: false, message: '' };
+  }, [
+    isUploadingPdfToDrive,
+    isLoadingDriveCatalog,
+    isSendingToSheet,
+    isClosingAndSaving,
+    isDeletingProforma,
+    savingFollowUpKey,
+    isMutatingDatabaseSheet,
+    foregroundHistorySyncCount,
+    foregroundClientsSyncCount,
+    foregroundAranSyncCount,
+  ]);
 
   return (
     <div
@@ -5712,6 +6164,11 @@ export default function App() {
             onUpdateFollowUp={handleUpdateProformaFollowUp}
             onUpdateFollowUpBatch={handleUpdateProformaFollowUpBatch}
             onFetchDrivePdfs={handleFetchDrivePdfs}
+            driveCatalog={driveCatalog}
+            isLoadingDriveCatalog={isLoadingDriveCatalog}
+            driveCatalogError={driveCatalogError}
+            onRefreshDriveCatalog={() => void handleRefreshDriveCatalog()}
+            onLoadDriveSubfolder={handleLoadDriveSubfolder}
             onOpenRecord={handleOpenRecord}
             onGoToHistory={() => setActiveSection('history')}
             hasActiveProforma={isProformaConfirmed}
@@ -6097,67 +6554,49 @@ export default function App() {
         </div>
       )}
 
-      {postPdfActionModal && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="post-pdf-action-dialog-title"
-          className="no-print fixed inset-0 z-50 flex items-center justify-center bg-zinc-900/50 p-4 backdrop-blur-[1px] dark:bg-black/75"
-        >
-          <div className="w-full max-w-md rounded-xl border border-[#E5E4DF] bg-white p-5 shadow-2xl dark:border-zinc-700 dark:bg-zinc-900">
-            <div className="flex items-start gap-3">
-              <div className="rounded-md bg-emerald-50 p-2 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300">
-                <PdfIcon className="h-5 w-5" />
-              </div>
-              <div className="flex-1">
-                <h2
-                  id="post-pdf-action-dialog-title"
-                  className="font-display text-base font-semibold text-zinc-900 dark:text-zinc-100"
-                >
-                  PDF generado correctamente
-                </h2>
-                <p className="mt-1.5 text-xs leading-relaxed text-zinc-600 dark:text-zinc-300">
-                  Se guardó el archivo{' '}
-                  <strong className="text-zinc-900 dark:text-zinc-100">
-                    {postPdfActionModal.fileName}
-                  </strong>
-                  . ¿Deseas seguir trabajando en esta cotización o guardarla
-                  {cloudConfig.webhookUrl.trim() ? ' (enviándola al Google Sheet PROFORMAS)' : ''}{' '}
-                  y cerrar la sesión actual?
-                </p>
-              </div>
-            </div>
-
-            <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
-              <button
-                type="button"
-                disabled={isClosingAndSaving || isSendingToSheet}
-                onClick={() => setPostPdfActionModal(null)}
-                className="rounded-md border border-[#DCDAD3] bg-white px-3.5 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-45 cursor-pointer dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
-              >
-                Seguir trabajando en la cotización
-              </button>
-              <button
-                type="button"
-                disabled={isClosingAndSaving || isSendingToSheet}
-                onClick={() => void handleSaveAndCloseQuote()}
-                className="inline-flex items-center gap-1.5 rounded-md bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-emerald-700 disabled:opacity-45 cursor-pointer dark:bg-emerald-600 dark:hover:bg-emerald-500"
-              >
-                {isClosingAndSaving || isSendingToSheet ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                ) : (
-                  <Save className="h-3.5 w-3.5" aria-hidden="true" />
-                )}
-                <span>
-                  {isClosingAndSaving || isSendingToSheet
-                    ? 'Guardando y enviando...'
-                    : 'Guardar y cerrar la cotización'}
-                </span>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <PdfExportDriveModal
+        isOpen={Boolean(pdfExportModal)}
+        fileName={pdfExportModal?.fileName ?? 'Proforma.pdf'}
+        pdfBlob={pdfExportModal?.pdfBlob ?? null}
+        targetLabel={
+          pdfExportModal
+            ? formatProformaNumberLabel(pdfExportModal.targetData)
+            : ''
+        }
+        clientName={
+          pdfExportModal?.targetData.clientProject.cliente.trim() ?? ''
+        }
+        hasAppsScriptUrl={Boolean(cloudConfig.webhookUrl.trim())}
+        proformasTree={driveCatalog?.proformasTree ?? null}
+        isLoadingDrive={isLoadingDriveCatalog}
+        driveError={driveCatalogError}
+        isUploadingToDrive={isUploadingPdfToDrive}
+        isClosingAndSaving={isClosingAndSaving || isSendingToSheet}
+        isDriveUploadLocked
+        uploadedPdf={pdfExportModal?.uploadedPdf ?? null}
+        isActiveTarget={Boolean(pdfExportModal?.isActiveTarget)}
+        onRefreshDriveCatalog={() => void handleRefreshDriveCatalog()}
+        onLoadSubfolder={handleLoadDriveSubfolder}
+        onDownloadLocal={async (customFileName) => {
+          if (!pdfExportModal?.pdfBlob) return;
+          const res = await savePdfBlobLocally(
+            pdfExportModal.pdfBlob,
+            customFileName
+          );
+          if (res.canceled) {
+            showToast('Descarga local cancelada.');
+          } else {
+            showToast(`PDF "${customFileName}" descargado en tu dispositivo.`);
+          }
+        }}
+        onUploadToDrive={handleUploadPdfToDrive}
+        onContinueWorking={() => setPdfExportModal(null)}
+        onSaveAndClose={
+          pdfExportModal?.isActiveTarget
+            ? () => void handleSaveAndCloseQuote()
+            : undefined
+        }
+      />
 
       {overwriteSheetConfirm && (() => {
         const existingRec = overwriteSheetConfirm.existingRecord;
@@ -6631,6 +7070,11 @@ export default function App() {
         onConfirmImport={handleConfirmImportFromSheetRecord}
         onDuplicateRecord={handleDuplicateRecord}
         onDeleteRecord={handleRequestDeleteRecord}
+      />
+
+      <BlockingLoadingOverlay
+        isVisible={blockingLoadingState.isVisible}
+        message={blockingLoadingState.message}
       />
     </div>
   );

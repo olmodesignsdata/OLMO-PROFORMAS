@@ -227,6 +227,58 @@ export interface PdfGenerationResult {
   skippedExternalImages: number;
   fileName: string;
   canceled?: boolean;
+  pdfBlob?: Blob;
+}
+
+export async function savePdfBlobLocally(
+  pdfBlob: Blob,
+  fileName: string
+): Promise<{ canceled?: boolean }> {
+  const cleanName = fileName.trim().toLowerCase().endsWith('.pdf')
+    ? fileName.trim()
+    : `${fileName.trim() || 'Proforma'}.pdf`;
+
+  const pickerWindow = window as Window & {
+    showSaveFilePicker?: (options?: {
+      suggestedName?: string;
+      types?: Array<{
+        description?: string;
+        accept: Record<string, string[]>;
+      }>;
+    }) => Promise<{
+      createWritable: () => Promise<{
+        write: (data: Blob) => Promise<void>;
+        close: () => Promise<void>;
+      }>;
+    }>;
+  };
+
+  if (typeof pickerWindow.showSaveFilePicker === 'function') {
+    try {
+      const fileHandle = await pickerWindow.showSaveFilePicker({
+        suggestedName: cleanName,
+        types: [
+          {
+            description: 'Documento PDF',
+            accept: { 'application/pdf': ['.pdf'] },
+          },
+        ],
+      });
+      const writable = await fileHandle.createWritable();
+      await writable.write(pdfBlob);
+      await writable.close();
+      return { canceled: false };
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        return { canceled: true };
+      }
+      triggerDownload(pdfBlob, cleanName);
+      return { canceled: false };
+    }
+  }
+
+  triggerDownload(pdfBlob, cleanName);
+  return { canceled: false };
 }
 
 export async function generateProformaPDF(
@@ -234,7 +286,8 @@ export async function generateProformaPDF(
   rawTotals: ComputedTotals,
   mainLogo: LogoAsset | null = DEFAULT_OLMO_MAIN_LOGO,
   footerLogos: Array<LogoAsset | null> = [],
-  translationOptions?: DocumentTranslationOptions
+  translationOptions?: DocumentTranslationOptions,
+  options?: { skipLocalDownload?: boolean }
 ): Promise<PdfGenerationResult> {
   const { data, totals, isEnglish } = getTranslatedProformaForDocument(
     rawData,
@@ -1745,46 +1798,14 @@ export async function generateProformaPDF(
   );
   const pdfBlob = doc.output('blob');
 
-  const pickerWindow = window as Window & {
-    showSaveFilePicker?: (options?: {
-      suggestedName?: string;
-      types?: Array<{
-        description?: string;
-        accept: Record<string, string[]>;
-      }>;
-    }) => Promise<{
-      createWritable: () => Promise<{
-        write: (data: Blob) => Promise<void>;
-        close: () => Promise<void>;
-      }>;
-    }>;
-  };
-
-  if (typeof pickerWindow.showSaveFilePicker === 'function') {
-    try {
-      const fileHandle = await pickerWindow.showSaveFilePicker({
-        suggestedName: fileName,
-        types: [
-          {
-            description: 'Documento PDF',
-            accept: { 'application/pdf': ['.pdf'] },
-          },
-        ],
-      });
-      const writable = await fileHandle.createWritable();
-      await writable.write(pdfBlob);
-      await writable.close();
-      return { skippedExternalImages, fileName };
-    } catch (err) {
-      if (err instanceof DOMException && err.name === 'AbortError') {
-        return { skippedExternalImages, fileName, canceled: true };
-      }
-      // Si el navegador/iframe restringe File System Access API, usar descarga estándar
-      triggerDownload(pdfBlob, fileName);
-      return { skippedExternalImages, fileName };
-    }
+  if (options?.skipLocalDownload) {
+    return { skippedExternalImages, fileName, pdfBlob };
   }
 
-  triggerDownload(pdfBlob, fileName);
-  return { skippedExternalImages, fileName };
+  const saveRes = await savePdfBlobLocally(pdfBlob, fileName);
+  if (saveRes.canceled) {
+    return { skippedExternalImages, fileName, canceled: true, pdfBlob };
+  }
+
+  return { skippedExternalImages, fileName, pdfBlob };
 }

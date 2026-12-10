@@ -74,6 +74,15 @@ interface DashboardViewProps {
     toastMessage?: string
   ) => Promise<void>;
   onFetchDrivePdfs?: () => Promise<DrivePdfCatalogResult>;
+  driveCatalog?: DrivePdfCatalogResult | null;
+  isLoadingDriveCatalog?: boolean;
+  driveCatalogError?: string | null;
+  onRefreshDriveCatalog?: () => void;
+  onLoadDriveSubfolder?: (
+    folderId: string,
+    tipo: 'proformas' | 'operativos',
+    folderName?: string
+  ) => Promise<void>;
   onOpenRecord?: (record: SavedProformaRecord) => void;
   onGoToHistory: () => void;
   hasActiveProforma?: boolean;
@@ -219,6 +228,11 @@ export function DashboardView({
   onUpdateFollowUp,
   onUpdateFollowUpBatch,
   onFetchDrivePdfs,
+  driveCatalog,
+  isLoadingDriveCatalog,
+  driveCatalogError,
+  onRefreshDriveCatalog,
+  onLoadDriveSubfolder,
   onGoToHistory,
   hasActiveProforma = false,
   onGoToEditor,
@@ -1586,6 +1600,11 @@ export function DashboardView({
         onUpdateFollowUp={onUpdateFollowUp}
         onUpdateFollowUpBatch={onUpdateFollowUpBatch}
         onFetchDrivePdfs={onFetchDrivePdfs}
+        driveCatalog={driveCatalog}
+        isLoadingDriveCatalog={isLoadingDriveCatalog}
+        driveCatalogError={driveCatalogError}
+        onRefreshDriveCatalog={onRefreshDriveCatalog}
+        onLoadDriveSubfolder={onLoadDriveSubfolder}
       />
     </div>
   );

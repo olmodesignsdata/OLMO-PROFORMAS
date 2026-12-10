@@ -166,6 +166,7 @@ export interface ProformaFollowUpReminder {
   completed?: boolean;
   completedAt?: string;
   notifyFrequency?: ReminderNotifyFrequency;
+  actionId?: string;
 }
 
 export type FollowUpActionStatus = 'pending' | 'in_progress' | 'done';
@@ -176,6 +177,12 @@ export interface ProformaFollowUpAction {
   status: FollowUpActionStatus;
   dueDate?: string;
   responsible?: string;
+  reminderId?: string;
+  reminderDate?: string;
+  reminderTime?: string;
+  documentId?: string;
+  documentName?: string;
+  documentSource?: string;
   createdAt: string;
   completedAt?: string;
 }
@@ -184,7 +191,16 @@ export interface DrivePdfRef {
   id: string;
   name: string;
   previewUrl: string;
+  viewUrl?: string;
   note?: string;
+}
+
+export interface DriveFolderNode {
+  id: string;
+  name: string;
+  folders: DriveFolderNode[];
+  files: DrivePdfRef[];
+  hasLoadedChildren?: boolean;
 }
 
 export interface OperationalDocSection {
