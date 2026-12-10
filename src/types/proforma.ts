@@ -309,6 +309,23 @@ export interface AppNotification {
   source: 'system' | 'user';
   actionSection?: AppSection;
   actionLabel?: string;
+  targetRecordKey?: string;
+  targetReminderId?: string;
+  targetActionId?: string;
+}
+
+export type SeguimientoDetailTab =
+  | 'notas'
+  | 'acciones'
+  | 'recordatorios'
+  | 'pdfs';
+
+export interface SeguimientoFocusTarget {
+  token: number;
+  recordKey: string;
+  tab: SeguimientoDetailTab;
+  actionId?: string;
+  reminderId?: string;
 }
 
 export interface NotificationStateRecord {

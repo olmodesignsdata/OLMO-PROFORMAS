@@ -64,6 +64,7 @@ interface TopBarProps {
   notifications: AppNotification[];
   onMarkNotificationRead: (id: string) => void;
   onDismissNotification: (id: string) => void;
+  onActivateNotification?: (notif: AppNotification) => void;
   onAddReminder: (title: string, message: string) => void;
   isAuthenticated?: boolean;
   onLogoutLock?: () => void;
@@ -98,6 +99,7 @@ export function TopBar({
   notifications,
   onMarkNotificationRead,
   onDismissNotification,
+  onActivateNotification,
   onAddReminder,
   isAuthenticated = true,
   onLogoutLock,
@@ -419,14 +421,32 @@ export function TopBar({
                         }`}
                       >
                         <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0 flex-1">
-                            <p className="font-semibold text-zinc-900 dark:text-zinc-100">
-                              {notif.title}
-                            </p>
-                            <p className="mt-0.5 text-[11px] leading-snug text-zinc-600 dark:text-zinc-300">
-                              {notif.message}
-                            </p>
-                          </div>
+                          {notif.targetRecordKey && onActivateNotification ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onActivateNotification(notif);
+                                setShowNotifPanel(false);
+                              }}
+                              className="min-w-0 flex-1 text-left hover:opacity-85 cursor-pointer"
+                            >
+                              <p className="font-semibold text-zinc-900 dark:text-zinc-100">
+                                {notif.title}
+                              </p>
+                              <p className="mt-0.5 text-[11px] leading-snug text-zinc-600 dark:text-zinc-300">
+                                {notif.message}
+                              </p>
+                            </button>
+                          ) : (
+                            <div className="min-w-0 flex-1">
+                              <p className="font-semibold text-zinc-900 dark:text-zinc-100">
+                                {notif.title}
+                              </p>
+                              <p className="mt-0.5 text-[11px] leading-snug text-zinc-600 dark:text-zinc-300">
+                                {notif.message}
+                              </p>
+                            </div>
+                          )}
                           <div className="flex items-center gap-1 shrink-0">
                             {!notif.read && (
                               <button
@@ -454,7 +474,11 @@ export function TopBar({
                           <button
                             type="button"
                             onClick={() => {
-                              onSelectSection(notif.actionSection!);
+                              if (onActivateNotification) {
+                                onActivateNotification(notif);
+                              } else {
+                                onSelectSection(notif.actionSection!);
+                              }
                               setShowNotifPanel(false);
                             }}
                             className="mt-1.5 text-[11px] font-semibold text-[#8C5A32] hover:underline dark:text-[#D59B69] cursor-pointer"
@@ -1057,19 +1081,36 @@ export function TopBar({
               ) : (
                 <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               )}
-              <span className="truncate">
-                <strong className="font-semibold">
-                  {featuredNotification.title}:
-                </strong>{' '}
-                {featuredNotification.message}
-              </span>
+              {featuredNotification.targetRecordKey && onActivateNotification ? (
+                <button
+                  type="button"
+                  onClick={() => onActivateNotification(featuredNotification)}
+                  className="truncate text-left hover:underline cursor-pointer"
+                >
+                  <strong className="font-semibold">
+                    {featuredNotification.title}:
+                  </strong>{' '}
+                  {featuredNotification.message}
+                </button>
+              ) : (
+                <span className="truncate">
+                  <strong className="font-semibold">
+                    {featuredNotification.title}:
+                  </strong>{' '}
+                  {featuredNotification.message}
+                </span>
+              )}
               {featuredNotification.actionSection &&
                 featuredNotification.actionLabel && (
                   <button
                     type="button"
-                    onClick={() =>
-                      onSelectSection(featuredNotification.actionSection!)
-                    }
+                    onClick={() => {
+                      if (onActivateNotification) {
+                        onActivateNotification(featuredNotification);
+                      } else {
+                        onSelectSection(featuredNotification.actionSection!);
+                      }
+                    }}
                     className="shrink-0 font-semibold underline hover:opacity-80 cursor-pointer"
                   >
                     {featuredNotification.actionLabel}

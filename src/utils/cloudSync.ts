@@ -1639,6 +1639,48 @@ function mergeServerReturnedProforma(
   };
 }
 
+class RequestTimeoutError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'RequestTimeoutError';
+  }
+}
+
+function isRequestTimeoutError(err: unknown): err is RequestTimeoutError {
+  return err instanceof RequestTimeoutError;
+}
+
+async function fetchWithTimeout(
+  input: RequestInfo | URL,
+  init: RequestInit,
+  timeoutMs: number,
+  timeoutMessage: string
+): Promise<Response> {
+  if (typeof AbortController === 'undefined') {
+    return fetch(input, init);
+  }
+  const controller = new AbortController();
+  const timerId = globalThis.setTimeout(() => {
+    controller.abort();
+  }, timeoutMs);
+  try {
+    return await fetch(input, {
+      ...init,
+      signal: controller.signal,
+    });
+  } catch (err) {
+    if (
+      controller.signal.aborted ||
+      (err instanceof Error && err.name === 'AbortError')
+    ) {
+      throw new RequestTimeoutError(timeoutMessage);
+    }
+    throw err;
+  } finally {
+    globalThis.clearTimeout(timerId);
+  }
+}
+
 export async function sendProformaToWebhook(
   config: CloudSyncConfig,
   proforma: ProformaData,
@@ -1686,15 +1728,20 @@ export async function sendProformaToWebhook(
 
     // 1. Intento estándar CORS (permite leer JSON de respuesta si el servidor/GAS lo permite)
     try {
-      const response = await fetch(url, {
-        method: 'POST',
-        mode: 'cors',
-        redirect: 'follow',
-        headers: {
-          'Content-Type': 'text/plain;charset=utf-8',
+      const response = await fetchWithTimeout(
+        url,
+        {
+          method: 'POST',
+          mode: 'cors',
+          redirect: 'follow',
+          headers: {
+            'Content-Type': 'text/plain;charset=utf-8',
+          },
+          body: serializedPayload,
         },
-        body: serializedPayload,
-      });
+        22000,
+        'Tiempo de espera agotado al guardar la proforma en Google Sheets.'
+      );
 
       const numLabel = formatProformaNumberLabel(proforma);
       if (response.type === 'opaque') {
@@ -1755,19 +1802,30 @@ export async function sendProformaToWebhook(
           ? `Proforma ${numLabel} sobrescrita y actualizada en el Sheet PROFORMAS.`
           : `Proforma ${numLabel} enviada y confirmada correctamente.`,
       };
-    } catch {
+    } catch (corsErr) {
+      if (isRequestTimeoutError(corsErr)) {
+        return {
+          ok: false,
+          message: corsErr.message,
+        };
+      }
       // 2. Respaldo compatible con Google Apps Script Web Apps (/exec) cuando
       //    la redirección 302 a script.googleusercontent.com bloquea lectura CORS.
       try {
-        await fetch(url, {
-          method: 'POST',
-          mode: 'no-cors',
-          redirect: 'follow',
-          headers: {
-            'Content-Type': 'text/plain;charset=utf-8',
+        await fetchWithTimeout(
+          url,
+          {
+            method: 'POST',
+            mode: 'no-cors',
+            redirect: 'follow',
+            headers: {
+              'Content-Type': 'text/plain;charset=utf-8',
+            },
+            body: serializedPayload,
           },
-          body: serializedPayload,
-        });
+          18000,
+          'Tiempo de espera agotado al enviar la proforma a Google Apps Script.'
+        );
 
         const numLabel = formatProformaNumberLabel(proforma);
         return {
@@ -1868,13 +1926,18 @@ export async function deleteProformaFromSheet(
 
   return enqueuePostSync(async () => {
     try {
-      const response = await fetch(url, {
-        method: 'POST',
-        mode: 'cors',
-        redirect: 'follow',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: serialized,
-      });
+      const response = await fetchWithTimeout(
+        url,
+        {
+          method: 'POST',
+          mode: 'cors',
+          redirect: 'follow',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: serialized,
+        },
+        18000,
+        'Tiempo de espera agotado al eliminar la proforma en Google Sheets.'
+      );
       if (response.type === 'opaque') {
         return {
           ok: true,
@@ -1904,15 +1967,23 @@ export async function deleteProformaFromSheet(
         ok: true,
         message: `Proforma ${label} eliminada del Sheet PROFORMAS.`,
       };
-    } catch {
+    } catch (corsErr) {
+      if (isRequestTimeoutError(corsErr)) {
+        return { ok: false, message: corsErr.message };
+      }
       try {
-        await fetch(url, {
-          method: 'POST',
-          mode: 'no-cors',
-          redirect: 'follow',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: serialized,
-        });
+        await fetchWithTimeout(
+          url,
+          {
+            method: 'POST',
+            mode: 'no-cors',
+            redirect: 'follow',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: serialized,
+          },
+          15000,
+          'Tiempo de espera agotado al eliminar la proforma en Google Sheets.'
+        );
         return {
           ok: true,
           opaque: true,
@@ -1985,15 +2056,20 @@ export async function sendClientToGoogleSheet(
 
   return enqueuePostSync(async () => {
     try {
-      const response = await fetch(url, {
-        method: 'POST',
-        mode: 'cors',
-        redirect: 'follow',
-        headers: {
-          'Content-Type': 'text/plain;charset=utf-8',
+      const response = await fetchWithTimeout(
+        url,
+        {
+          method: 'POST',
+          mode: 'cors',
+          redirect: 'follow',
+          headers: {
+            'Content-Type': 'text/plain;charset=utf-8',
+          },
+          body: serialized,
         },
-        body: serialized,
-      });
+        18000,
+        'Tiempo de espera agotado al guardar el cliente en Google Sheets.'
+      );
 
       if (response.type === 'opaque') {
         return {
@@ -2029,17 +2105,25 @@ export async function sendClientToGoogleSheet(
         ok: true,
         message: `Cliente "${client.cliente}" guardado correctamente en la pestaña "${payload.sheetName}" de Google Sheets.`,
       };
-    } catch {
+    } catch (corsErr) {
+      if (isRequestTimeoutError(corsErr)) {
+        return { ok: false, message: corsErr.message };
+      }
       try {
-        await fetch(url, {
-          method: 'POST',
-          mode: 'no-cors',
-          redirect: 'follow',
-          headers: {
-            'Content-Type': 'text/plain;charset=utf-8',
+        await fetchWithTimeout(
+          url,
+          {
+            method: 'POST',
+            mode: 'no-cors',
+            redirect: 'follow',
+            headers: {
+              'Content-Type': 'text/plain;charset=utf-8',
+            },
+            body: serialized,
           },
-          body: serialized,
-        });
+          15000,
+          'Tiempo de espera agotado al guardar el cliente en Google Sheets.'
+        );
 
         return {
           ok: true,
@@ -2113,13 +2197,18 @@ export async function deleteClientFromGoogleSheet(
 
   return enqueuePostSync(async () => {
     try {
-      const response = await fetch(url, {
-        method: 'POST',
-        mode: 'cors',
-        redirect: 'follow',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: serialized,
-      });
+      const response = await fetchWithTimeout(
+        url,
+        {
+          method: 'POST',
+          mode: 'cors',
+          redirect: 'follow',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: serialized,
+        },
+        18000,
+        'Tiempo de espera agotado al eliminar el cliente en Google Sheets.'
+      );
       if (response.type === 'opaque') {
         return {
           ok: true,
@@ -2149,15 +2238,23 @@ export async function deleteClientFromGoogleSheet(
         ok: true,
         message: `Cliente "${cleanName}" eliminado correctamente de "${targetSheet}".`,
       };
-    } catch {
+    } catch (corsErr) {
+      if (isRequestTimeoutError(corsErr)) {
+        return { ok: false, message: corsErr.message };
+      }
       try {
-        await fetch(url, {
-          method: 'POST',
-          mode: 'no-cors',
-          redirect: 'follow',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: serialized,
-        });
+        await fetchWithTimeout(
+          url,
+          {
+            method: 'POST',
+            mode: 'no-cors',
+            redirect: 'follow',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: serialized,
+          },
+          15000,
+          'Tiempo de espera agotado al eliminar el cliente en Google Sheets.'
+        );
         return {
           ok: true,
           opaque: true,
@@ -3505,11 +3602,16 @@ export async function fetchRemoteProformasFromAppsScript(
 
   let response: Response;
   try {
-    response = await fetch(getUrl.toString(), {
-      method: 'GET',
-      mode: 'cors',
-      redirect: 'follow',
-    });
+    response = await fetchWithTimeout(
+      getUrl.toString(),
+      {
+        method: 'GET',
+        mode: 'cors',
+        redirect: 'follow',
+      },
+      20000,
+      'Tiempo de espera agotado (20s) al leer la pestaña PROFORMAS en Google Sheets.'
+    );
   } catch (err) {
     throw new Error(
       err instanceof Error
@@ -3621,11 +3723,16 @@ export async function fetchClientsFromAppsScript(
   getUrl.searchParams.set('action', 'clients');
   getUrl.searchParams.set('_ts', String(Date.now()));
 
-  const response = await fetch(getUrl.toString(), {
-    method: 'GET',
-    mode: 'cors',
-    redirect: 'follow',
-  });
+  const response = await fetchWithTimeout(
+    getUrl.toString(),
+    {
+      method: 'GET',
+      mode: 'cors',
+      redirect: 'follow',
+    },
+    18000,
+    'Tiempo de espera agotado (18s) al consultar CLIENTES en Google Sheets.'
+  );
 
   if (!response.ok) {
     throw new Error(
@@ -3871,11 +3978,16 @@ export async function fetchEspecificacionesYTerminosFromAppsScript(
 
   let response: Response;
   try {
-    response = await fetch(getUrl.toString(), {
-      method: 'GET',
-      mode: 'cors',
-      redirect: 'follow',
-    });
+    response = await fetchWithTimeout(
+      getUrl.toString(),
+      {
+        method: 'GET',
+        mode: 'cors',
+        redirect: 'follow',
+      },
+      18000,
+      'Tiempo de espera agotado (18s) al leer la hoja "ESPECIFICACIONES".'
+    );
   } catch (err) {
     throw new Error(
       err instanceof Error
@@ -3989,11 +4101,16 @@ export async function fetchEspecificacionesYTerminosFromAppsScript(
         if (secretToken?.trim()) {
           termsUrl.searchParams.set('token', secretToken.trim());
         }
-        const termsRes = await fetch(termsUrl.toString(), {
-          method: 'GET',
-          mode: 'cors',
-          redirect: 'follow',
-        });
+        const termsRes = await fetchWithTimeout(
+          termsUrl.toString(),
+          {
+            method: 'GET',
+            mode: 'cors',
+            redirect: 'follow',
+          },
+          15000,
+          'Tiempo de espera agotado al leer TERMINOS_Y_CONDICIONES.'
+        );
         if (termsRes.ok) {
           const termsText = await termsRes.text();
           const termsJson = JSON.parse(termsText);
@@ -4103,15 +4220,20 @@ export async function saveTerminoTemplateToGoogleSheet(
 
   return enqueuePostSync(async () => {
     try {
-      const response = await fetch(url, {
-        method: 'POST',
-        mode: 'cors',
-        redirect: 'follow',
-        headers: {
-          'Content-Type': 'text/plain;charset=utf-8',
+      const response = await fetchWithTimeout(
+        url,
+        {
+          method: 'POST',
+          mode: 'cors',
+          redirect: 'follow',
+          headers: {
+            'Content-Type': 'text/plain;charset=utf-8',
+          },
+          body: serialized,
         },
-        body: serialized,
-      });
+        18000,
+        'Tiempo de espera agotado al guardar en TERMINOS_Y_CONDICIONES.'
+      );
 
       if (response.type === 'opaque') {
         return {
@@ -4163,17 +4285,25 @@ export async function saveTerminoTemplateToGoogleSheet(
             ? `"${label}" actualizado en la pestaña "TERMINOS_Y_CONDICIONES".`
             : `Nuevo registro "${label}" guardado en la pestaña "TERMINOS_Y_CONDICIONES".`,
       };
-    } catch {
+    } catch (corsErr) {
+      if (isRequestTimeoutError(corsErr)) {
+        return { ok: false, message: corsErr.message };
+      }
       try {
-        await fetch(url, {
-          method: 'POST',
-          mode: 'no-cors',
-          redirect: 'follow',
-          headers: {
-            'Content-Type': 'text/plain;charset=utf-8',
+        await fetchWithTimeout(
+          url,
+          {
+            method: 'POST',
+            mode: 'no-cors',
+            redirect: 'follow',
+            headers: {
+              'Content-Type': 'text/plain;charset=utf-8',
+            },
+            body: serialized,
           },
-          body: serialized,
-        });
+          15000,
+          'Tiempo de espera agotado al guardar en TERMINOS_Y_CONDICIONES.'
+        );
 
         return {
           ok: true,
@@ -4254,15 +4384,20 @@ export async function saveSpecTemplateToGoogleSheet(
 
   return enqueuePostSync(async () => {
     try {
-      const response = await fetch(url, {
-        method: 'POST',
-        mode: 'cors',
-        redirect: 'follow',
-        headers: {
-          'Content-Type': 'text/plain;charset=utf-8',
+      const response = await fetchWithTimeout(
+        url,
+        {
+          method: 'POST',
+          mode: 'cors',
+          redirect: 'follow',
+          headers: {
+            'Content-Type': 'text/plain;charset=utf-8',
+          },
+          body: serialized,
         },
-        body: serialized,
-      });
+        18000,
+        'Tiempo de espera agotado al guardar en ESPECIFICACIONES.'
+      );
 
       if (response.type === 'opaque') {
         return {
@@ -4314,17 +4449,25 @@ export async function saveSpecTemplateToGoogleSheet(
             ? `"${label}" actualizado en la pestaña "ESPECIFICACIONES".`
             : `Nuevo registro "${label}" guardado en la pestaña "ESPECIFICACIONES".`,
       };
-    } catch {
+    } catch (corsErr) {
+      if (isRequestTimeoutError(corsErr)) {
+        return { ok: false, message: corsErr.message };
+      }
       try {
-        await fetch(url, {
-          method: 'POST',
-          mode: 'no-cors',
-          redirect: 'follow',
-          headers: {
-            'Content-Type': 'text/plain;charset=utf-8',
+        await fetchWithTimeout(
+          url,
+          {
+            method: 'POST',
+            mode: 'no-cors',
+            redirect: 'follow',
+            headers: {
+              'Content-Type': 'text/plain;charset=utf-8',
+            },
+            body: serialized,
           },
-          body: serialized,
-        });
+          15000,
+          'Tiempo de espera agotado al guardar en ESPECIFICACIONES.'
+        );
 
         return {
           ok: true,
@@ -4348,6 +4491,16 @@ export const DRIVE_PROFORMAS_PDF_FOLDER_ID =
   '1TxhCJ1R6_roVP4y8uhOID9cALmHlZ3QO';
 export const DRIVE_OPERATIONAL_PDF_FOLDER_ID =
   '1hOqiq5kFa1k-344oDRGkgVn_GRpD9VwE';
+
+export function buildDriveFolderUrl(
+  folderId?: string,
+  fallbackId = DRIVE_PROFORMAS_PDF_FOLDER_ID
+): string {
+  const raw = (folderId ?? '').trim();
+  const safeId =
+    raw && !raw.includes('-sub-') ? raw : fallbackId;
+  return `https://drive.google.com/drive/folders/${encodeURIComponent(safeId)}`;
+}
 
 export type DriveCatalogTipo = 'proformas' | 'operativos';
 
@@ -4445,6 +4598,7 @@ export function mergeDriveSubtreeNode(
       !loadedName ||
       loadedName === 'Subcarpeta' ||
       loadedName === 'Carpeta' ||
+      loadedName === 'Carpeta Drive' ||
       loadedName === 'Proformas PDF' ||
       loadedName === 'Documentos Operativos';
     return {
@@ -5022,78 +5176,143 @@ function extractDrivePdfBucketsFromResponse(
   };
 }
 
+const DRIVE_FOLDER_CACHE_TTL_MS = 60_000;
+const DRIVE_REQUEST_TIMEOUT_MS = 15_000;
+
+interface DriveFolderResponseCacheEntry {
+  parsed: unknown;
+  cachedAt: number;
+}
+
+const driveFolderResponseCache = new Map<string, DriveFolderResponseCacheEntry>();
+const inFlightDriveFolderRequests = new Map<
+  string,
+  Promise<{ parsed: unknown; ok: boolean }>
+>();
+
+export function invalidateDriveCatalogCache(): void {
+  driveFolderResponseCache.clear();
+}
+
+function buildDriveCacheKey(
+  baseUrl: URL,
+  folderId?: string,
+  tipo?: DriveCatalogTipo
+): string {
+  return `${baseUrl.origin}${baseUrl.pathname}::${tipo ?? 'all'}::${folderId ?? 'root'}`;
+}
+
 async function queryListDrivePdfsEndpoint(
   baseUrl: URL,
   secretToken: string,
   folderId?: string,
-  tipo?: DriveCatalogTipo
+  tipo?: DriveCatalogTipo,
+  options?: { forceRefresh?: boolean; timeoutMs?: number }
 ): Promise<{
   parsed: unknown;
   ok: boolean;
 }> {
-  const getUrl = new URL(baseUrl.toString());
-  getUrl.searchParams.set('action', 'listDrivePdfs');
-  if (folderId) {
-    getUrl.searchParams.set('folderId', folderId);
+  const cacheKey = buildDriveCacheKey(baseUrl, folderId, tipo);
+  const now = Date.now();
+  if (!options?.forceRefresh) {
+    const cached = driveFolderResponseCache.get(cacheKey);
+    if (cached && now - cached.cachedAt < DRIVE_FOLDER_CACHE_TTL_MS) {
+      return { parsed: cached.parsed, ok: true };
+    }
+  } else {
+    driveFolderResponseCache.delete(cacheKey);
   }
-  if (tipo) {
-    getUrl.searchParams.set('tipo', tipo);
-  }
-  if (secretToken.trim() && !getUrl.searchParams.has('token')) {
-    getUrl.searchParams.set('token', secretToken.trim());
-  }
-  getUrl.searchParams.set('_ts', String(Date.now()));
 
-  const response = await fetch(getUrl.toString(), {
-    method: 'GET',
-    mode: 'cors',
-    redirect: 'follow',
-  });
+  const existingInFlight = inFlightDriveFolderRequests.get(cacheKey);
+  if (existingInFlight) {
+    return existingInFlight;
+  }
 
-  if (!response.ok) {
-    throw new Error(
-      `El Apps Script respondió con estado HTTP ${response.status} al listar los PDFs de Drive.`
+  const timeoutMs = options?.timeoutMs ?? DRIVE_REQUEST_TIMEOUT_MS;
+  const runRequest = (async () => {
+    const getUrl = new URL(baseUrl.toString());
+    getUrl.searchParams.set('action', 'listDrivePdfs');
+    if (folderId) {
+      getUrl.searchParams.set('folderId', folderId);
+    }
+    if (tipo) {
+      getUrl.searchParams.set('tipo', tipo);
+    }
+    if (secretToken.trim() && !getUrl.searchParams.has('token')) {
+      getUrl.searchParams.set('token', secretToken.trim());
+    }
+    getUrl.searchParams.set('_ts', String(Date.now()));
+
+    const response = await fetchWithTimeout(
+      getUrl.toString(),
+      {
+        method: 'GET',
+        mode: 'cors',
+        redirect: 'follow',
+      },
+      timeoutMs,
+      'Tiempo de espera agotado al consultar carpetas y PDFs en Google Drive. Intenta nuevamente.'
     );
-  }
 
-  const text = await response.text();
-  const trimmedLower = text.trim().toLowerCase();
-  if (
-    trimmedLower.startsWith('<!doctype html') ||
-    trimmedLower.startsWith('<html')
-  ) {
-    throw new Error(
-      'El Apps Script devolvió una página HTML en lugar de JSON al consultar listDrivePdfs.'
-    );
-  }
+    if (!response.ok) {
+      throw new Error(
+        `El Apps Script respondió con estado HTTP ${response.status} al listar los PDFs de Drive.`
+      );
+    }
 
-  let parsed: unknown;
+    const text = await response.text();
+    const trimmedLower = text.trim().toLowerCase();
+    if (
+      trimmedLower.startsWith('<!doctype html') ||
+      trimmedLower.startsWith('<html')
+    ) {
+      throw new Error(
+        'El Apps Script devolvió una página HTML en lugar de JSON al consultar listDrivePdfs.'
+      );
+    }
+
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      throw new Error(
+        'La respuesta de listDrivePdfs en Google Apps Script no es un JSON válido.'
+      );
+    }
+
+    if (
+      parsed &&
+      typeof parsed === 'object' &&
+      !Array.isArray(parsed) &&
+      (parsed as Record<string, unknown>).ok === false
+    ) {
+      const errMsg = String(
+        (parsed as Record<string, unknown>).error ??
+          'Error en Apps Script al listar PDFs de Drive.'
+      );
+      throw new Error(errMsg);
+    }
+
+    driveFolderResponseCache.set(cacheKey, {
+      parsed,
+      cachedAt: Date.now(),
+    });
+    return { parsed, ok: true };
+  })();
+
+  inFlightDriveFolderRequests.set(cacheKey, runRequest);
   try {
-    parsed = JSON.parse(text);
-  } catch {
-    throw new Error(
-      'La respuesta de listDrivePdfs en Google Apps Script no es un JSON válido.'
-    );
+    return await runRequest;
+  } finally {
+    if (inFlightDriveFolderRequests.get(cacheKey) === runRequest) {
+      inFlightDriveFolderRequests.delete(cacheKey);
+    }
   }
-
-  if (
-    parsed &&
-    typeof parsed === 'object' &&
-    !Array.isArray(parsed) &&
-    (parsed as Record<string, unknown>).ok === false
-  ) {
-    const errMsg = String(
-      (parsed as Record<string, unknown>).error ??
-        'Error en Apps Script al listar PDFs de Drive.'
-    );
-    throw new Error(errMsg);
-  }
-
-  return { parsed, ok: true };
 }
 
 export async function fetchDrivePdfsFromAppsScript(
-  config: CloudSyncConfig
+  config: CloudSyncConfig,
+  options?: { forceRefresh?: boolean }
 ): Promise<DrivePdfCatalogResult> {
   const validated = validateHttpUrl(config.webhookUrl);
   if (typeof validated === 'string') {
@@ -5102,49 +5321,8 @@ export async function fetchDrivePdfsFromAppsScript(
     );
   }
 
-  // Consultar primero ?action=listDrivePdfs sin folderId por si el Apps Script devuelve proformasTree y operativosTree juntos;
-  // si devuelve lista simple o falta algún árbol, consultar explícitamente ambas carpetas con folderId y tipo.
-  try {
-    const combinedRes = await queryListDrivePdfsEndpoint(
-      validated,
-      config.secretToken
-    );
-    const extracted = extractDrivePdfBucketsFromResponse(combinedRes.parsed);
-    if (
-      (extracted.proformasTree && extracted.operativosTree) ||
-      (extracted.hasExplicitBuckets &&
-        extracted.proformas.length > 0 &&
-        extracted.operational.length > 0)
-    ) {
-      const proformasTree =
-        extracted.proformasTree ??
-        buildEmptyDriveFolderNode(
-          DRIVE_PROFORMAS_PDF_FOLDER_ID,
-          'Proformas PDF',
-          true
-        );
-      const operativosTree =
-        extracted.operativosTree ??
-        buildEmptyDriveFolderNode(
-          DRIVE_OPERATIONAL_PDF_FOLDER_ID,
-          'Documentos Operativos',
-          true
-        );
-      return {
-        proformasPdfs: mergeUniqueDrivePdfs([
-          extracted.proformas,
-          flattenDriveTreeFiles(proformasTree),
-        ]),
-        operationalPdfs: mergeUniqueDrivePdfs([
-          extracted.operational,
-          flattenDriveTreeFiles(operativosTree),
-        ]),
-        proformasTree,
-        operativosTree,
-      };
-    }
-  } catch {
-    // Continuar con consultas por folderId y tipo específico
+  if (options?.forceRefresh) {
+    invalidateDriveCatalogCache();
   }
 
   const [proformaRes, operationalRes] = await Promise.allSettled([
@@ -5152,13 +5330,15 @@ export async function fetchDrivePdfsFromAppsScript(
       validated,
       config.secretToken,
       DRIVE_PROFORMAS_PDF_FOLDER_ID,
-      'proformas'
+      'proformas',
+      { forceRefresh: options?.forceRefresh }
     ),
     queryListDrivePdfsEndpoint(
       validated,
       config.secretToken,
       DRIVE_OPERATIONAL_PDF_FOLDER_ID,
-      'operativos'
+      'operativos',
+      { forceRefresh: options?.forceRefresh }
     ),
   ]);
 
@@ -5204,17 +5384,17 @@ export async function fetchDrivePdfsFromAppsScript(
 
   const resolvedProformasTree = proformasTree ?? {
     id: DRIVE_PROFORMAS_PDF_FOLDER_ID,
-    name: 'Proformas PDF',
+    name: 'Carpeta Drive',
     folders: [],
     files: finalProformas,
-    hasLoadedChildren: true,
+    hasLoadedChildren: proformaRes.status === 'fulfilled',
   };
   const resolvedOperativosTree = operativosTree ?? {
     id: DRIVE_OPERATIONAL_PDF_FOLDER_ID,
-    name: 'Documentos Operativos',
+    name: 'Carpeta Drive',
     folders: [],
     files: finalOperational,
-    hasLoadedChildren: true,
+    hasLoadedChildren: operationalRes.status === 'fulfilled',
   };
 
   return {
@@ -5235,7 +5415,8 @@ export async function fetchDriveSubfolderFromAppsScript(
   config: CloudSyncConfig,
   folderId: string,
   tipo: DriveCatalogTipo,
-  fallbackName = 'Subcarpeta'
+  fallbackName = 'Subcarpeta',
+  options?: { forceRefresh?: boolean }
 ): Promise<DriveFolderNode> {
   const validated = validateHttpUrl(config.webhookUrl);
   if (typeof validated === 'string') {
@@ -5248,7 +5429,8 @@ export async function fetchDriveSubfolderFromAppsScript(
     validated,
     config.secretToken,
     cleanFolderId,
-    tipo
+    tipo,
+    { forceRefresh: options?.forceRefresh }
   );
   const extracted = extractDrivePdfBucketsFromResponse(
     res.parsed,
@@ -5384,15 +5566,20 @@ export async function uploadPdfToDriveViaAppsScript(
 
   return enqueuePostSync(async () => {
     try {
-      const response = await fetch(url, {
-        method: 'POST',
-        mode: 'cors',
-        redirect: 'follow',
-        headers: {
-          'Content-Type': 'text/plain;charset=utf-8',
+      const response = await fetchWithTimeout(
+        url,
+        {
+          method: 'POST',
+          mode: 'cors',
+          redirect: 'follow',
+          headers: {
+            'Content-Type': 'text/plain;charset=utf-8',
+          },
+          body: serialized,
         },
-        body: serialized,
-      });
+        35000,
+        'Tiempo de espera agotado al subir el PDF a Google Drive.'
+      );
 
       if (response.type === 'opaque') {
         const matched = await lookupUploadedAfterOpaque();
@@ -5451,17 +5638,25 @@ export async function uploadPdfToDriveViaAppsScript(
           ? `PDF "${uploadedRef.name}" guardado en Google Drive y vinculado a la proforma.`
           : `PDF "${cleanFileName}" guardado en Google Drive.`,
       };
-    } catch {
+    } catch (corsErr) {
+      if (isRequestTimeoutError(corsErr)) {
+        return { ok: false, message: corsErr.message };
+      }
       try {
-        await fetch(url, {
-          method: 'POST',
-          mode: 'no-cors',
-          redirect: 'follow',
-          headers: {
-            'Content-Type': 'text/plain;charset=utf-8',
+        await fetchWithTimeout(
+          url,
+          {
+            method: 'POST',
+            mode: 'no-cors',
+            redirect: 'follow',
+            headers: {
+              'Content-Type': 'text/plain;charset=utf-8',
+            },
+            body: serialized,
           },
-          body: serialized,
-        });
+          25000,
+          'Tiempo de espera agotado al subir el PDF a Google Drive.'
+        );
         const matched = await lookupUploadedAfterOpaque();
         return {
           ok: true,

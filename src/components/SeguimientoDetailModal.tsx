@@ -28,7 +28,7 @@ import {
   Unlink,
   X,
 } from 'lucide-react';
-import { FormEvent, Fragment, useEffect, useMemo, useState } from 'react';
+import { FormEvent, Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { DEFAULT_OLMO_MAIN_LOGO } from '../data/defaults';
 import {
   DocumentTranslationOptions,
@@ -44,8 +44,10 @@ import {
   ProformaPipelineStage,
   ReminderNotifyFrequency,
   SavedProformaRecord,
+  SeguimientoFocusTarget,
 } from '../types/proforma';
 import {
+  buildDriveFolderUrl,
   buildDrivePdfDownloadUrl,
   DRIVE_OPERATIONAL_PDF_FOLDER_ID,
   DRIVE_PROFORMAS_PDF_FOLDER_ID,
@@ -280,12 +282,13 @@ interface SeguimientoDetailModalProps {
   driveCatalog: DrivePdfCatalogResult | null;
   isLoadingDriveCatalog: boolean;
   driveCatalogError: string | null;
-  onRefreshDriveCatalog: () => void;
+  onRefreshDriveCatalog: (forceRefresh?: boolean) => void;
   onLoadDriveSubfolder?: (
     folderId: string,
     tipo: DriveCatalogTipo,
     folderName?: string
   ) => Promise<void>;
+  initialFocusTarget?: SeguimientoFocusTarget | null;
   onSaveFollowUp: (
     rec: SavedProformaRecord,
     nextFollowUp: ProformaFollowUpData
@@ -319,6 +322,7 @@ export function SeguimientoDetailModal({
   driveCatalogError,
   onRefreshDriveCatalog,
   onLoadDriveSubfolder,
+  initialFocusTarget,
   onSaveFollowUp,
   onSaveGroupFollowUp,
   onUnmergeSingle,
@@ -334,15 +338,28 @@ export function SeguimientoDetailModal({
   const effectiveGroupMode = isGroupMode && hasGroup;
   const targetRecords = effectiveGroupMode ? groupRecords : [primaryRecord];
 
-  // Which proforma is displayed in the read-only ProformaPreview pane
+  // Which proforma is displayed in the read-only preview pane
   const [previewRecordKey, setPreviewRecordKey] = useState<string>(() =>
     getRecordKey(primaryRecord)
   );
+  const [selectedPreviewPdfId, setSelectedPreviewPdfId] = useState<string>('');
+  const [showReconstructedPreview, setShowReconstructedPreview] =
+    useState(false);
   const [previewZoom, setPreviewZoom] = useState<number>(
     DEFAULT_COMPARE_PREVIEW_ZOOM
   );
   const [mobilePane, setMobilePane] = useState<'manage' | 'preview'>('manage');
-  const [rightTab, setRightTab] = useState<DetailRightTab>('notas');
+  const [rightTab, setRightTab] = useState<DetailRightTab>(
+    () => initialFocusTarget?.tab ?? 'notas'
+  );
+  const [highlightedActionId, setHighlightedActionId] = useState<string | null>(
+    null
+  );
+  const [highlightedReminderId, setHighlightedReminderId] = useState<
+    string | null
+  >(null);
+  const actionCardRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const reminderCardRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
   // Notes state
   const [newNoteText, setNewNoteText] = useState('');
@@ -425,7 +442,25 @@ export function SeguimientoDetailModal({
 
   useEffect(() => {
     setPreviewRecordKey(getRecordKey(primaryRecord));
+    setShowReconstructedPreview(false);
+    setSelectedPreviewPdfId('');
   }, [primaryRecord, getRecordKey]);
+
+  useEffect(() => {
+    if (!initialFocusTarget) return;
+    setMobilePane('manage');
+    setRightTab(initialFocusTarget.tab);
+    if (initialFocusTarget.tab === 'acciones' && initialFocusTarget.actionId) {
+      setHighlightedActionId(initialFocusTarget.actionId);
+      setHighlightedReminderId(null);
+    } else if (
+      initialFocusTarget.tab === 'recordatorios' &&
+      initialFocusTarget.reminderId
+    ) {
+      setHighlightedReminderId(initialFocusTarget.reminderId);
+      setHighlightedActionId(null);
+    }
+  }, [initialFocusTarget]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -440,25 +475,6 @@ export function SeguimientoDetailModal({
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [viewerPdf, onClose, isSaving, isLoadingDriveCatalog]);
-
-  useEffect(() => {
-    if (
-      rightTab === 'pdfs' &&
-      hasAppsScriptUrl &&
-      !driveCatalog &&
-      !isLoadingDriveCatalog &&
-      !driveCatalogError
-    ) {
-      onRefreshDriveCatalog();
-    }
-  }, [
-    rightTab,
-    hasAppsScriptUrl,
-    driveCatalog,
-    isLoadingDriveCatalog,
-    driveCatalogError,
-    onRefreshDriveCatalog,
-  ]);
 
   const previewRecord = useMemo(() => {
     const found = targetRecords.find(
@@ -475,6 +491,11 @@ export function SeguimientoDetailModal({
   const previewFooterLogos = useMemo(
     () => resolveFooterLogosForData(previewRecord.data),
     [previewRecord.data]
+  );
+
+  const previewRecordFollow = useMemo(
+    () => getFollowUpData(previewRecord),
+    [previewRecord, getFollowUpData]
   );
 
   // Aggregate follow-up items cleanly (single proforma or unified group)
@@ -505,6 +526,66 @@ export function SeguimientoDetailModal({
       ),
     };
   }, [effectiveGroupMode, primaryFollow, targetRecords, getFollowUpData]);
+
+  const previewLinkedPdfs = useMemo(() => {
+    if (!effectiveGroupMode) {
+      return previewRecordFollow.proformaPdfs ?? [];
+    }
+    const perRecord = previewRecordFollow.proformaPdfs ?? [];
+    return perRecord.length > 0 ? perRecord : effectiveFollowUp.proformaPdfs;
+  }, [
+    effectiveGroupMode,
+    previewRecordFollow.proformaPdfs,
+    effectiveFollowUp.proformaPdfs,
+  ]);
+
+  const activePreviewPdf = useMemo(() => {
+    if (previewLinkedPdfs.length === 0) return null;
+    return (
+      previewLinkedPdfs.find((p) => p.id === selectedPreviewPdfId) ??
+      previewLinkedPdfs[0]
+    );
+  }, [previewLinkedPdfs, selectedPreviewPdfId]);
+
+  useEffect(() => {
+    if (rightTab === 'acciones' && highlightedActionId) {
+      const scrollTimer = window.setTimeout(() => {
+        const el = actionCardRefs.current[highlightedActionId];
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+      }, 90);
+      const clearTimer = window.setTimeout(() => {
+        setHighlightedActionId(null);
+      }, 4800);
+      return () => {
+        window.clearTimeout(scrollTimer);
+        window.clearTimeout(clearTimer);
+      };
+    }
+    if (rightTab === 'recordatorios' && highlightedReminderId) {
+      const scrollTimer = window.setTimeout(() => {
+        const el = reminderCardRefs.current[highlightedReminderId];
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+      }, 90);
+      const clearTimer = window.setTimeout(() => {
+        setHighlightedReminderId(null);
+      }, 4800);
+      return () => {
+        window.clearTimeout(scrollTimer);
+        window.clearTimeout(clearTimer);
+      };
+    }
+    return undefined;
+  }, [
+    rightTab,
+    highlightedActionId,
+    highlightedReminderId,
+    effectiveFollowUp.actions.length,
+    effectiveFollowUp.reminders.length,
+  ]);
 
   const groupCombinedTotal = useMemo(() => {
     return groupRecords.reduce((acc, rec) => {
@@ -1337,6 +1418,7 @@ export function SeguimientoDetailModal({
   }, [operativosRootNode, driveCatalog?.operationalPdfs, operationalPdfSearch]);
 
   const handleEnterProformaSubfolder = async (sub: DriveFolderNode) => {
+    if (isLoadingDriveCatalog) return;
     setProformaFolderPath((prev) => [...prev, { id: sub.id, name: sub.name }]);
     if (!sub.hasLoadedChildren && onLoadDriveSubfolder) {
       await onLoadDriveSubfolder(sub.id, 'proformas', sub.name);
@@ -1344,6 +1426,7 @@ export function SeguimientoDetailModal({
   };
 
   const handleEnterOperationalSubfolder = async (sub: DriveFolderNode) => {
+    if (isLoadingDriveCatalog) return;
     setOperationalFolderPath((prev) => [...prev, { id: sub.id, name: sub.name }]);
     if (!sub.hasLoadedChildren && onLoadDriveSubfolder) {
       await onLoadDriveSubfolder(sub.id, 'operativos', sub.name);
@@ -1577,7 +1660,11 @@ export function SeguimientoDetailModal({
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-800 dark:text-zinc-200">
                   <Eye className="h-3.5 w-3.5 text-[#8C5A32] dark:text-[#D59B69]" />
-                  <span>Vista previa (Solo lectura)</span>
+                  <span>
+                    {activePreviewPdf && !showReconstructedPreview
+                      ? 'PDF vinculado (Solo lectura)'
+                      : 'Vista previa (Solo lectura)'}
+                  </span>
                 </span>
                 {effectiveGroupMode && (
                   <div className="flex flex-wrap items-center gap-1">
@@ -1588,7 +1675,11 @@ export function SeguimientoDetailModal({
                         <button
                           key={k}
                           type="button"
-                          onClick={() => setPreviewRecordKey(k)}
+                          onClick={() => {
+                            setPreviewRecordKey(k);
+                            setSelectedPreviewPdfId('');
+                            setShowReconstructedPreview(false);
+                          }}
                           className={`rounded px-2 py-0.5 font-mono text-[10.5px] font-semibold cursor-pointer ${
                             isCurr
                               ? 'bg-[#8C5A32] text-white dark:bg-[#C68B59] dark:text-zinc-950'
@@ -1603,37 +1694,119 @@ export function SeguimientoDetailModal({
                 )}
               </div>
 
-              <PreviewZoomControls
-                zoom={previewZoom}
-                defaultZoom={DEFAULT_COMPARE_PREVIEW_ZOOM}
-                contextLabel={`Proforma ${formatProformaNumberLabel(previewRecord)}`}
-                onChangeZoom={setPreviewZoom}
-              />
+              {activePreviewPdf && !showReconstructedPreview ? (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {previewLinkedPdfs.length > 1 && (
+                    <select
+                      aria-label="Seleccionar PDF de proforma vinculado"
+                      value={activePreviewPdf.id}
+                      onChange={(e) => setSelectedPreviewPdfId(e.target.value)}
+                      className="max-w-[180px] rounded border border-[#DCDAD3] bg-white px-2 py-1 text-[11px] font-medium text-zinc-800 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
+                    >
+                      {previewLinkedPdfs.map((pdf) => (
+                        <option key={pdf.id} value={pdf.id}>
+                          {pdf.name}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  <a
+                    href={buildDrivePdfDownloadUrl(activePreviewPdf)}
+                    download={activePreviewPdf.name}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 rounded-md bg-[#8C5A32] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#734827] dark:bg-[#C68B59] dark:text-zinc-950"
+                  >
+                    <Download className="h-3 w-3" />
+                    <span>Descargar PDF</span>
+                  </a>
+                  <a
+                    href={activePreviewPdf.viewUrl || activePreviewPdf.previewUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 rounded-md border border-[#DCDAD3] bg-white px-2 py-1 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
+                  >
+                    <ExternalLink className="h-3 w-3" />
+                    <span>Abrir</span>
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => setShowReconstructedPreview(true)}
+                    className="rounded-md border border-[#DCDAD3] bg-white px-2 py-1 text-[11px] font-medium text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 cursor-pointer"
+                  >
+                    Ver plantilla
+                  </button>
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {activePreviewPdf && (
+                    <button
+                      type="button"
+                      onClick={() => setShowReconstructedPreview(false)}
+                      className="inline-flex items-center gap-1 rounded-md bg-[#8C5A32] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#734827] dark:bg-[#C68B59] dark:text-zinc-950 cursor-pointer"
+                    >
+                      <FileText className="h-3 w-3" />
+                      <span>Ver PDF vinculado</span>
+                    </button>
+                  )}
+                  <PreviewZoomControls
+                    zoom={previewZoom}
+                    defaultZoom={DEFAULT_COMPARE_PREVIEW_ZOOM}
+                    contextLabel={`Proforma ${formatProformaNumberLabel(previewRecord)}`}
+                    onChangeZoom={setPreviewZoom}
+                  />
+                </div>
+              )}
             </div>
 
-            <CtrlWheelZoomBox
-              onZoomStep={(dir) =>
-                setPreviewZoom((prev) =>
-                  clampPreviewZoom(prev + dir * COMPARE_PREVIEW_ZOOM_STEP)
-                )
-              }
-              className="min-h-0 flex-1 overflow-auto p-3 sm:p-4"
-            >
-              <div
-                className="mx-auto w-[816px]"
-                style={{ zoom: previewZoom }}
-              >
-                <ProformaPreview
-                  data={previewRecord.data}
-                  totals={previewTotals}
-                  mainLogo={effectiveMainLogo}
-                  footerLogos={previewFooterLogos}
-                  translationOptions={effectiveTranslationOptions}
-                  compactReadOnly
-                  idPrefix="seg-detail-preview-"
+            {activePreviewPdf && !showReconstructedPreview ? (
+              <div className="flex min-h-0 flex-1 flex-col bg-zinc-100 dark:bg-zinc-950">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E4DF] bg-white/85 px-4 py-1.5 text-[11px] text-zinc-600 dark:border-zinc-800 dark:bg-zinc-900/80 dark:text-zinc-300">
+                  <span className="flex min-w-0 items-center gap-1.5 font-medium">
+                    <FileText className="h-3.5 w-3.5 shrink-0 text-[#8C5A32] dark:text-[#D59B69]" />
+                    <span className="truncate">{activePreviewPdf.name}</span>
+                  </span>
+                  {activePreviewPdf.note && (
+                    <span className="truncate text-[10.5px] text-zinc-500 dark:text-zinc-400">
+                      <strong className="text-[#8C5A32] dark:text-[#D59B69]">
+                        Nota:
+                      </strong>{' '}
+                      {activePreviewPdf.note}
+                    </span>
+                  )}
+                </div>
+                <iframe
+                  src={activePreviewPdf.previewUrl}
+                  title={activePreviewPdf.name}
+                  className="min-h-0 w-full flex-1 border-0 bg-white"
+                  allow="autoplay"
                 />
               </div>
-            </CtrlWheelZoomBox>
+            ) : (
+              <CtrlWheelZoomBox
+                onZoomStep={(dir) =>
+                  setPreviewZoom((prev) =>
+                    clampPreviewZoom(prev + dir * COMPARE_PREVIEW_ZOOM_STEP)
+                  )
+                }
+                className="min-h-0 flex-1 overflow-auto p-3 sm:p-4"
+              >
+                <div
+                  className="mx-auto w-[816px]"
+                  style={{ zoom: previewZoom }}
+                >
+                  <ProformaPreview
+                    data={previewRecord.data}
+                    totals={previewTotals}
+                    mainLogo={effectiveMainLogo}
+                    footerLogos={previewFooterLogos}
+                    translationOptions={effectiveTranslationOptions}
+                    compactReadOnly
+                    idPrefix="seg-detail-preview-"
+                  />
+                </div>
+              </CtrlWheelZoomBox>
+            )}
           </div>
 
           {/* Columna derecha: Notas, Acciones/Hitos, Recordatorios, PDFs Drive */}
@@ -2077,15 +2250,28 @@ export function SeguimientoDetailModal({
                         const linkedDocEntry = action.documentId
                           ? availableDocumentsById.get(action.documentId)
                           : undefined;
+                        const isHighlightedAction =
+                          highlightedActionId === action.id;
                         return (
                           <div
                             key={action.id}
-                            className={`rounded-lg border p-3 text-xs ${
-                              action.status === 'done'
-                                ? 'border-[#E5E4DF] bg-zinc-50/80 opacity-85 dark:border-zinc-800 dark:bg-zinc-800/30'
-                                : 'border-[#E5E4DF] bg-white dark:border-zinc-800 dark:bg-zinc-800/60'
+                            ref={(el) => {
+                              actionCardRefs.current[action.id] = el;
+                            }}
+                            className={`rounded-lg border p-3 text-xs transition-all ${
+                              isHighlightedAction
+                                ? 'border-[#8C5A32] bg-[#FAF6F1] ring-2 ring-[#8C5A32]/50 dark:border-[#D59B69] dark:bg-amber-950/35 dark:ring-[#D59B69]/50'
+                                : action.status === 'done'
+                                  ? 'border-[#E5E4DF] bg-zinc-50/80 opacity-85 dark:border-zinc-800 dark:bg-zinc-800/30'
+                                  : 'border-[#E5E4DF] bg-white dark:border-zinc-800 dark:bg-zinc-800/60'
                             }`}
                           >
+                            {isHighlightedAction && (
+                              <div className="mb-1.5 inline-flex items-center gap-1 rounded bg-[#8C5A32] px-1.5 py-0.5 text-[10px] font-semibold text-white dark:bg-[#C68B59] dark:text-zinc-950">
+                                <BellRing className="h-2.5 w-2.5" />
+                                <span>Acción enfocada desde recordatorio</span>
+                              </div>
+                            )}
                             {isEditing ? (
                               <div className="space-y-2">
                                 <input
@@ -2668,19 +2854,41 @@ export function SeguimientoDetailModal({
                       sortedReminders.map((rem) => {
                         const status = getReminderStatus(rem, nowMs);
                         const isEditingRem = editingReminderId === rem.id;
+                        const isHighlightedRem =
+                          highlightedReminderId === rem.id;
+                        const linkedActionForRem =
+                          (rem.actionId
+                            ? effectiveFollowUp.actions.find(
+                                (a) => a.id === rem.actionId
+                              )
+                            : undefined) ??
+                          effectiveFollowUp.actions.find(
+                            (a) => a.reminderId === rem.id
+                          );
                         return (
                           <div
                             key={rem.id}
-                            className={`rounded-lg border p-3 text-xs ${
-                              status === 'completed'
-                                ? 'border-[#E5E4DF] bg-zinc-50 opacity-75 dark:border-zinc-800 dark:bg-zinc-800/30'
-                                : status === 'overdue'
-                                  ? 'border-red-200 bg-red-50/70 dark:border-red-900/70 dark:bg-red-950/35'
-                                  : status === 'today'
-                                    ? 'border-amber-200 bg-amber-50/70 dark:border-amber-900/70 dark:bg-amber-950/35'
-                                    : 'border-[#E5E4DF] bg-white dark:border-zinc-800 dark:bg-zinc-800/60'
+                            ref={(el) => {
+                              reminderCardRefs.current[rem.id] = el;
+                            }}
+                            className={`rounded-lg border p-3 text-xs transition-all ${
+                              isHighlightedRem
+                                ? 'border-[#8C5A32] bg-[#FAF6F1] ring-2 ring-[#8C5A32]/50 dark:border-[#D59B69] dark:bg-amber-950/35 dark:ring-[#D59B69]/50'
+                                : status === 'completed'
+                                  ? 'border-[#E5E4DF] bg-zinc-50 opacity-75 dark:border-zinc-800 dark:bg-zinc-800/30'
+                                  : status === 'overdue'
+                                    ? 'border-red-200 bg-red-50/70 dark:border-red-900/70 dark:bg-red-950/35'
+                                    : status === 'today'
+                                      ? 'border-amber-200 bg-amber-50/70 dark:border-amber-900/70 dark:bg-amber-950/35'
+                                      : 'border-[#E5E4DF] bg-white dark:border-zinc-800 dark:bg-zinc-800/60'
                             }`}
                           >
+                            {isHighlightedRem && (
+                              <div className="mb-1.5 inline-flex items-center gap-1 rounded bg-[#8C5A32] px-1.5 py-0.5 text-[10px] font-semibold text-white dark:bg-[#C68B59] dark:text-zinc-950">
+                                <BellRing className="h-2.5 w-2.5" />
+                                <span>Recordatorio enfocado</span>
+                              </div>
+                            )}
                             {isEditingRem ? (
                               <div className="space-y-2">
                                 <input
@@ -2852,6 +3060,23 @@ export function SeguimientoDetailModal({
                                       <BellOff className="h-3 w-3" /> Silenciado
                                     </span>
                                   )}
+                                  {linkedActionForRem && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setRightTab('acciones');
+                                        setHighlightedActionId(
+                                          linkedActionForRem.id
+                                        );
+                                      }}
+                                      className="inline-flex items-center gap-1 rounded border border-[#8C5A32]/35 bg-[#FAF6F1] px-1.5 py-0.5 text-[10.5px] font-semibold text-[#8C5A32] hover:bg-[#F3EBE1] dark:border-[#C68B59]/40 dark:bg-zinc-900 dark:text-[#D59B69] cursor-pointer"
+                                    >
+                                      <ListChecks className="h-3 w-3" />
+                                      <span>
+                                        Ver acción: {linkedActionForRem.title} →
+                                      </span>
+                                    </button>
+                                  )}
                                 </div>
                               </>
                             )}
@@ -2881,7 +3106,7 @@ export function SeguimientoDetailModal({
                     <button
                       type="button"
                       disabled={!hasAppsScriptUrl || isLoadingDriveCatalog}
-                      onClick={onRefreshDriveCatalog}
+                      onClick={() => onRefreshDriveCatalog(true)}
                       className="inline-flex items-center gap-1.5 rounded-md border border-[#DCDAD3] bg-white px-2.5 py-1.5 text-xs font-semibold text-zinc-800 hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 cursor-pointer"
                     >
                       <RefreshCw
@@ -2925,12 +3150,27 @@ export function SeguimientoDetailModal({
                           ID: {proformasRootNode.id}
                         </p>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowProformaPdfPicker((prev) => {
-                            const next = !prev;
-                            if (next) {
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <a
+                          href={buildDriveFolderUrl(
+                            showProformaPdfPicker
+                              ? currentProformaFolder.id
+                              : proformasRootNode.id,
+                            DRIVE_PROFORMAS_PDF_FOLDER_ID
+                          )}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 rounded-md border border-[#DCDAD3] bg-white px-2.5 py-1 text-xs font-semibold text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                        >
+                          <ExternalLink className="h-3.5 w-3.5 text-[#8C5A32] dark:text-[#D59B69]" />
+                          <span>Abrir en Drive</span>
+                        </a>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const willOpen = !showProformaPdfPicker;
+                            setShowProformaPdfPicker(willOpen);
+                            if (willOpen) {
                               setProformaFolderPath([
                                 {
                                   id: proformasRootNode.id,
@@ -2938,22 +3178,33 @@ export function SeguimientoDetailModal({
                                 },
                               ]);
                               setProformaPdfSearch('');
+                              if (
+                                !proformasRootNode.hasLoadedChildren &&
+                                hasAppsScriptUrl &&
+                                !isLoadingDriveCatalog
+                              ) {
+                                if (onLoadDriveSubfolder) {
+                                  void onLoadDriveSubfolder(
+                                    DRIVE_PROFORMAS_PDF_FOLDER_ID,
+                                    'proformas',
+                                    proformasRootNode.name
+                                  );
+                                } else {
+                                  onRefreshDriveCatalog();
+                                }
+                              }
                             }
-                            return next;
-                          });
-                          if (!driveCatalog && hasAppsScriptUrl && !isLoadingDriveCatalog) {
-                            onRefreshDriveCatalog();
-                          }
-                        }}
-                        className="inline-flex items-center gap-1 rounded-md border border-[#DCDAD3] bg-[#FAF9F6] px-2.5 py-1 text-xs font-semibold text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
-                      >
-                        <Plus className="h-3.5 w-3.5" />
-                        <span>
-                          {showProformaPdfPicker
-                            ? 'Cerrar selector'
-                            : 'Vincular documento'}
-                        </span>
-                      </button>
+                          }}
+                          className="inline-flex items-center gap-1 rounded-md border border-[#DCDAD3] bg-[#FAF9F6] px-2.5 py-1 text-xs font-semibold text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                          <span>
+                            {showProformaPdfPicker
+                              ? 'Cerrar selector'
+                              : 'Vincular documento'}
+                          </span>
+                        </button>
+                      </div>
                     </div>
 
                     {/* PDFs vinculados de Proformas PDF */}
@@ -3314,14 +3565,30 @@ export function SeguimientoDetailModal({
                         </p>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={() => setShowAddSectionForm((prev) => !prev)}
-                        className="inline-flex items-center gap-1 rounded-md border border-[#DCDAD3] bg-[#FAF9F6] px-2.5 py-1.5 text-xs font-semibold text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
-                      >
-                        <Plus className="h-3.5 w-3.5 text-[#8C5A32] dark:text-[#D59B69]" />
-                        <span>+ Agregar sección</span>
-                      </button>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <a
+                          href={buildDriveFolderUrl(
+                            activePickerSectionId
+                              ? currentOperationalFolder.id
+                              : operativosRootNode.id,
+                            DRIVE_OPERATIONAL_PDF_FOLDER_ID
+                          )}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 rounded-md border border-[#DCDAD3] bg-white px-2.5 py-1.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                        >
+                          <ExternalLink className="h-3.5 w-3.5 text-[#8C5A32] dark:text-[#D59B69]" />
+                          <span>Abrir en Drive</span>
+                        </a>
+                        <button
+                          type="button"
+                          onClick={() => setShowAddSectionForm((prev) => !prev)}
+                          className="inline-flex items-center gap-1 rounded-md border border-[#DCDAD3] bg-[#FAF9F6] px-2.5 py-1.5 text-xs font-semibold text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
+                        >
+                          <Plus className="h-3.5 w-3.5 text-[#8C5A32] dark:text-[#D59B69]" />
+                          <span>+ Agregar sección</span>
+                        </button>
+                      </div>
                     </div>
 
                     {showAddSectionForm && (
@@ -3392,11 +3659,12 @@ export function SeguimientoDetailModal({
                                 <button
                                   type="button"
                                   onClick={() => {
+                                    const willOpen = !isPickerOpen;
                                     if (!isExpanded) {
                                       handleToggleSectionExpanded(sec.id);
                                     }
                                     setActivePickerSectionId(
-                                      isPickerOpen ? null : sec.id
+                                      willOpen ? sec.id : null
                                     );
                                     setOperationalFolderPath([
                                       {
@@ -3406,11 +3674,20 @@ export function SeguimientoDetailModal({
                                     ]);
                                     setOperationalPdfSearch('');
                                     if (
-                                      !driveCatalog &&
+                                      willOpen &&
+                                      !operativosRootNode.hasLoadedChildren &&
                                       hasAppsScriptUrl &&
                                       !isLoadingDriveCatalog
                                     ) {
-                                      onRefreshDriveCatalog();
+                                      if (onLoadDriveSubfolder) {
+                                        void onLoadDriveSubfolder(
+                                          DRIVE_OPERATIONAL_PDF_FOLDER_ID,
+                                          'operativos',
+                                          operativosRootNode.name
+                                        );
+                                      } else {
+                                        onRefreshDriveCatalog();
+                                      }
                                     }
                                   }}
                                   className="inline-flex items-center gap-1 rounded border border-[#8C5A32]/35 bg-white px-2 py-1 text-[11px] font-semibold text-[#8C5A32] hover:bg-[#FAF6F1] dark:border-[#C68B59]/40 dark:bg-zinc-900 dark:text-[#D59B69] cursor-pointer"

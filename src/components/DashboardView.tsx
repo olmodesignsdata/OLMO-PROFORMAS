@@ -31,6 +31,7 @@ import {
   ProformaPipelineStage,
   ProformaType,
   SavedProformaRecord,
+  SeguimientoFocusTarget,
   ThemeMode,
 } from '../types/proforma';
 import { DrivePdfCatalogResult } from '../utils/cloudSync';
@@ -77,12 +78,14 @@ interface DashboardViewProps {
   driveCatalog?: DrivePdfCatalogResult | null;
   isLoadingDriveCatalog?: boolean;
   driveCatalogError?: string | null;
-  onRefreshDriveCatalog?: () => void;
+  onRefreshDriveCatalog?: (forceRefresh?: boolean) => void;
   onLoadDriveSubfolder?: (
     folderId: string,
     tipo: 'proformas' | 'operativos',
     folderName?: string
   ) => Promise<void>;
+  seguimientoFocusTarget?: SeguimientoFocusTarget | null;
+  onConsumeSeguimientoFocus?: () => void;
   onOpenRecord?: (record: SavedProformaRecord) => void;
   onGoToHistory: () => void;
   hasActiveProforma?: boolean;
@@ -233,10 +236,20 @@ export function DashboardView({
   driveCatalogError,
   onRefreshDriveCatalog,
   onLoadDriveSubfolder,
+  seguimientoFocusTarget,
+  onConsumeSeguimientoFocus,
   onGoToHistory,
   hasActiveProforma = false,
   onGoToEditor,
 }: DashboardViewProps) {
+  const seguimientoSectionRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!seguimientoFocusTarget) return;
+    seguimientoSectionRef.current?.scrollIntoView({
+      behavior: 'smooth',
+      block: 'start',
+    });
+  }, [seguimientoFocusTarget]);
   const cardSurface =
     'rounded-xl border border-[#E3E1DA] bg-white shadow-[0_1px_3px_rgba(24,24,27,0.04)] dark:border-zinc-800 dark:bg-zinc-900 dark:shadow-none';
   const controlInputClass =
@@ -1587,25 +1600,29 @@ export function DashboardView({
       )}
 
       {/* Tabla de seguimiento comercial conectada a PROFORMAS */}
-      <SeguimientoTable
-        remoteRecords={remoteRecords}
-        localRecords={records}
-        mainLogo={mainLogo}
-        translationOptions={translationOptions}
-        hasAppsScriptUrl={hasAppsScriptUrl}
-        isSyncingSheet={isSyncingSheet}
-        savingRecordKey={savingFollowUpKey}
-        onSyncFromSheet={onSyncFromSheet}
-        onGoToIntegration={onGoToIntegration}
-        onUpdateFollowUp={onUpdateFollowUp}
-        onUpdateFollowUpBatch={onUpdateFollowUpBatch}
-        onFetchDrivePdfs={onFetchDrivePdfs}
-        driveCatalog={driveCatalog}
-        isLoadingDriveCatalog={isLoadingDriveCatalog}
-        driveCatalogError={driveCatalogError}
-        onRefreshDriveCatalog={onRefreshDriveCatalog}
-        onLoadDriveSubfolder={onLoadDriveSubfolder}
-      />
+      <div ref={seguimientoSectionRef}>
+        <SeguimientoTable
+          remoteRecords={remoteRecords}
+          localRecords={records}
+          mainLogo={mainLogo}
+          translationOptions={translationOptions}
+          hasAppsScriptUrl={hasAppsScriptUrl}
+          isSyncingSheet={isSyncingSheet}
+          savingRecordKey={savingFollowUpKey}
+          onSyncFromSheet={onSyncFromSheet}
+          onGoToIntegration={onGoToIntegration}
+          onUpdateFollowUp={onUpdateFollowUp}
+          onUpdateFollowUpBatch={onUpdateFollowUpBatch}
+          onFetchDrivePdfs={onFetchDrivePdfs}
+          driveCatalog={driveCatalog}
+          isLoadingDriveCatalog={isLoadingDriveCatalog}
+          driveCatalogError={driveCatalogError}
+          onRefreshDriveCatalog={onRefreshDriveCatalog}
+          onLoadDriveSubfolder={onLoadDriveSubfolder}
+          focusTarget={seguimientoFocusTarget}
+          onConsumeFocusTarget={onConsumeSeguimientoFocus}
+        />
+      </div>
     </div>
   );
 }

@@ -37,6 +37,7 @@ import {
   ProformaType,
   ReminderNotifyFrequency,
   SavedProformaRecord,
+  SeguimientoFocusTarget,
 } from '../types/proforma';
 import { DrivePdfCatalogResult } from '../utils/cloudSync';
 import { getConnectionButtonClasses } from '../utils/connectionStyles';
@@ -222,12 +223,14 @@ interface SeguimientoTableProps {
   driveCatalog?: DrivePdfCatalogResult | null;
   isLoadingDriveCatalog?: boolean;
   driveCatalogError?: string | null;
-  onRefreshDriveCatalog?: () => void;
+  onRefreshDriveCatalog?: (forceRefresh?: boolean) => void;
   onLoadDriveSubfolder?: (
     folderId: string,
     tipo: 'proformas' | 'operativos',
     folderName?: string
   ) => Promise<void>;
+  focusTarget?: SeguimientoFocusTarget | null;
+  onConsumeFocusTarget?: () => void;
 }
 
 export function SeguimientoTable({
@@ -248,6 +251,8 @@ export function SeguimientoTable({
   driveCatalogError: sharedDriveCatalogError,
   onRefreshDriveCatalog: sharedOnRefreshDriveCatalog,
   onLoadDriveSubfolder,
+  focusTarget,
+  onConsumeFocusTarget,
 }: SeguimientoTableProps) {
   const cardSurface =
     'rounded-xl border border-[#E3E1DA] bg-white shadow-[0_1px_3px_rgba(24,24,27,0.04)] dark:border-zinc-800 dark:bg-zinc-900 dark:shadow-none';
@@ -281,6 +286,8 @@ export function SeguimientoTable({
   // Panel de detalle (consulta solo lectura + gestión)
   const [activeDetailKey, setActiveDetailKey] = useState<string | null>(null);
   const [detailGroupMode, setDetailGroupMode] = useState(false);
+  const [detailFocusTarget, setDetailFocusTarget] =
+    useState<SeguimientoFocusTarget | null>(null);
 
   // Catálogo de PDFs de Google Drive (?action=listDrivePdfs)
   const [localDriveCatalog, setLocalDriveCatalog] =
@@ -324,27 +331,30 @@ export function SeguimientoTable({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [isClientMenuOpen]);
 
-  const handleRefreshDriveCatalog = useCallback(async () => {
-    if (sharedOnRefreshDriveCatalog) {
-      sharedOnRefreshDriveCatalog();
-      return;
-    }
-    if (!onFetchDrivePdfs || !hasAppsScriptUrl) return;
-    setLocalIsLoadingDriveCatalog(true);
-    setLocalDriveCatalogError(null);
-    try {
-      const res = await onFetchDrivePdfs();
-      setLocalDriveCatalog(res);
-    } catch (err) {
-      setLocalDriveCatalogError(
-        err instanceof Error
-          ? err.message
-          : 'No se pudieron consultar los PDFs de Google Drive.'
-      );
-    } finally {
-      setLocalIsLoadingDriveCatalog(false);
-    }
-  }, [sharedOnRefreshDriveCatalog, onFetchDrivePdfs, hasAppsScriptUrl]);
+  const handleRefreshDriveCatalog = useCallback(
+    async (forceRefresh = false) => {
+      if (sharedOnRefreshDriveCatalog) {
+        sharedOnRefreshDriveCatalog(forceRefresh);
+        return;
+      }
+      if (!onFetchDrivePdfs || !hasAppsScriptUrl) return;
+      setLocalIsLoadingDriveCatalog(true);
+      setLocalDriveCatalogError(null);
+      try {
+        const res = await onFetchDrivePdfs();
+        setLocalDriveCatalog(res);
+      } catch (err) {
+        setLocalDriveCatalogError(
+          err instanceof Error
+            ? err.message
+            : 'No se pudieron consultar los PDFs de Google Drive.'
+        );
+      } finally {
+        setLocalIsLoadingDriveCatalog(false);
+      }
+    },
+    [sharedOnRefreshDriveCatalog, onFetchDrivePdfs, hasAppsScriptUrl]
+  );
 
   const sheetRecords = useMemo(() => {
     const localByKey = new Map<string, SavedProformaRecord>();
@@ -641,9 +651,27 @@ export function SeguimientoTable({
     if (!activeDetailKey) return null;
     return (
       sheetRecords.find((r) => getSeguimientoRecordKey(r) === activeDetailKey) ??
+      localRecords.find((r) => getSeguimientoRecordKey(r) === activeDetailKey) ??
       null
     );
-  }, [sheetRecords, activeDetailKey]);
+  }, [sheetRecords, localRecords, activeDetailKey]);
+
+  useEffect(() => {
+    if (!focusTarget) return;
+    const match =
+      sheetRecords.find(
+        (r) => getSeguimientoRecordKey(r) === focusTarget.recordKey
+      ) ??
+      localRecords.find(
+        (r) => getSeguimientoRecordKey(r) === focusTarget.recordKey
+      );
+    if (match) {
+      setActiveDetailKey(getSeguimientoRecordKey(match));
+      setDetailGroupMode(false);
+      setDetailFocusTarget(focusTarget);
+    }
+    onConsumeFocusTarget?.();
+  }, [focusTarget, sheetRecords, localRecords, onConsumeFocusTarget]);
 
   const activeDetailGroupRecords = useMemo(() => {
     if (!activeDetailRecord) return [];
@@ -952,6 +980,7 @@ export function SeguimientoTable({
     rec: SavedProformaRecord,
     openInGroupMode = false
   ) => {
+    setDetailFocusTarget(null);
     setActiveDetailKey(getSeguimientoRecordKey(rec));
     setDetailGroupMode(openInGroupMode);
   };
@@ -1274,6 +1303,23 @@ export function SeguimientoTable({
                     const freq: ReminderNotifyFrequency =
                       rem.notifyFrequency ?? 'same_day';
                     const isSaving = savingRecordKey === recKey;
+                    const recFollow = getProformaFollowUpData(rec);
+                    const linkedAction = (recFollow.actions ?? []).find(
+                      (a) =>
+                        (rem.actionId && a.id === rem.actionId) ||
+                        a.reminderId === rem.id
+                    );
+                    const handleJumpToReminderTarget = () => {
+                      setActiveDetailKey(recKey);
+                      setDetailGroupMode(false);
+                      setDetailFocusTarget({
+                        token: Date.now() + Math.random(),
+                        recordKey: recKey,
+                        tab: linkedAction ? 'acciones' : 'recordatorios',
+                        ...(linkedAction ? { actionId: linkedAction.id } : {}),
+                        reminderId: rem.id,
+                      });
+                    };
                     return (
                       <div
                         key={`${recKey}-${rem.id}`}
@@ -1309,7 +1355,7 @@ export function SeguimientoTable({
                             <div className="flex flex-wrap items-center gap-1.5">
                               <button
                                 type="button"
-                                onClick={() => handleOpenDetailForRecord(rec)}
+                                onClick={handleJumpToReminderTarget}
                                 className="font-mono text-[11px] font-bold text-[#8C5A32] hover:underline dark:text-[#D59B69] cursor-pointer"
                               >
                                 {formatProformaNumberLabel(rec)}
@@ -1317,15 +1363,17 @@ export function SeguimientoTable({
                               <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
                                 · {rec.data.clientProject.cliente.trim() || 'Sin cliente'}
                               </span>
-                              <span
-                                className={`font-semibold ${
+                              <button
+                                type="button"
+                                onClick={handleJumpToReminderTarget}
+                                className={`text-left font-semibold hover:underline cursor-pointer ${
                                   rem.completed
                                     ? 'line-through text-zinc-500'
                                     : 'text-zinc-900 dark:text-zinc-100'
                                 }`}
                               >
                                 — {rem.text}
-                              </span>
+                              </button>
                             </div>
                             <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[10.5px] text-zinc-500 dark:text-zinc-400">
                               <span className="tabular-nums">
@@ -1360,11 +1408,23 @@ export function SeguimientoTable({
                                   <BellRing className="h-3 w-3" /> Activa en campana
                                 </span>
                               ) : null}
+                              {linkedAction && (
+                                <span className="rounded bg-[#FAF6F1] px-1.5 py-0.5 font-medium text-[#8C5A32] dark:bg-zinc-800 dark:text-[#D59B69]">
+                                  Acción: {linkedAction.title}
+                                </span>
+                              )}
                             </div>
                           </div>
                         </div>
 
                         <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={handleJumpToReminderTarget}
+                            className="rounded border border-[#8C5A32]/35 bg-[#FAF6F1] px-2 py-1 text-[10.5px] font-semibold text-[#8C5A32] hover:bg-[#F3EBE1] dark:border-[#C68B59]/40 dark:bg-zinc-900 dark:text-[#D59B69] cursor-pointer"
+                          >
+                            {linkedAction ? 'Ir a acción →' : 'Dar seguimiento →'}
+                          </button>
                           <select
                             aria-label={`Frecuencia de notificación para ${rem.text}`}
                             value={freq}
@@ -2162,8 +2222,11 @@ export function SeguimientoTable({
           driveCatalog={driveCatalog}
           isLoadingDriveCatalog={isLoadingDriveCatalog}
           driveCatalogError={driveCatalogError}
-          onRefreshDriveCatalog={() => void handleRefreshDriveCatalog()}
+          onRefreshDriveCatalog={(forceRefresh) =>
+            void handleRefreshDriveCatalog(forceRefresh)
+          }
           onLoadDriveSubfolder={onLoadDriveSubfolder}
+          initialFocusTarget={detailFocusTarget}
           onSaveFollowUp={onUpdateFollowUp}
           onSaveGroupFollowUp={handleSaveGroupFollowUp}
           onUnmergeSingle={handleUnmergeSingleRecord}
@@ -2171,6 +2234,7 @@ export function SeguimientoTable({
           onClose={() => {
             setActiveDetailKey(null);
             setDetailGroupMode(false);
+            setDetailFocusTarget(null);
           }}
         />
       )}

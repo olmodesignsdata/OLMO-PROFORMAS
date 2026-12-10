@@ -38,6 +38,7 @@ import { IntegrationView } from './components/IntegrationView';
 import { PdfExportDriveModal } from './components/PdfExportDriveModal';
 import {
   getProformaFollowUpData,
+  getSeguimientoRecordKey,
   shouldTriggerFollowUpBell,
 } from './components/SeguimientoTable';
 import { PdfIcon } from './components/PdfIcon';
@@ -84,6 +85,7 @@ import {
   ProformaType,
   SavedClient,
   SavedProformaRecord,
+  SeguimientoFocusTarget,
   SheetShortcutUrls,
   TableColumnWidths,
   TerminoTemplate,
@@ -793,6 +795,8 @@ export default function App() {
   const [driveCatalogError, setDriveCatalogError] = useState<string | null>(
     null
   );
+  const [pendingSeguimientoFocus, setPendingSeguimientoFocus] =
+    useState<SeguimientoFocusTarget | null>(null);
   const [isUploadingPdfToDrive, setIsUploadingPdfToDrive] = useState(false);
   const [isMutatingDatabaseSheet, setIsMutatingDatabaseSheet] = useState(false);
   const [foregroundHistorySyncCount, setForegroundHistorySyncCount] =
@@ -1794,31 +1798,34 @@ export default function App() {
     showToast(`Consecutivo sincronizado a Nº ${nextNum} desde PROFORMAS.`);
   };
 
-  const handleRefreshDriveCatalog = useCallback(async () => {
-    const cfg = latestCloudConfigRef.current;
-    if (!cfg.webhookUrl.trim()) {
-      const msg =
-        'Configura primero la URL de Google Apps Script (/exec) en Integración para listar PDFs de Drive.';
-      setDriveCatalogError(msg);
-      return null;
-    }
-    setIsLoadingDriveCatalog(true);
-    setDriveCatalogError(null);
-    try {
-      const res = await fetchDrivePdfsFromAppsScript(cfg);
-      setDriveCatalog(res);
-      return res;
-    } catch (err) {
-      const msg =
-        err instanceof Error
-          ? err.message
-          : 'No se pudieron consultar los PDFs de Google Drive.';
-      setDriveCatalogError(msg);
-      return null;
-    } finally {
-      setIsLoadingDriveCatalog(false);
-    }
-  }, []);
+  const handleRefreshDriveCatalog = useCallback(
+    async (forceRefresh = false) => {
+      const cfg = latestCloudConfigRef.current;
+      if (!cfg.webhookUrl.trim()) {
+        const msg =
+          'Configura primero la URL de Google Apps Script (/exec) en Integración para listar PDFs de Drive.';
+        setDriveCatalogError(msg);
+        return null;
+      }
+      setIsLoadingDriveCatalog(true);
+      setDriveCatalogError(null);
+      try {
+        const res = await fetchDrivePdfsFromAppsScript(cfg, { forceRefresh });
+        setDriveCatalog(res);
+        return res;
+      } catch (err) {
+        const msg =
+          err instanceof Error
+            ? err.message
+            : 'No se pudieron consultar los PDFs de Google Drive.';
+        setDriveCatalogError(msg);
+        return null;
+      } finally {
+        setIsLoadingDriveCatalog(false);
+      }
+    },
+    []
+  );
 
   const handleLoadDriveSubfolder = useCallback(
     async (
@@ -1843,14 +1850,14 @@ export default function App() {
             operationalPdfs: [],
             proformasTree: {
               id: DRIVE_PROFORMAS_PDF_FOLDER_ID,
-              name: 'Proformas PDF',
+              name: 'Carpeta Drive',
               folders: [],
               files: [],
               hasLoadedChildren: false,
             },
             operativosTree: {
               id: DRIVE_OPERATIONAL_PDF_FOLDER_ID,
-              name: 'Documentos Operativos',
+              name: 'Carpeta Drive',
               folders: [],
               files: [],
               hasLoadedChildren: false,
@@ -3227,14 +3234,14 @@ export default function App() {
               operationalPdfs: [],
               proformasTree: {
                 id: DRIVE_PROFORMAS_PDF_FOLDER_ID,
-                name: 'Proformas PDF',
+                name: 'Carpeta Drive',
                 folders: [],
                 files: [],
                 hasLoadedChildren: true,
               },
               operativosTree: {
                 id: DRIVE_OPERATIONAL_PDF_FOLDER_ID,
-                name: 'Documentos Operativos',
+                name: 'Carpeta Drive',
                 folders: [],
                 files: [],
                 hasLoadedChildren: false,
@@ -5213,6 +5220,28 @@ export default function App() {
     [notificationsEnabled, showToast]
   );
 
+  const handleActivateNotification = useCallback(
+    (notif: AppNotification) => {
+      if (notif.targetRecordKey) {
+        setActiveSection('dashboard');
+        setPendingSeguimientoFocus({
+          token: Date.now() + Math.random(),
+          recordKey: notif.targetRecordKey,
+          tab: notif.targetActionId ? 'acciones' : 'recordatorios',
+          ...(notif.targetActionId ? { actionId: notif.targetActionId } : {}),
+          ...(notif.targetReminderId
+            ? { reminderId: notif.targetReminderId }
+            : {}),
+        });
+        return;
+      }
+      if (notif.actionSection) {
+        handleSelectSection(notif.actionSection);
+      }
+    },
+    [handleSelectSection]
+  );
+
   const appNotifications = useMemo<AppNotification[]>(() => {
     const items: AppNotification[] = [];
     const nowIso = new Date().toISOString();
@@ -5407,6 +5436,7 @@ export default function App() {
         : getProformaFollowUpData(rec);
       const recKey =
         rec.consecutivo > 0 ? `num-${rec.consecutivo}` : `id-${rec.id}`;
+      const seguimientoKey = getSeguimientoRecordKey(rec);
       const numLabel = formatProformaNumberLabel(rec);
       const clienteName =
         rec.data.clientProject.cliente.trim() || 'Cliente sin definir';
@@ -5417,6 +5447,11 @@ export default function App() {
         const isOverdue = bellKind === 'overdue';
         const isToday = bellKind === 'today';
         const timePart = rem.dueTime ? ` · ${rem.dueTime}` : '';
+        const linkedAction = (effectiveFollowUp.actions ?? []).find(
+          (a) =>
+            (rem.actionId && a.id === rem.actionId) ||
+            a.reminderId === rem.id
+        );
         items.push({
           id: `followup-rem-${recKey}-${rem.id}-${bellKind}`,
           kind: isOverdue ? 'error' : isToday ? 'warning' : 'reminder',
@@ -5430,7 +5465,10 @@ export default function App() {
           createdAt: rem.createdAt || nowIso,
           read: false,
           actionSection: 'dashboard',
-          actionLabel: 'Ir a Seguimiento',
+          actionLabel: linkedAction ? 'Ir a la acción' : 'Ir al recordatorio',
+          targetRecordKey: seguimientoKey,
+          targetReminderId: rem.id,
+          ...(linkedAction ? { targetActionId: linkedAction.id } : {}),
         });
       });
     });
@@ -5581,6 +5619,7 @@ export default function App() {
         notifications={appNotifications}
         onMarkNotificationRead={handleMarkNotificationRead}
         onDismissNotification={handleDismissNotification}
+        onActivateNotification={handleActivateNotification}
         onAddReminder={handleAddReminder}
         isAuthenticated={authState.isAuthenticated}
         onLogoutLock={handleLogoutLock}
@@ -6167,8 +6206,12 @@ export default function App() {
             driveCatalog={driveCatalog}
             isLoadingDriveCatalog={isLoadingDriveCatalog}
             driveCatalogError={driveCatalogError}
-            onRefreshDriveCatalog={() => void handleRefreshDriveCatalog()}
+            onRefreshDriveCatalog={(forceRefresh) =>
+              void handleRefreshDriveCatalog(forceRefresh)
+            }
             onLoadDriveSubfolder={handleLoadDriveSubfolder}
+            seguimientoFocusTarget={pendingSeguimientoFocus}
+            onConsumeSeguimientoFocus={() => setPendingSeguimientoFocus(null)}
             onOpenRecord={handleOpenRecord}
             onGoToHistory={() => setActiveSection('history')}
             hasActiveProforma={isProformaConfirmed}
