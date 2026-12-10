@@ -25,12 +25,15 @@ import {
 } from 'recharts';
 import { getProformaTypeMeta, PROFORMA_TYPE_OPTIONS } from '../data/defaults';
 import {
+  DocumentTranslationOptions,
+  LogoAsset,
   ProformaFollowUpData,
   ProformaPipelineStage,
   ProformaType,
   SavedProformaRecord,
   ThemeMode,
 } from '../types/proforma';
+import { DrivePdfCatalogResult } from '../utils/cloudSync';
 import {
   computeProformaTotals,
   formatMoney,
@@ -52,6 +55,8 @@ interface DashboardViewProps {
   records: SavedProformaRecord[];
   remoteRecords: SavedProformaRecord[];
   themeMode: ThemeMode;
+  mainLogo?: LogoAsset;
+  translationOptions?: DocumentTranslationOptions;
   hasAppsScriptUrl: boolean;
   isSyncingSheet: boolean;
   savingFollowUpKey: string | null;
@@ -61,7 +66,15 @@ interface DashboardViewProps {
     record: SavedProformaRecord,
     nextFollowUp: ProformaFollowUpData
   ) => Promise<void>;
-  onOpenRecord: (record: SavedProformaRecord) => void;
+  onUpdateFollowUpBatch?: (
+    updates: Array<{
+      record: SavedProformaRecord;
+      nextFollowUp: ProformaFollowUpData;
+    }>,
+    toastMessage?: string
+  ) => Promise<void>;
+  onFetchDrivePdfs?: () => Promise<DrivePdfCatalogResult>;
+  onOpenRecord?: (record: SavedProformaRecord) => void;
   onGoToHistory: () => void;
   hasActiveProforma?: boolean;
   onGoToEditor: () => void;
@@ -196,13 +209,16 @@ export function DashboardView({
   records,
   remoteRecords,
   themeMode,
+  mainLogo,
+  translationOptions,
   hasAppsScriptUrl,
   isSyncingSheet,
   savingFollowUpKey,
   onSyncFromSheet,
   onGoToIntegration,
   onUpdateFollowUp,
-  onOpenRecord,
+  onUpdateFollowUpBatch,
+  onFetchDrivePdfs,
   onGoToHistory,
   hasActiveProforma = false,
   onGoToEditor,
@@ -1560,13 +1576,16 @@ export function DashboardView({
       <SeguimientoTable
         remoteRecords={remoteRecords}
         localRecords={records}
+        mainLogo={mainLogo}
+        translationOptions={translationOptions}
         hasAppsScriptUrl={hasAppsScriptUrl}
         isSyncingSheet={isSyncingSheet}
         savingRecordKey={savingFollowUpKey}
         onSyncFromSheet={onSyncFromSheet}
         onGoToIntegration={onGoToIntegration}
         onUpdateFollowUp={onUpdateFollowUp}
-        onOpenRecord={onOpenRecord}
+        onUpdateFollowUpBatch={onUpdateFollowUpBatch}
+        onFetchDrivePdfs={onFetchDrivePdfs}
       />
     </div>
   );

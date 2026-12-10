@@ -91,7 +91,9 @@ import {
 import {
   deleteClientFromGoogleSheet,
   deleteProformaFromSheet,
+  DrivePdfCatalogResult,
   fetchClientsFromAppsScript,
+  fetchDrivePdfsFromAppsScript,
   fetchEspecificacionesYTerminosFromAppsScript,
   fetchRemoteProformasFromAppsScript,
   hasPendingPostSync,
@@ -380,7 +382,11 @@ function hasProformaUserContent(current: ProformaData): boolean {
     current.seguimiento &&
     (current.seguimiento.stage !== 'En proceso' ||
       (current.seguimiento.notes ?? []).length > 0 ||
-      (current.seguimiento.reminders ?? []).length > 0)
+      (current.seguimiento.reminders ?? []).length > 0 ||
+      (current.seguimiento.actions ?? []).length > 0 ||
+      (current.seguimiento.proformaPdfs ?? []).length > 0 ||
+      (current.seguimiento.operationalSections ?? []).length > 0 ||
+      Boolean(current.seguimiento.groupId))
   ) {
     return true;
   }
@@ -2726,13 +2732,249 @@ export default function App() {
         setSavingFollowUpKey(null);
       }
     },
+      [
+        lastRemoteHistorySyncAt,
+        patchImagesFromServerWithoutUndo,
+        patchSeguimientoWithoutUndo,
+        showToast,
+      ]
+    );
+
+  const handleUpdateProformaFollowUpBatch = useCallback(
+    async (
+      updates: Array<{
+        record: SavedProformaRecord;
+        nextFollowUp: ProformaFollowUpData;
+      }>,
+      toastMessage?: string
+    ) => {
+      if (updates.length === 0) return;
+      if (updates.length === 1) {
+        await handleUpdateProformaFollowUp(
+          updates[0].record,
+          updates[0].nextFollowUp
+        );
+        return;
+      }
+
+      const firstRec = updates[0].record;
+      const firstKey =
+        firstRec.consecutivo > 0
+          ? `num:${firstRec.consecutivo}`
+          : `id:${firstRec.id}`;
+      setSavingFollowUpKey(firstKey);
+      try {
+        const nowIso = new Date().toISOString();
+        const prepared = updates.map(({ record, nextFollowUp }) => {
+          const parsedFromDatosJson = record.rawDatosJson
+            ? parseProformaFromJsonInput(
+                record.rawDatosJson,
+                record.consecutivo
+              )
+            : null;
+          const baseData = normalizeProformaClientContact(
+            JSON.parse(
+              JSON.stringify(parsedFromDatosJson ?? record.data)
+            ) as ProformaData
+          );
+          const resolvedConsec =
+            baseData.consecutivo > 0
+              ? baseData.consecutivo
+              : record.consecutivo > 0
+                ? record.consecutivo
+                : 0;
+          const stampedFollowUp: ProformaFollowUpData = {
+            ...nextFollowUp,
+            updatedAt: nowIso,
+          };
+          const updatedData: ProformaData = {
+            ...baseData,
+            consecutivo: resolvedConsec,
+            isDraft: false,
+            draftCode: undefined,
+            previousConsecutivo: undefined,
+            seguimiento: stampedFollowUp,
+            updatedAt: nowIso,
+          };
+          const updatedTotals = computeProformaTotals(updatedData);
+          const serializedJson = JSON.stringify(updatedData);
+          const recordKey =
+            resolvedConsec > 0 ? `num:${resolvedConsec}` : `id:${updatedData.id}`;
+
+          recentFollowUpWritesRef.current[recordKey] = {
+            updatedAt: nowIso,
+            followUp: stampedFollowUp,
+            recordedAtMs: Date.now(),
+          };
+          recentFollowUpWritesRef.current[`id:${updatedData.id}`] = {
+            updatedAt: nowIso,
+            followUp: stampedFollowUp,
+            recordedAtMs: Date.now(),
+          };
+
+          return {
+            record,
+            recordKey,
+            resolvedConsec,
+            stampedFollowUp,
+            updatedData,
+            updatedTotals,
+            serializedJson,
+          };
+        });
+
+        let nextRemoteList = [...latestRemoteHistoryRef.current];
+        const currentActive = latestProformaRef.current;
+
+        prepared.forEach((entry) => {
+          const matchesEntry = (r: SavedProformaRecord) =>
+            r.id === entry.updatedData.id ||
+            r.id === entry.record.id ||
+            (entry.resolvedConsec > 0 &&
+              !isProformaDraft(r) &&
+              Number(r.consecutivo) === entry.resolvedConsec);
+
+          nextRemoteList = nextRemoteList.map((r) =>
+            matchesEntry(r)
+              ? {
+                  ...r,
+                  savedAt: nowIso,
+                  data: entry.updatedData,
+                  rawDatosJson: entry.serializedJson,
+                  total:
+                    entry.updatedTotals.total > 0
+                      ? entry.updatedTotals.total
+                      : r.total,
+                }
+              : r
+          );
+
+          if (
+            latestIsProformaConfirmedRef.current &&
+            (currentActive.id === entry.updatedData.id ||
+              currentActive.id === entry.record.id ||
+              (entry.resolvedConsec > 0 &&
+                currentActive.consecutivo === entry.resolvedConsec))
+          ) {
+            patchSeguimientoWithoutUndo(entry.stampedFollowUp);
+            saveDraftProforma({
+              ...currentActive,
+              seguimiento: entry.stampedFollowUp,
+            });
+          }
+        });
+
+        latestRemoteHistoryRef.current = nextRemoteList;
+        setRemoteHistory(nextRemoteList);
+        saveRemoteHistoryCache({
+          records: nextRemoteList,
+          syncedAt: lastRemoteHistorySyncAt,
+        });
+
+        const currentCfg = latestCloudConfigRef.current;
+        if (currentCfg.webhookUrl.trim()) {
+          let allOk = true;
+          let lastErrorMsg = '';
+          let anyOpaque = false;
+
+          for (const entry of prepared) {
+            const preList = saveProformaToHistory(
+              entry.updatedData,
+              entry.updatedTotals.total,
+              { unsyncedLocal: true }
+            );
+            setHistory(preList);
+            latestHistoryRef.current = preList;
+
+            const res = await sendProformaToWebhook(
+              currentCfg,
+              entry.updatedData,
+              entry.updatedTotals,
+              { overwrite: true }
+            );
+            if (!res.ok) {
+              allOk = false;
+              lastErrorMsg = res.message;
+            } else {
+              if (res.opaque) anyOpaque = true;
+              const finalData = applyServerDriveImageUrls(
+                entry.updatedData,
+                res.serverProforma
+              );
+              const postList = saveProformaToHistory(
+                finalData,
+                entry.updatedTotals.total,
+                { syncedToSheet: true, unsyncedLocal: false }
+              );
+              setHistory(postList);
+              latestHistoryRef.current = postList;
+            }
+          }
+
+          const latestCfg = latestCloudConfigRef.current;
+          const nextCfg: CloudSyncConfig = {
+            ...latestCfg,
+            lastSyncedAt: allOk ? new Date().toISOString() : latestCfg.lastSyncedAt,
+            lastStatus: allOk ? 'ok' : 'error',
+            lastMessage: allOk
+              ? toastMessage ?? `Seguimiento de ${prepared.length} proformas actualizado.`
+              : lastErrorMsg,
+          };
+          setCloudConfig(nextCfg);
+          saveCloudConfig(nextCfg);
+
+          if (allOk) {
+            if (!hasPendingPostSync()) {
+              if (anyOpaque) {
+                window.setTimeout(() => {
+                  if (!hasPendingPostSync()) {
+                    void syncHistoryFromSheetRef.current?.(true);
+                  }
+                }, 1200);
+              } else {
+                await syncHistoryFromSheetRef.current?.(true);
+              }
+            }
+            showToast(
+              toastMessage ??
+                `Seguimiento de ${prepared.length} proformas actualizado en PROFORMAS.`
+            );
+          } else {
+            showToast(
+              `Actualización guardada localmente; algunas proformas no se sincronizaron: ${lastErrorMsg}`,
+              true
+            );
+          }
+        } else {
+          prepared.forEach((entry) => {
+            const updatedLocal = saveProformaToHistory(
+              entry.updatedData,
+              entry.updatedTotals.total,
+              { unsyncedLocal: true }
+            );
+            setHistory(updatedLocal);
+            latestHistoryRef.current = updatedLocal;
+          });
+          showToast(
+            toastMessage ??
+              `Seguimiento de ${prepared.length} proformas guardado localmente.`
+          );
+        }
+      } finally {
+        setSavingFollowUpKey(null);
+      }
+    },
     [
+      handleUpdateProformaFollowUp,
       lastRemoteHistorySyncAt,
-      patchImagesFromServerWithoutUndo,
       patchSeguimientoWithoutUndo,
       showToast,
     ]
   );
+
+  const handleFetchDrivePdfs = useCallback(async (): Promise<DrivePdfCatalogResult> => {
+    return fetchDrivePdfsFromAppsScript(latestCloudConfigRef.current);
+  }, []);
 
   const handleChangeVisualReferenceSize = useCallback(
     (refId: string, nextSize: VisualReferenceSize) => {
@@ -5456,6 +5698,8 @@ export default function App() {
             records={history}
             remoteRecords={remoteHistory}
             themeMode={themeMode}
+            mainLogo={mainLogo}
+            translationOptions={translationOptions}
             hasAppsScriptUrl={Boolean(cloudConfig.webhookUrl.trim())}
             isSyncingSheet={isSyncingRemoteHistory}
             savingFollowUpKey={savingFollowUpKey}
@@ -5466,6 +5710,8 @@ export default function App() {
               setActiveSection('integration');
             }}
             onUpdateFollowUp={handleUpdateProformaFollowUp}
+            onUpdateFollowUpBatch={handleUpdateProformaFollowUpBatch}
+            onFetchDrivePdfs={handleFetchDrivePdfs}
             onOpenRecord={handleOpenRecord}
             onGoToHistory={() => setActiveSection('history')}
             hasActiveProforma={isProformaConfirmed}

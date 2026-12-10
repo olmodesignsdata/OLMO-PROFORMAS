@@ -168,10 +168,40 @@ export interface ProformaFollowUpReminder {
   notifyFrequency?: ReminderNotifyFrequency;
 }
 
+export type FollowUpActionStatus = 'pending' | 'in_progress' | 'done';
+
+export interface ProformaFollowUpAction {
+  id: string;
+  title: string;
+  status: FollowUpActionStatus;
+  dueDate?: string;
+  responsible?: string;
+  createdAt: string;
+  completedAt?: string;
+}
+
+export interface DrivePdfRef {
+  id: string;
+  name: string;
+  previewUrl: string;
+  note?: string;
+}
+
+export interface OperationalDocSection {
+  id: string;
+  title: string;
+  pdfs: DrivePdfRef[];
+}
+
 export interface ProformaFollowUpData {
   stage: ProformaPipelineStage;
   notes: ProformaFollowUpNote[];
   reminders: ProformaFollowUpReminder[];
+  actions?: ProformaFollowUpAction[];
+  groupId?: string;
+  groupName?: string;
+  proformaPdfs?: DrivePdfRef[];
+  operationalSections?: OperationalDocSection[];
   isDefinitive?: boolean;
   updatedAt?: string;
 }

@@ -1,19 +1,17 @@
 import {
-  AlertTriangle,
   BellOff,
   BellRing,
-  CalendarClock,
   Check,
-  CheckCircle2,
   ChevronDown,
   ChevronUp,
   ClipboardList,
-  Clock,
   Edit3,
+  Eye,
   Filter,
+  FolderKanban,
   Kanban,
+  Link2,
   Loader2,
-  MessageSquarePlus,
   Plus,
   RefreshCw,
   RotateCcw,
@@ -21,11 +19,17 @@ import {
   Settings2,
   Table2,
   Trash2,
+  Unlink,
   X,
 } from 'lucide-react';
-import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { FormEvent, Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PROFORMA_TYPE_OPTIONS } from '../data/defaults';
 import {
+  DocumentTranslationOptions,
+  DrivePdfRef,
+  LogoAsset,
+  OperationalDocSection,
+  ProformaFollowUpAction,
   ProformaFollowUpData,
   ProformaFollowUpNote,
   ProformaFollowUpReminder,
@@ -34,13 +38,19 @@ import {
   ReminderNotifyFrequency,
   SavedProformaRecord,
 } from '../types/proforma';
+import { DrivePdfCatalogResult } from '../utils/cloudSync';
+import { getConnectionButtonClasses } from '../utils/connectionStyles';
 import {
   computeProformaTotals,
   formatDateSpanish,
   formatMoney,
   formatProformaNumberLabel,
 } from '../utils/formatters';
-import { getConnectionButtonClasses } from '../utils/connectionStyles';
+import {
+  mergeOperationalSectionsAcrossRecords,
+  mergeUniquePdfs,
+  SeguimientoDetailModal,
+} from './SeguimientoDetailModal';
 
 export const PIPELINE_STAGES: ProformaPipelineStage[] = [
   'En proceso',
@@ -150,6 +160,16 @@ export function getProformaFollowUpData(
     stage,
     notes: Array.isArray(seg?.notes) ? seg.notes : [],
     reminders: Array.isArray(seg?.reminders) ? seg.reminders : [],
+    actions: Array.isArray(seg?.actions) ? seg.actions : [],
+    groupId: typeof seg?.groupId === 'string' && seg.groupId.trim() ? seg.groupId.trim() : undefined,
+    groupName:
+      typeof seg?.groupName === 'string' && seg.groupName.trim()
+        ? seg.groupName.trim()
+        : undefined,
+    proformaPdfs: Array.isArray(seg?.proformaPdfs) ? seg.proformaPdfs : [],
+    operationalSections: Array.isArray(seg?.operationalSections)
+      ? seg.operationalSections
+      : [],
     isDefinitive: seg?.isDefinitive !== false,
     updatedAt: seg?.updatedAt,
   };
@@ -163,25 +183,25 @@ function normalizeTextKey(value: string): string {
     .trim();
 }
 
-function formatDateTimeEs(iso: string): string {
-  const dt = new Date(iso);
-  if (Number.isNaN(dt.getTime())) return iso;
-  return dt.toLocaleString('es-CR', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+export function getSeguimientoRecordKey(rec: SavedProformaRecord): string {
+  return rec.consecutivo > 0 ? `num:${rec.consecutivo}` : `id:${rec.id}`;
 }
 
-function getSeguimientoRecordKey(rec: SavedProformaRecord): string {
-  return rec.consecutivo > 0 ? `num:${rec.consecutivo}` : `id:${rec.id}`;
+function dedupeById<T extends { id: string }>(lists: T[][]): T[] {
+  const map = new Map<string, T>();
+  lists.forEach((list) => {
+    list.forEach((item) => {
+      if (item?.id && !map.has(item.id)) map.set(item.id, item);
+    });
+  });
+  return Array.from(map.values());
 }
 
 interface SeguimientoTableProps {
   remoteRecords: SavedProformaRecord[];
   localRecords: SavedProformaRecord[];
+  mainLogo?: LogoAsset;
+  translationOptions?: DocumentTranslationOptions;
   hasAppsScriptUrl: boolean;
   isSyncingSheet: boolean;
   savingRecordKey: string | null;
@@ -191,19 +211,29 @@ interface SeguimientoTableProps {
     record: SavedProformaRecord,
     nextFollowUp: ProformaFollowUpData
   ) => Promise<void>;
-  onOpenRecord?: (record: SavedProformaRecord) => void;
+  onUpdateFollowUpBatch?: (
+    updates: Array<{
+      record: SavedProformaRecord;
+      nextFollowUp: ProformaFollowUpData;
+    }>,
+    toastMessage?: string
+  ) => Promise<void>;
+  onFetchDrivePdfs?: () => Promise<DrivePdfCatalogResult>;
 }
 
 export function SeguimientoTable({
   remoteRecords,
   localRecords,
+  mainLogo,
+  translationOptions,
   hasAppsScriptUrl,
   isSyncingSheet,
   savingRecordKey,
   onSyncFromSheet,
   onGoToIntegration,
   onUpdateFollowUp,
-  onOpenRecord,
+  onUpdateFollowUpBatch,
+  onFetchDrivePdfs,
 }: SeguimientoTableProps) {
   const cardSurface =
     'rounded-xl border border-[#E3E1DA] bg-white shadow-[0_1px_3px_rgba(24,24,27,0.04)] dark:border-zinc-800 dark:bg-zinc-900 dark:shadow-none';
@@ -212,7 +242,8 @@ export function SeguimientoTable({
   const [viewMode, setViewMode] = useState<'table' | 'kanban'>('table');
   const [showNotifSection, setShowNotifSection] = useState(true);
   const [draggedKanbanKey, setDraggedKanbanKey] = useState<string | null>(null);
-  const [dragOverStage, setDragOverStage] = useState<ProformaPipelineStage | null>(null);
+  const [dragOverStage, setDragOverStage] =
+    useState<ProformaPipelineStage | null>(null);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [stageFilter, setStageFilter] = useState<'ALL' | ProformaPipelineStage>(
@@ -224,19 +255,27 @@ export function SeguimientoTable({
   const [projectFilter, setProjectFilter] = useState('');
   const [typeFilter, setTypeFilter] = useState<'' | ProformaType>('');
   const [onlyPendingReminders, setOnlyPendingReminders] = useState(false);
-  const [activeModalKey, setActiveModalKey] = useState<string | null>(null);
-  const [newNoteText, setNewNoteText] = useState('');
-  const [newReminderText, setNewReminderText] = useState('');
-  const [newReminderDate, setNewReminderDate] = useState('');
-  const [newReminderTime, setNewReminderTime] = useState('');
-  const [newReminderFrequency, setNewReminderFrequency] =
-    useState<ReminderNotifyFrequency>('same_day');
-  const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
-  const [editingNoteText, setEditingNoteText] = useState('');
-  const [editingReminderId, setEditingReminderId] = useState<string | null>(null);
-  const [editingReminderText, setEditingReminderText] = useState('');
-  const [editingReminderDate, setEditingReminderDate] = useState('');
-  const [editingReminderTime, setEditingReminderTime] = useState('');
+  const [onlyUnified, setOnlyUnified] = useState(false);
+
+  // Selección manual para unificación en expedientes
+  const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
+  const [unifyTargetGroupId, setUnifyTargetGroupId] = useState<string>('NEW');
+  const [unifyGroupNameInput, setUnifyGroupNameInput] = useState('');
+  const [renamingGroupId, setRenamingGroupId] = useState<string | null>(null);
+  const [renamingGroupName, setRenamingGroupName] = useState('');
+
+  // Panel de detalle (consulta solo lectura + gestión)
+  const [activeDetailKey, setActiveDetailKey] = useState<string | null>(null);
+  const [detailGroupMode, setDetailGroupMode] = useState(false);
+
+  // Catálogo de PDFs de Google Drive (?action=listDrivePdfs)
+  const [driveCatalog, setDriveCatalog] = useState<DrivePdfCatalogResult | null>(
+    null
+  );
+  const [isLoadingDriveCatalog, setIsLoadingDriveCatalog] = useState(false);
+  const [driveCatalogError, setDriveCatalogError] = useState<string | null>(
+    null
+  );
 
   // Formulario rápido de creación de recordatorio dentro de Notificaciones y Recordatorios
   const [quickRemRecordKey, setQuickRemRecordKey] = useState('');
@@ -260,8 +299,24 @@ export function SeguimientoTable({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [isClientMenuOpen]);
 
-  // Fuente conectada a las proformas cargadas desde el Sheet PROFORMAS,
-  // superponiendo seguimiento local pendiente de sincronizar si fuera más reciente
+  const handleRefreshDriveCatalog = useCallback(async () => {
+    if (!onFetchDrivePdfs || !hasAppsScriptUrl) return;
+    setIsLoadingDriveCatalog(true);
+    setDriveCatalogError(null);
+    try {
+      const res = await onFetchDrivePdfs();
+      setDriveCatalog(res);
+    } catch (err) {
+      setDriveCatalogError(
+        err instanceof Error
+          ? err.message
+          : 'No se pudieron consultar los PDFs de Google Drive.'
+      );
+    } finally {
+      setIsLoadingDriveCatalog(false);
+    }
+  }, [onFetchDrivePdfs, hasAppsScriptUrl]);
+
   const sheetRecords = useMemo(() => {
     const localByKey = new Map<string, SavedProformaRecord>();
     localRecords.forEach((loc) => {
@@ -294,6 +349,48 @@ export function SeguimientoTable({
         return String(b.savedAt ?? '').localeCompare(String(a.savedAt ?? ''));
       });
   }, [remoteRecords, localRecords]);
+
+  // Grupos unificados existentes
+  const unifiedGroupsMap = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        groupId: string;
+        groupName: string;
+        records: SavedProformaRecord[];
+        combinedTotal: number;
+      }
+    >();
+    sheetRecords.forEach((rec) => {
+      const follow = getProformaFollowUpData(rec);
+      if (!follow.groupId) return;
+      const existing = map.get(follow.groupId);
+      const totals = computeProformaTotals(rec.data);
+      const val = totals.total > 0 ? totals.total : rec.total;
+      const addVal = follow.isDefinitive !== false ? val : 0;
+      if (existing) {
+        existing.records.push(rec);
+        existing.combinedTotal += addVal;
+        if (!existing.groupName && follow.groupName) {
+          existing.groupName = follow.groupName;
+        }
+      } else {
+        map.set(follow.groupId, {
+          groupId: follow.groupId,
+          groupName: follow.groupName || 'Expediente unificado',
+          records: [rec],
+          combinedTotal: addVal,
+        });
+      }
+    });
+    return map;
+  }, [sheetRecords]);
+
+  const existingUnifiedGroups = useMemo(
+    () =>
+      Array.from(unifiedGroupsMap.values()).filter((g) => g.records.length > 0),
+    [unifiedGroupsMap]
+  );
 
   const stageCounts = useMemo(() => {
     const counts: Record<ProformaPipelineStage, number> = {
@@ -363,6 +460,7 @@ export function SeguimientoTable({
   const hasTableFilters = Boolean(
     stageFilter !== 'ALL' ||
       onlyPendingReminders ||
+      onlyUnified ||
       selectedClients.length > 0 ||
       projectFilter ||
       typeFilter ||
@@ -372,6 +470,7 @@ export function SeguimientoTable({
   const clearTableFilters = () => {
     setStageFilter('ALL');
     setOnlyPendingReminders(false);
+    setOnlyUnified(false);
     setSelectedClients([]);
     setProjectFilter('');
     setTypeFilter('');
@@ -393,6 +492,9 @@ export function SeguimientoTable({
     return sheetRecords.filter((rec) => {
       const follow = getProformaFollowUpData(rec);
       if (stageFilter !== 'ALL' && follow.stage !== stageFilter) {
+        return false;
+      }
+      if (onlyUnified && !follow.groupId) {
         return false;
       }
       if (selectedClients.length > 0) {
@@ -427,8 +529,10 @@ export function SeguimientoTable({
             rec.data.clientProject.cliente,
             rec.data.clientProject.proyecto,
             follow.stage,
+            follow.groupName ?? '',
             ...follow.notes.map((n) => n.text),
             ...follow.reminders.map((r) => r.text),
+            ...(follow.actions ?? []).map((a) => a.title),
           ].join(' ')
         );
         if (!haystack.includes(q)) return false;
@@ -439,19 +543,85 @@ export function SeguimientoTable({
     sheetRecords,
     searchQuery,
     stageFilter,
+    onlyUnified,
     selectedClients,
     projectFilter,
     typeFilter,
     onlyPendingReminders,
   ]);
 
-  const activeModalRecord = useMemo(() => {
-    if (!activeModalKey) return null;
+  // Agrupar filas unificadas juntas en la tabla manteniendo orden cronológico por su elemento más reciente
+  const tableDisplayBlocks = useMemo(() => {
+    const seenGroups = new Set<string>();
+    const blocks: Array<
+      | { kind: 'single'; record: SavedProformaRecord }
+      | {
+          kind: 'group';
+          groupId: string;
+          groupName: string;
+          records: SavedProformaRecord[];
+          combinedTotal: number;
+          moneda: string;
+        }
+    > = [];
+
+    const filteredByGroup = new Map<string, SavedProformaRecord[]>();
+    filteredRecords.forEach((rec) => {
+      const gId = getProformaFollowUpData(rec).groupId;
+      if (!gId) return;
+      const arr = filteredByGroup.get(gId) ?? [];
+      arr.push(rec);
+      filteredByGroup.set(gId, arr);
+    });
+
+    filteredRecords.forEach((rec) => {
+      const follow = getProformaFollowUpData(rec);
+      const gId = follow.groupId;
+      if (!gId) {
+        blocks.push({ kind: 'single', record: rec });
+        return;
+      }
+      const groupMembers = filteredByGroup.get(gId) ?? [rec];
+      const fullGroup = unifiedGroupsMap.get(gId);
+      if ((fullGroup?.records.length ?? groupMembers.length) < 2) {
+        blocks.push({ kind: 'single', record: rec });
+        return;
+      }
+      if (seenGroups.has(gId)) return;
+      seenGroups.add(gId);
+      const combinedTotal = groupMembers.reduce((sum, r) => {
+        const f = getProformaFollowUpData(r);
+        if (f.isDefinitive === false) return sum;
+        const t = computeProformaTotals(r.data);
+        return sum + (t.total > 0 ? t.total : r.total);
+      }, 0);
+      blocks.push({
+        kind: 'group',
+        groupId: gId,
+        groupName: follow.groupName || fullGroup?.groupName || 'Expediente',
+        records: groupMembers,
+        combinedTotal,
+        moneda: rec.data.clientProject.moneda,
+      });
+    });
+
+    return blocks;
+  }, [filteredRecords, unifiedGroupsMap]);
+
+  const activeDetailRecord = useMemo(() => {
+    if (!activeDetailKey) return null;
     return (
-      sheetRecords.find((r) => getSeguimientoRecordKey(r) === activeModalKey) ??
+      sheetRecords.find((r) => getSeguimientoRecordKey(r) === activeDetailKey) ??
       null
     );
-  }, [sheetRecords, activeModalKey]);
+  }, [sheetRecords, activeDetailKey]);
+
+  const activeDetailGroupRecords = useMemo(() => {
+    if (!activeDetailRecord) return [];
+    const gId = getProformaFollowUpData(activeDetailRecord).groupId;
+    if (!gId) return [activeDetailRecord];
+    return unifiedGroupsMap.get(gId)?.records ?? [activeDetailRecord];
+  }, [activeDetailRecord, unifiedGroupsMap]);
 
   const allReminderItems = useMemo(() => {
     const items: Array<{
@@ -490,19 +660,271 @@ export function SeguimientoTable({
     [allReminderItems]
   );
 
-  const handleOpenModalForRecord = (rec: SavedProformaRecord) => {
-    setActiveModalKey(getSeguimientoRecordKey(rec));
-    setNewNoteText('');
-    setNewReminderText('');
-    setNewReminderDate('');
-    setNewReminderTime('');
-    setNewReminderFrequency('same_day');
-    setEditingNoteId(null);
-    setEditingNoteText('');
-    setEditingReminderId(null);
-    setEditingReminderText('');
-    setEditingReminderDate('');
-    setEditingReminderTime('');
+  const selectedRecords = useMemo(() => {
+    const keySet = new Set(selectedKeys);
+    return sheetRecords.filter((r) => keySet.has(getSeguimientoRecordKey(r)));
+  }, [sheetRecords, selectedKeys]);
+
+  const selectedCombinedTotal = useMemo(() => {
+    return selectedRecords.reduce((sum, rec) => {
+      const f = getProformaFollowUpData(rec);
+      if (f.isDefinitive === false) return sum;
+      const t = computeProformaTotals(rec.data);
+      return sum + (t.total > 0 ? t.total : rec.total);
+    }, 0);
+  }, [selectedRecords]);
+
+  const runBatchFollowUpUpdates = useCallback(
+    async (
+      updates: Array<{
+        record: SavedProformaRecord;
+        nextFollowUp: ProformaFollowUpData;
+      }>,
+      toastMessage?: string
+    ) => {
+      if (updates.length === 0) return;
+      if (onUpdateFollowUpBatch) {
+        await onUpdateFollowUpBatch(updates, toastMessage);
+      } else {
+        for (const u of updates) {
+          await onUpdateFollowUp(u.record, u.nextFollowUp);
+        }
+      }
+    },
+    [onUpdateFollowUpBatch, onUpdateFollowUp]
+  );
+
+  const handleSaveGroupFollowUp = useCallback(
+    async (
+      records: SavedProformaRecord[],
+      mutateFollowUp: (prev: ProformaFollowUpData) => ProformaFollowUpData,
+      toastMessage?: string
+    ) => {
+      const nowIso = new Date().toISOString();
+      const firstFollow = getProformaFollowUpData(records[0]);
+      // Construir colecciones unificadas actuales antes de aplicar la mutación
+      const allFollows = records.map((r) => getProformaFollowUpData(r));
+      const baseShared: ProformaFollowUpData = {
+        ...firstFollow,
+        notes: dedupeById<ProformaFollowUpNote>(
+          allFollows.map((f) => f.notes)
+        ),
+        reminders: dedupeById<ProformaFollowUpReminder>(
+          allFollows.map((f) => f.reminders)
+        ),
+        actions: dedupeById<ProformaFollowUpAction>(
+          allFollows.map((f) => f.actions ?? [])
+        ),
+        proformaPdfs: dedupeById<DrivePdfRef>(
+          allFollows.map((f) => f.proformaPdfs ?? [])
+        ),
+        operationalSections: mergeOperationalSectionsAcrossRecords(
+          allFollows.map((f) => f.operationalSections ?? [])
+        ),
+      };
+      const mutated = mutateFollowUp(baseShared);
+
+      const updates = records.map((rec) => {
+        const current = getProformaFollowUpData(rec);
+        return {
+          record: rec,
+          nextFollowUp: {
+            ...current,
+            notes: mutated.notes,
+            reminders: mutated.reminders,
+            actions: mutated.actions,
+            proformaPdfs: mutated.proformaPdfs,
+            operationalSections: mutated.operationalSections,
+            groupId: current.groupId ?? mutated.groupId,
+            groupName: current.groupName ?? mutated.groupName,
+            updatedAt: nowIso,
+          },
+        };
+      });
+
+      await runBatchFollowUpUpdates(updates, toastMessage);
+    },
+    [runBatchFollowUpUpdates]
+  );
+
+  const handleToggleRowSelection = (key: string) => {
+    setSelectedKeys((prev) =>
+      prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]
+    );
+  };
+
+  const handleUnifySelectedRecords = async (e: FormEvent) => {
+    e.preventDefault();
+    if (selectedRecords.length === 0) return;
+    if (unifyTargetGroupId === 'NEW' && selectedRecords.length < 2) return;
+
+    const existingGroup =
+      unifyTargetGroupId !== 'NEW'
+        ? unifiedGroupsMap.get(unifyTargetGroupId)
+        : undefined;
+
+    const targetGroupId =
+      existingGroup?.groupId ??
+      `grp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+
+    const defaultClientName =
+      selectedRecords[0]?.data.clientProject.cliente.trim() ||
+      selectedRecords[0]?.data.clientProject.proyecto.trim() ||
+      'General';
+
+    const targetGroupName = existingGroup
+      ? existingGroup.groupName
+      : unifyGroupNameInput.trim() || `Expediente · ${defaultClientName}`;
+
+    // Combinar miembros existentes del grupo destino + proformas recién seleccionadas
+    const allMemberMap = new Map<string, SavedProformaRecord>();
+    (existingGroup?.records ?? []).forEach((r) =>
+      allMemberMap.set(getSeguimientoRecordKey(r), r)
+    );
+    selectedRecords.forEach((r) =>
+      allMemberMap.set(getSeguimientoRecordKey(r), r)
+    );
+    const allMembers = Array.from(allMemberMap.values());
+    const allFollows = allMembers.map((r) => getProformaFollowUpData(r));
+
+    const mergedNotes = dedupeById<ProformaFollowUpNote>(
+      allFollows.map((f) => f.notes)
+    );
+    const mergedReminders = dedupeById<ProformaFollowUpReminder>(
+      allFollows.map((f) => f.reminders)
+    );
+    const mergedActions = dedupeById<ProformaFollowUpAction>(
+      allFollows.map((f) => f.actions ?? [])
+    );
+    const mergedProformaPdfs = mergeUniquePdfs(
+      allFollows.map((f) => f.proformaPdfs ?? [])
+    );
+    const mergedOpSections: OperationalDocSection[] =
+      mergeOperationalSectionsAcrossRecords(
+        allFollows.map((f) => f.operationalSections ?? [])
+      );
+
+    const nowIso = new Date().toISOString();
+    const updates = allMembers.map((rec) => {
+      const curr = getProformaFollowUpData(rec);
+      return {
+        record: rec,
+        nextFollowUp: {
+          ...curr,
+          groupId: targetGroupId,
+          groupName: targetGroupName,
+          notes: mergedNotes,
+          reminders: mergedReminders,
+          actions: mergedActions,
+          proformaPdfs: mergedProformaPdfs,
+          operationalSections: mergedOpSections,
+          updatedAt: nowIso,
+        },
+      };
+    });
+
+    setSelectedKeys([]);
+    setUnifyGroupNameInput('');
+    setUnifyTargetGroupId('NEW');
+    await runBatchFollowUpUpdates(
+      updates,
+      `${allMembers.length} proformas unificadas en "${targetGroupName}".`
+    );
+  };
+
+  const handleRenameGroup = async (
+    groupRecords: SavedProformaRecord[],
+    nextName: string
+  ) => {
+    const trimmed = nextName.trim();
+    if (!trimmed) return;
+    const nowIso = new Date().toISOString();
+    setRenamingGroupId(null);
+    setRenamingGroupName('');
+    const updates = groupRecords.map((rec) => ({
+      record: rec,
+      nextFollowUp: {
+        ...getProformaFollowUpData(rec),
+        groupName: trimmed,
+        updatedAt: nowIso,
+      },
+    }));
+    await runBatchFollowUpUpdates(
+      updates,
+      `Expediente renombrado a "${trimmed}".`
+    );
+  };
+
+  const handleUnmergeSingleRecord = async (rec: SavedProformaRecord) => {
+    const follow = getProformaFollowUpData(rec);
+    const gId = follow.groupId;
+    if (!gId) return;
+    const nowIso = new Date().toISOString();
+    const groupMembers = unifiedGroupsMap.get(gId)?.records ?? [rec];
+    const remaining = groupMembers.filter(
+      (r) => getSeguimientoRecordKey(r) !== getSeguimientoRecordKey(rec)
+    );
+
+    const updates: Array<{
+      record: SavedProformaRecord;
+      nextFollowUp: ProformaFollowUpData;
+    }> = [
+      {
+        record: rec,
+        nextFollowUp: {
+          ...follow,
+          groupId: undefined,
+          groupName: undefined,
+          updatedAt: nowIso,
+        },
+      },
+    ];
+
+    // Si solo queda 1 proforma en el grupo, disolver automáticamente el grupo
+    if (remaining.length === 1) {
+      const lastFollow = getProformaFollowUpData(remaining[0]);
+      updates.push({
+        record: remaining[0],
+        nextFollowUp: {
+          ...lastFollow,
+          groupId: undefined,
+          groupName: undefined,
+          updatedAt: nowIso,
+        },
+      });
+    }
+
+    setDetailGroupMode(false);
+    await runBatchFollowUpUpdates(
+      updates,
+      `Proforma ${formatProformaNumberLabel(rec)} desunida del expediente.`
+    );
+  };
+
+  const handleUnmergeAllGroup = async (groupRecords: SavedProformaRecord[]) => {
+    const nowIso = new Date().toISOString();
+    const updates = groupRecords.map((rec) => ({
+      record: rec,
+      nextFollowUp: {
+        ...getProformaFollowUpData(rec),
+        groupId: undefined,
+        groupName: undefined,
+        updatedAt: nowIso,
+      },
+    }));
+    setDetailGroupMode(false);
+    await runBatchFollowUpUpdates(
+      updates,
+      `Expediente desunido (${groupRecords.length} proformas separadas).`
+    );
+  };
+
+  const handleOpenDetailForRecord = (
+    rec: SavedProformaRecord,
+    openInGroupMode = false
+  ) => {
+    setActiveDetailKey(getSeguimientoRecordKey(rec));
+    setDetailGroupMode(openInGroupMode);
   };
 
   const handleStageChange = async (
@@ -524,87 +946,6 @@ export function SeguimientoTable({
     await onUpdateFollowUp(rec, {
       ...currentFollow,
       isDefinitive: !currentVal,
-      updatedAt: new Date().toISOString(),
-    });
-  };
-
-  const handleAddNote = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!activeModalRecord) return;
-    const text = newNoteText.trim();
-    if (!text) return;
-    const currentFollow = getProformaFollowUpData(activeModalRecord);
-    const note: ProformaFollowUpNote = {
-      id: `note-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      text,
-      createdAt: new Date().toISOString(),
-      stageAtCreation: currentFollow.stage,
-    };
-    setNewNoteText('');
-    await onUpdateFollowUp(activeModalRecord, {
-      ...currentFollow,
-      notes: [note, ...currentFollow.notes],
-      updatedAt: new Date().toISOString(),
-    });
-  };
-
-  const handleSaveEditedNote = async (
-    rec: SavedProformaRecord,
-    noteId: string
-  ) => {
-    const text = editingNoteText.trim();
-    if (!text) return;
-    const currentFollow = getProformaFollowUpData(rec);
-    setEditingNoteId(null);
-    setEditingNoteText('');
-    await onUpdateFollowUp(rec, {
-      ...currentFollow,
-      notes: currentFollow.notes.map((n) =>
-        n.id === noteId ? { ...n, text } : n
-      ),
-      updatedAt: new Date().toISOString(),
-    });
-  };
-
-  const handleDeleteNote = async (
-    rec: SavedProformaRecord,
-    noteId: string
-  ) => {
-    const currentFollow = getProformaFollowUpData(rec);
-    if (editingNoteId === noteId) {
-      setEditingNoteId(null);
-      setEditingNoteText('');
-    }
-    await onUpdateFollowUp(rec, {
-      ...currentFollow,
-      notes: currentFollow.notes.filter((n) => n.id !== noteId),
-      updatedAt: new Date().toISOString(),
-    });
-  };
-
-  const handleAddReminder = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!activeModalRecord) return;
-    const text = newReminderText.trim();
-    const dueDate = newReminderDate.trim();
-    if (!text || !dueDate) return;
-    const currentFollow = getProformaFollowUpData(activeModalRecord);
-    const reminder: ProformaFollowUpReminder = {
-      id: `rem-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      text,
-      dueDate,
-      dueTime: newReminderTime.trim() || undefined,
-      createdAt: new Date().toISOString(),
-      completed: false,
-      notifyFrequency: newReminderFrequency,
-    };
-    setNewReminderText('');
-    setNewReminderDate('');
-    setNewReminderTime('');
-    setNewReminderFrequency('same_day');
-    await onUpdateFollowUp(activeModalRecord, {
-      ...currentFollow,
-      reminders: [reminder, ...currentFollow.reminders],
       updatedAt: new Date().toISOString(),
     });
   };
@@ -674,39 +1015,11 @@ export function SeguimientoTable({
     });
   };
 
-  const handleSaveEditedReminder = async (
-    rec: SavedProformaRecord,
-    reminderId: string
-  ) => {
-    const text = editingReminderText.trim();
-    const dueDate = editingReminderDate.trim();
-    if (!text || !dueDate) return;
-    const currentFollow = getProformaFollowUpData(rec);
-    setEditingReminderId(null);
-    await onUpdateFollowUp(rec, {
-      ...currentFollow,
-      reminders: currentFollow.reminders.map((rem) =>
-        rem.id === reminderId
-          ? {
-              ...rem,
-              text,
-              dueDate,
-              dueTime: editingReminderTime.trim() || undefined,
-            }
-          : rem
-      ),
-      updatedAt: new Date().toISOString(),
-    });
-  };
-
   const handleDeleteReminder = async (
     rec: SavedProformaRecord,
     reminderId: string
   ) => {
     const currentFollow = getProformaFollowUpData(rec);
-    if (editingReminderId === reminderId) {
-      setEditingReminderId(null);
-    }
     await onUpdateFollowUp(rec, {
       ...currentFollow,
       reminders: currentFollow.reminders.filter((r) => r.id !== reminderId),
@@ -735,8 +1048,8 @@ export function SeguimientoTable({
             </span>
           </div>
           <p className="mt-0.5 text-xs text-zinc-600 dark:text-zinc-400">
-            Etapa comercial, notas libres con historial y recordatorios sincronizados en{' '}
-            <span className="font-mono">Datos_JSON</span> del Sheet PROFORMAS.
+            Toca cualquier proforma para ver su vista previa en solo lectura y
+            gestionar notas, hitos, recordatorios, expedientes y PDFs de Drive.
           </p>
         </div>
 
@@ -825,11 +1138,15 @@ export function SeguimientoTable({
               {showNotifSection ? (
                 <ChevronUp className="h-4 w-4 text-zinc-500" aria-hidden="true" />
               ) : (
-                <ChevronDown className="h-4 w-4 text-zinc-500" aria-hidden="true" />
+                <ChevronDown
+                  className="h-4 w-4 text-zinc-500"
+                  aria-hidden="true"
+                />
               )}
             </button>
             <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
-              Configura la frecuencia de aviso en la campana superior: Día antes, Mismo día o Nunca
+              Configura la frecuencia de aviso en la campana superior: Día
+              antes, Mismo día o Nunca
             </span>
           </div>
 
@@ -919,7 +1236,8 @@ export function SeguimientoTable({
 
               {allReminderItems.length === 0 ? (
                 <p className="rounded-lg border border-dashed border-[#DCDAD3] bg-white px-3 py-3 text-center text-xs text-zinc-500 dark:border-zinc-800 dark:bg-zinc-950/40 dark:text-zinc-400">
-                  No hay recordatorios programados aún. Crea uno arriba o desde el botón «Notas / Recordatorios» de cada proforma.
+                  No hay recordatorios programados aún. Crea uno arriba o toca
+                  cualquier proforma para gestionar sus recordatorios.
                 </p>
               ) : (
                 <div className="max-h-56 overflow-y-auto space-y-1.5 pr-1">
@@ -962,7 +1280,7 @@ export function SeguimientoTable({
                             <div className="flex flex-wrap items-center gap-1.5">
                               <button
                                 type="button"
-                                onClick={() => handleOpenModalForRecord(rec)}
+                                onClick={() => handleOpenDetailForRecord(rec)}
                                 className="font-mono text-[11px] font-bold text-[#8C5A32] hover:underline dark:text-[#D59B69] cursor-pointer"
                               >
                                 {formatProformaNumberLabel(rec)}
@@ -1091,6 +1409,21 @@ export function SeguimientoTable({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              {existingUnifiedGroups.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setOnlyUnified((prev) => !prev)}
+                  className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                    onlyUnified
+                      ? 'border-[#8C5A32] bg-[#8C5A32] text-white dark:border-[#C68B59] dark:bg-[#C68B59] dark:text-zinc-950'
+                      : 'border-[#DCDAD3] bg-[#FAF6F1] text-[#8C5A32] hover:bg-[#F3EBE1] dark:border-zinc-700 dark:bg-zinc-800 dark:text-[#D59B69]'
+                  }`}
+                >
+                  <FolderKanban className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Expedientes ({existingUnifiedGroups.length})</span>
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={() => setOnlyPendingReminders((prev) => !prev)}
@@ -1121,7 +1454,7 @@ export function SeguimientoTable({
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Buscar Nº, cliente, proyecto o nota..."
+                  placeholder="Buscar Nº, cliente, proyecto o expediente..."
                   className="w-full rounded-md border border-[#DCDAD3] bg-white py-1 pl-8 pr-7 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                 />
                 {searchQuery && (
@@ -1259,6 +1592,88 @@ export function SeguimientoTable({
         </div>
       )}
 
+      {/* Barra de unificación manual cuando se seleccionan proformas */}
+      {selectedKeys.length > 0 && (
+        <form
+          onSubmit={handleUnifySelectedRecords}
+          className="flex flex-wrap items-center justify-between gap-3 border-b border-amber-200 bg-[#FAF6F1] px-5 py-3 text-xs dark:border-amber-900/60 dark:bg-amber-950/30"
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            <Link2 className="h-4 w-4 text-[#8C5A32] dark:text-[#D59B69]" />
+            <span className="font-semibold text-zinc-900 dark:text-zinc-100">
+              {selectedKeys.length} proforma
+              {selectedKeys.length === 1 ? '' : 's'} seleccionada
+              {selectedKeys.length === 1 ? '' : 's'}
+            </span>
+            <span className="font-mono text-[11px] font-semibold text-zinc-600 dark:text-zinc-300">
+              (Total:{' '}
+              {formatMoney(
+                selectedCombinedTotal,
+                selectedRecords[0]?.data.clientProject.moneda
+              )}
+              )
+            </span>
+            {selectedKeys.length === 1 && existingUnifiedGroups.length === 0 && (
+              <span className="text-[11px] text-amber-800 dark:text-amber-300">
+                Selecciona al menos 1 proforma más para crear un expediente
+                unificado.
+              </span>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {existingUnifiedGroups.length > 0 && (
+              <select
+                aria-label="Destino de unificación"
+                value={unifyTargetGroupId}
+                onChange={(e) => setUnifyTargetGroupId(e.target.value)}
+                className="rounded-md border border-[#DCDAD3] bg-white px-2.5 py-1.5 text-xs text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+              >
+                <option value="NEW">Crear nuevo expediente...</option>
+                {existingUnifiedGroups.map((g) => (
+                  <option key={g.groupId} value={g.groupId}>
+                    Sumar a: {g.groupName} ({g.records.length})
+                  </option>
+                ))}
+              </select>
+            )}
+
+            {unifyTargetGroupId === 'NEW' && (
+              <input
+                type="text"
+                value={unifyGroupNameInput}
+                onChange={(e) => setUnifyGroupNameInput(e.target.value)}
+                placeholder={`Nombre del expediente (ej: ${
+                  selectedRecords[0]?.data.clientProject.cliente.trim() ||
+                  'Proyecto integral'
+                })`}
+                className="w-60 max-w-full rounded-md border border-[#DCDAD3] bg-white px-2.5 py-1.5 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+              />
+            )}
+
+            <button
+              type="submit"
+              disabled={
+                Boolean(savingRecordKey) ||
+                (unifyTargetGroupId === 'NEW' && selectedKeys.length < 2)
+              }
+              className="inline-flex items-center gap-1.5 rounded-md bg-[#8C5A32] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#734827] disabled:opacity-45 cursor-pointer dark:bg-[#C68B59] dark:text-zinc-950"
+            >
+              <Link2 className="h-3.5 w-3.5" />
+              <span>Unificar en expediente</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSelectedKeys([])}
+              className="rounded-md border border-[#DCDAD3] bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
+            >
+              Limpiar
+            </button>
+          </div>
+        </form>
+      )}
+
       {/* Contenido de tabla o estado vacío */}
       {sheetRecords.length === 0 ? (
         <div className="px-6 py-12 text-center">
@@ -1267,7 +1682,7 @@ export function SeguimientoTable({
           </p>
           <p className="mx-auto mt-1 max-w-md text-xs text-zinc-500 dark:text-zinc-400">
             Sincroniza la hoja PROFORMAS para gestionar la etapa comercial, las
-            notas libres y los recordatorios de seguimiento de cada cotización.
+            notas libres, hitos, recordatorios y documentos PDF de Drive.
           </p>
         </div>
       ) : filteredRecords.length === 0 ? (
@@ -1349,9 +1764,6 @@ export function SeguimientoTable({
                         const totals = computeProformaTotals(rec.data);
                         const displayTotal =
                           totals.total > 0 ? totals.total : rec.total;
-                        const activeRems = follow.reminders.filter(
-                          (r) => !r.completed
-                        );
                         const isSaving = savingRecordKey === key;
                         const isDragging = draggedKanbanKey === key;
 
@@ -1359,6 +1771,7 @@ export function SeguimientoTable({
                           <div
                             key={key}
                             draggable={!isSaving}
+                            onClick={() => handleOpenDetailForRecord(rec)}
                             onDragStart={(e) => {
                               setDraggedKanbanKey(key);
                               e.dataTransfer.effectAllowed = 'move';
@@ -1368,7 +1781,7 @@ export function SeguimientoTable({
                               setDraggedKanbanKey(null);
                               setDragOverStage(null);
                             }}
-                            className={`rounded-lg border border-[#E3E1DA] bg-white p-3 text-xs shadow-2xs transition-all cursor-grab active:cursor-grabbing dark:border-zinc-800 dark:bg-zinc-900 ${
+                            className={`rounded-lg border border-[#E3E1DA] bg-white p-3 text-xs shadow-2xs transition-all cursor-pointer dark:border-zinc-800 dark:bg-zinc-900 ${
                               isDragging ? 'opacity-45' : 'hover:border-[#8C5A32]'
                             }`}
                           >
@@ -1380,6 +1793,15 @@ export function SeguimientoTable({
                                 {formatDateSpanish(rec.data.clientProject.fecha)}
                               </span>
                             </div>
+
+                            {follow.groupId && (
+                              <div className="mt-1 inline-flex max-w-full items-center gap-1 rounded bg-[#FAF6F1] px-1.5 py-0.5 text-[10px] font-semibold text-[#8C5A32] dark:bg-zinc-800 dark:text-[#D59B69]">
+                                <Link2 className="h-2.5 w-2.5 shrink-0" />
+                                <span className="truncate">
+                                  {follow.groupName || 'Expediente'}
+                                </span>
+                              </div>
+                            )}
 
                             <p className="mt-1 truncate font-semibold text-zinc-900 dark:text-zinc-100">
                               {rec.data.clientProject.cliente.trim() || 'Sin definir'}
@@ -1397,7 +1819,10 @@ export function SeguimientoTable({
                                   rec.data.clientProject.moneda
                                 )}
                               </span>
-                              <div className="flex items-center gap-1">
+                              <div
+                                className="flex items-center gap-1"
+                                onClick={(e) => e.stopPropagation()}
+                              >
                                 <button
                                   type="button"
                                   disabled={isSaving}
@@ -1423,27 +1848,11 @@ export function SeguimientoTable({
                               </div>
                             </div>
 
-                            <div className="mt-2 flex flex-wrap items-center justify-between gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() => handleOpenModalForRecord(rec)}
-                                className="inline-flex items-center gap-1 rounded border border-[#DCDAD3] bg-[#FAF9F6] px-2 py-1 text-[10.5px] font-semibold text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
-                              >
-                                <MessageSquarePlus className="h-3 w-3 text-[#8C5A32] dark:text-[#D59B69]" />
-                                <span>
-                                  {follow.notes.length} · {activeRems.length} rec.
-                                </span>
-                              </button>
-                              {onOpenRecord && (
-                                <button
-                                  type="button"
-                                  onClick={() => onOpenRecord(rec)}
-                                  className="inline-flex items-center gap-1 rounded border border-[#E5E4DF] bg-white px-2 py-1 text-[10.5px] font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
-                                >
-                                  <Edit3 className="h-3 w-3" />
-                                  <span>Editar</span>
-                                </button>
-                              )}
+                            <div className="mt-2 flex items-center justify-between gap-1 text-[10.5px] text-zinc-500 dark:text-zinc-400">
+                              <span className="inline-flex items-center gap-1 font-medium text-[#8C5A32] dark:text-[#D59B69]">
+                                <Eye className="h-3 w-3" />
+                                <span>Ver detalle y seguimiento</span>
+                              </span>
                             </div>
                           </div>
                         );
@@ -1457,7 +1866,7 @@ export function SeguimientoTable({
         </div>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[1120px] border-collapse text-left text-xs">
+          <table className="w-full min-w-[920px] border-collapse text-left text-xs">
             <thead>
               <tr className="border-b border-[#E5E4DF] bg-[#FAF9F6] text-[11px] font-semibold uppercase tracking-wide text-zinc-600 dark:border-zinc-800 dark:bg-zinc-800/70 dark:text-zinc-300">
                 <th className="px-4 py-3">Consecutivo</th>
@@ -1465,210 +1874,239 @@ export function SeguimientoTable({
                 <th className="px-4 py-3">Cliente</th>
                 <th className="px-4 py-3">Proyecto</th>
                 <th className="px-4 py-3 text-right">Total</th>
-                <th className="w-[185px] px-4 py-3">Estado comercial</th>
-                <th className="w-[140px] px-4 py-3 text-center">Versión definitiva</th>
-                <th className="px-4 py-3">Notas</th>
-                <th className="px-4 py-3">Recordatorios</th>
-                <th className="px-4 py-3 text-right">Acciones</th>
+                <th className="w-[195px] px-4 py-3">Estado comercial</th>
+                <th className="w-[150px] px-4 py-3 text-center">
+                  Versión definitiva
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E5E4DF] dark:divide-zinc-800">
-              {filteredRecords.map((rec) => {
-                const key = getSeguimientoRecordKey(rec);
-                const isSaving = savingRecordKey === key;
-                const follow = getProformaFollowUpData(rec);
-                const isDefinitive = follow.isDefinitive !== false;
-                const totals = computeProformaTotals(rec.data);
-                const displayTotal = totals.total > 0 ? totals.total : rec.total;
-                const latestNote = follow.notes[0] ?? null;
+              {tableDisplayBlocks.map((block) => {
+                const renderRow = (
+                  rec: SavedProformaRecord,
+                  inGroup = false
+                ) => {
+                  const key = getSeguimientoRecordKey(rec);
+                  const isSaving = savingRecordKey === key;
+                  const follow = getProformaFollowUpData(rec);
+                  const isDefinitive = follow.isDefinitive !== false;
+                  const totals = computeProformaTotals(rec.data);
+                  const displayTotal =
+                    totals.total > 0 ? totals.total : rec.total;
+                  const isSelected = selectedKeys.includes(key);
 
-                const nowMs = Date.now();
-                const activeReminders = follow.reminders.filter(
-                  (r) => !r.completed
-                );
-                const overdueCount = activeReminders.filter(
-                  (r) => getFollowUpReminderStatus(r, nowMs) === 'overdue'
-                ).length;
-                const todayCount = activeReminders.filter(
-                  (r) => getFollowUpReminderStatus(r, nowMs) === 'today'
-                ).length;
-                const nextReminder = [...activeReminders].sort((a, b) => {
-                  const ka = `${a.dueDate} ${a.dueTime ?? '99:99'}`;
-                  const kb = `${b.dueDate} ${b.dueTime ?? '99:99'}`;
-                  return ka.localeCompare(kb);
-                })[0];
-
-                return (
-                  <tr
-                    key={key}
-                    className={`transition-colors hover:bg-[#FAF9F6]/80 dark:hover:bg-zinc-800/50 ${
-                      !isDefinitive ? 'bg-zinc-50/60 dark:bg-zinc-900/50' : ''
-                    }`}
-                  >
-                    <td className="px-4 py-3 font-mono text-xs font-semibold text-zinc-900 whitespace-nowrap tabular-nums dark:text-zinc-100">
-                      {formatProformaNumberLabel(rec)}
-                    </td>
-                    <td className="px-4 py-3 text-zinc-600 whitespace-nowrap tabular-nums dark:text-zinc-400">
-                      {formatDateSpanish(rec.data.clientProject.fecha)}
-                    </td>
-                    <td className="max-w-[200px] truncate px-4 py-3 font-medium text-zinc-900 dark:text-zinc-100">
-                      {rec.data.clientProject.cliente.trim() || 'Sin definir'}
-                    </td>
-                    <td className="max-w-[200px] truncate px-4 py-3 text-zinc-700 dark:text-zinc-300">
-                      {rec.data.clientProject.proyecto.trim() || '—'}
-                    </td>
-                    <td className="px-4 py-3 text-right font-mono font-semibold text-zinc-900 whitespace-nowrap tabular-nums dark:text-zinc-100">
-                      {formatMoney(displayTotal, rec.data.clientProject.moneda)}
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="flex items-center gap-1.5">
-                        <select
-                          aria-label={`Estado comercial de Proforma ${formatProformaNumberLabel(rec)}`}
-                          value={follow.stage}
-                          disabled={isSaving}
-                          onChange={(e) =>
-                            void handleStageChange(
-                              rec,
-                              e.target.value as ProformaPipelineStage
-                            )
-                          }
-                          className={`w-full rounded-md border px-2.5 py-1.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#8C5A32]/25 disabled:opacity-60 cursor-pointer ${STAGE_SELECT_CLASSES[follow.stage]}`}
-                        >
-                          {PIPELINE_STAGES.map((stage) => (
-                            <option key={stage} value={stage}>
-                              {stage}
-                            </option>
-                          ))}
-                        </select>
-                        {isSaving && (
-                          <Loader2
-                            className="h-3.5 w-3.5 shrink-0 animate-spin text-[#8C5A32] dark:text-[#D59B69]"
-                            aria-hidden="true"
+                  return (
+                    <tr
+                      key={key}
+                      onClick={() => handleOpenDetailForRecord(rec)}
+                      title="Clic para abrir vista de detalle (solo lectura) y gestión de seguimiento"
+                      className={`transition-colors hover:bg-[#FAF6F1]/75 dark:hover:bg-zinc-800/60 cursor-pointer ${
+                        isSelected
+                          ? 'bg-amber-50/70 dark:bg-amber-950/25'
+                          : !isDefinitive
+                            ? 'bg-zinc-50/60 dark:bg-zinc-900/50'
+                            : ''
+                      } ${inGroup ? 'border-l-4 border-l-[#8C5A32]/70 dark:border-l-[#C68B59]/70' : ''}`}
+                    >
+                      <td className="px-4 py-3 font-mono text-xs font-semibold text-zinc-900 whitespace-nowrap tabular-nums dark:text-zinc-100">
+                        <div className="flex items-center gap-2.5">
+                          <input
+                            type="checkbox"
+                            checked={isSelected}
+                            onClick={(e) => e.stopPropagation()}
+                            onChange={() => handleToggleRowSelection(key)}
+                            aria-label={`Seleccionar Proforma ${formatProformaNumberLabel(rec)} para unificar`}
+                            className="h-3.5 w-3.5 rounded border-zinc-300 text-[#8C5A32] accent-[#8C5A32] focus:ring-[#8C5A32] cursor-pointer dark:border-zinc-600"
                           />
-                        )}
-                      </div>
-                    </td>
-                    <td className="px-4 py-3 text-center">
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={isDefinitive}
-                        aria-label={`Versión definitiva de Proforma ${formatProformaNumberLabel(rec)}`}
-                        disabled={isSaving}
-                        onClick={() => void handleToggleDefinitive(rec)}
-                        title={
-                          isDefinitive
-                            ? 'Versión definitiva incluida en totales (clic para marcar como no definitiva)'
-                            : 'Versión descartada de totales (clic para activar como definitiva)'
-                        }
-                        className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11px] font-semibold transition-colors disabled:opacity-50 cursor-pointer ${
-                          isDefinitive
-                            ? 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 dark:border-emerald-800/80 dark:bg-emerald-950/60 dark:text-emerald-300'
-                            : 'border-zinc-300 bg-zinc-100 text-zinc-500 hover:bg-zinc-200 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-400'
-                        }`}
+                          <span>{formatProformaNumberLabel(rec)}</span>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 text-zinc-600 whitespace-nowrap tabular-nums dark:text-zinc-400">
+                        {formatDateSpanish(rec.data.clientProject.fecha)}
+                      </td>
+                      <td className="max-w-[220px] truncate px-4 py-3 font-medium text-zinc-900 dark:text-zinc-100">
+                        {rec.data.clientProject.cliente.trim() || 'Sin definir'}
+                      </td>
+                      <td className="max-w-[220px] truncate px-4 py-3 text-zinc-700 dark:text-zinc-300">
+                        {rec.data.clientProject.proyecto.trim() || '—'}
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono font-semibold text-zinc-900 whitespace-nowrap tabular-nums dark:text-zinc-100">
+                        {formatMoney(displayTotal, rec.data.clientProject.moneda)}
+                      </td>
+                      <td
+                        className="px-4 py-3"
+                        onClick={(e) => e.stopPropagation()}
                       >
-                        <span
-                          className={`inline-flex h-3.5 w-3.5 items-center justify-center rounded-sm border ${
-                            isDefinitive
-                              ? 'border-emerald-600 bg-emerald-600 text-white'
-                              : 'border-zinc-400 bg-white dark:border-zinc-600 dark:bg-zinc-900'
-                          }`}
-                        >
-                          {isDefinitive && <Check className="h-2.5 w-2.5" />}
-                        </span>
-                        <span>{isDefinitive ? 'Definitiva' : 'No def.'}</span>
-                      </button>
-                    </td>
-                    <td className="max-w-[240px] px-4 py-3">
-                      <button
-                        type="button"
-                        onClick={() => handleOpenModalForRecord(rec)}
-                        className="group flex w-full flex-col items-start gap-0.5 text-left cursor-pointer"
-                        title="Abrir historial de notas y agregar nuevas notas"
+                        <div className="flex items-center gap-1.5">
+                          <select
+                            aria-label={`Estado comercial de Proforma ${formatProformaNumberLabel(rec)}`}
+                            value={follow.stage}
+                            disabled={isSaving}
+                            onChange={(e) =>
+                              void handleStageChange(
+                                rec,
+                                e.target.value as ProformaPipelineStage
+                              )
+                            }
+                            className={`w-full rounded-md border px-2.5 py-1.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#8C5A32]/25 disabled:opacity-60 cursor-pointer ${STAGE_SELECT_CLASSES[follow.stage]}`}
+                          >
+                            {PIPELINE_STAGES.map((stage) => (
+                              <option key={stage} value={stage}>
+                                {stage}
+                              </option>
+                            ))}
+                          </select>
+                          {isSaving && (
+                            <Loader2
+                              className="h-3.5 w-3.5 shrink-0 animate-spin text-[#8C5A32] dark:text-[#D59B69]"
+                              aria-hidden="true"
+                            />
+                          )}
+                        </div>
+                      </td>
+                      <td
+                        className="px-4 py-3 text-center"
+                        onClick={(e) => e.stopPropagation()}
                       >
-                        <span className="inline-flex items-center gap-1 font-semibold text-[#8C5A32] group-hover:underline dark:text-[#D59B69]">
-                          <MessageSquarePlus className="h-3.5 w-3.5 shrink-0" />
-                          <span>
-                            {follow.notes.length > 0
-                              ? `${follow.notes.length} nota${follow.notes.length === 1 ? '' : 's'}`
-                              : 'Agregar nota'}
-                          </span>
-                        </span>
-                        {latestNote && (
-                          <span className="line-clamp-1 w-full text-[11px] text-zinc-500 dark:text-zinc-400">
-                            {latestNote.text}
-                          </span>
-                        )}
-                      </button>
-                    </td>
-                    <td className="px-4 py-3">
-                      <button
-                        type="button"
-                        onClick={() => handleOpenModalForRecord(rec)}
-                        className="flex flex-col items-start gap-0.5 text-left cursor-pointer"
-                        title="Ver o programar recordatorios de seguimiento"
-                      >
-                        {activeReminders.length === 0 ? (
-                          <span className="inline-flex items-center gap-1 text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200">
-                            <CalendarClock className="h-3.5 w-3.5" />
-                            <span>Programar</span>
-                          </span>
-                        ) : (
-                          <>
-                            <span
-                              className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-semibold ${
-                                overdueCount > 0
-                                  ? 'bg-red-100 text-red-800 dark:bg-red-950/80 dark:text-red-300'
-                                  : todayCount > 0
-                                    ? 'bg-amber-100 text-amber-900 dark:bg-amber-950/80 dark:text-amber-300'
-                                    : 'bg-[#FAF6F1] text-[#8C5A32] dark:bg-zinc-800 dark:text-[#D59B69]'
-                              }`}
-                            >
-                              <BellRing className="h-3 w-3 shrink-0" />
-                              <span>
-                                {overdueCount > 0
-                                  ? `${overdueCount} vencido${overdueCount === 1 ? '' : 's'}`
-                                  : todayCount > 0
-                                    ? `${todayCount} para hoy`
-                                    : `${activeReminders.length} pendiente${activeReminders.length === 1 ? '' : 's'}`}
-                              </span>
-                            </span>
-                            {nextReminder && (
-                              <span className="text-[11px] text-zinc-500 tabular-nums dark:text-zinc-400">
-                                {formatDateSpanish(nextReminder.dueDate)}
-                                {nextReminder.dueTime
-                                  ? ` · ${nextReminder.dueTime}`
-                                  : ''}
-                              </span>
-                            )}
-                          </>
-                        )}
-                      </button>
-                    </td>
-                    <td className="px-4 py-3 text-right whitespace-nowrap">
-                      <div className="inline-flex items-center justify-end gap-1.5">
                         <button
                           type="button"
-                          onClick={() => handleOpenModalForRecord(rec)}
-                          className="inline-flex items-center gap-1 rounded border border-[#DCDAD3] bg-[#FAF9F6] px-2.5 py-1.5 text-xs font-semibold text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
+                          role="switch"
+                          aria-checked={isDefinitive}
+                          aria-label={`Versión definitiva de Proforma ${formatProformaNumberLabel(rec)}`}
+                          disabled={isSaving}
+                          onClick={() => void handleToggleDefinitive(rec)}
+                          title={
+                            isDefinitive
+                              ? 'Versión definitiva incluida en totales (clic para marcar como no definitiva)'
+                              : 'Versión descartada de totales (clic para activar como definitiva)'
+                          }
+                          className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11px] font-semibold transition-colors disabled:opacity-50 cursor-pointer ${
+                            isDefinitive
+                              ? 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 dark:border-emerald-800/80 dark:bg-emerald-950/60 dark:text-emerald-300'
+                              : 'border-zinc-300 bg-zinc-100 text-zinc-500 hover:bg-zinc-200 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-400'
+                          }`}
                         >
-                          <ClipboardList className="h-3.5 w-3.5 text-[#8C5A32] dark:text-[#D59B69]" />
-                          <span>Notas / Recordatorios</span>
-                        </button>
-                        {onOpenRecord && (
-                          <button
-                            type="button"
-                            onClick={() => onOpenRecord(rec)}
-                            title="Abrir esta proforma en el Editor"
-                            className="inline-flex items-center gap-1 rounded border border-[#E5E4DF] bg-white px-2 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
+                          <span
+                            className={`inline-flex h-3.5 w-3.5 items-center justify-center rounded-sm border ${
+                              isDefinitive
+                                ? 'border-emerald-600 bg-emerald-600 text-white'
+                                : 'border-zinc-400 bg-white dark:border-zinc-600 dark:bg-zinc-900'
+                            }`}
                           >
-                            <Edit3 className="h-3.5 w-3.5" />
-                            <span>Editar</span>
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
+                            {isDefinitive && <Check className="h-2.5 w-2.5" />}
+                          </span>
+                          <span>{isDefinitive ? 'Definitiva' : 'No def.'}</span>
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                };
+
+                if (block.kind === 'single') {
+                  return renderRow(block.record, false);
+                }
+
+                const isRenamingThis = renamingGroupId === block.groupId;
+
+                return (
+                  <Fragment key={`group-${block.groupId}`}>
+                    <tr className="bg-[#FAF6F1] dark:bg-zinc-800/75">
+                      <td colSpan={7} className="px-4 py-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <FolderKanban className="h-4 w-4 text-[#8C5A32] dark:text-[#D59B69]" />
+                            {isRenamingThis ? (
+                              <div
+                                className="flex items-center gap-1.5"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                <input
+                                  type="text"
+                                  value={renamingGroupName}
+                                  onChange={(e) =>
+                                    setRenamingGroupName(e.target.value)
+                                  }
+                                  className="rounded border border-[#DCDAD3] bg-white px-2 py-0.5 text-xs text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+                                />
+                                <button
+                                  type="button"
+                                  disabled={!renamingGroupName.trim()}
+                                  onClick={() =>
+                                    void handleRenameGroup(
+                                      block.records,
+                                      renamingGroupName
+                                    )
+                                  }
+                                  className="rounded bg-[#8C5A32] px-2 py-0.5 text-[11px] font-semibold text-white cursor-pointer"
+                                >
+                                  Guardar
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setRenamingGroupId(null)}
+                                  className="rounded border border-[#DCDAD3] bg-white px-2 py-0.5 text-[11px] text-zinc-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 cursor-pointer"
+                                >
+                                  Cancelar
+                                </button>
+                              </div>
+                            ) : (
+                              <>
+                                <span className="font-display text-xs font-bold text-zinc-900 dark:text-zinc-100">
+                                  Expediente: {block.groupName}
+                                </span>
+                                <span className="rounded border border-[#DCDAD3] bg-white px-1.5 py-0.5 font-mono text-[10.5px] font-semibold text-zinc-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300">
+                                  {block.records.length} proformas
+                                </span>
+                                <span className="font-mono text-[11px] font-semibold text-[#8C5A32] dark:text-[#D59B69]">
+                                  Total conjunto:{' '}
+                                  {formatMoney(block.combinedTotal, block.moneda)}
+                                </span>
+                              </>
+                            )}
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleOpenDetailForRecord(block.records[0], true)
+                              }
+                              className="inline-flex items-center gap-1 rounded border border-[#8C5A32]/40 bg-white px-2.5 py-1 text-[11px] font-semibold text-[#8C5A32] hover:bg-[#FAF9F6] dark:border-[#C68B59]/40 dark:bg-zinc-900 dark:text-[#D59B69] cursor-pointer"
+                            >
+                              <ClipboardList className="h-3 w-3" />
+                              <span>Gestionar expediente conjunto</span>
+                            </button>
+                            {!isRenamingThis && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setRenamingGroupId(block.groupId);
+                                  setRenamingGroupName(block.groupName);
+                                }}
+                                title="Renombrar expediente"
+                                className="inline-flex items-center gap-1 rounded border border-[#DCDAD3] bg-white px-2 py-1 text-[11px] font-medium text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 cursor-pointer"
+                              >
+                                <Edit3 className="h-3 w-3" />
+                                <span>Renombrar</span>
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              disabled={Boolean(savingRecordKey)}
+                              onClick={() =>
+                                void handleUnmergeAllGroup(block.records)
+                              }
+                              className="inline-flex items-center gap-1 rounded border border-red-300 bg-white px-2 py-1 text-[11px] font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50 dark:border-red-800 dark:bg-zinc-900 dark:text-red-300 cursor-pointer"
+                            >
+                              <Unlink className="h-3 w-3" />
+                              <span>Desunir</span>
+                            </button>
+                          </div>
+                        </div>
+                      </td>
+                    </tr>
+                    {block.records.map((member) => renderRow(member, true))}
+                  </Fragment>
                 );
               })}
             </tbody>
@@ -1676,563 +2114,58 @@ export function SeguimientoTable({
         </div>
       )}
 
-      {/* Modal de Notas y Recordatorios por Proforma */}
-      {activeModalRecord && (() => {
-        const modalKey = getSeguimientoRecordKey(activeModalRecord);
-        const isSavingModal = savingRecordKey === modalKey;
-        const follow = getProformaFollowUpData(activeModalRecord);
-        const totals = computeProformaTotals(activeModalRecord.data);
-        const displayTotal =
-          totals.total > 0 ? totals.total : activeModalRecord.total;
-        const nowMs = Date.now();
-        const sortedReminders = [...follow.reminders].sort((a, b) => {
-          if (Boolean(a.completed) !== Boolean(b.completed)) {
-            return a.completed ? 1 : -1;
-          }
-          const ka = `${a.dueDate} ${a.dueTime ?? '99:99'}`;
-          const kb = `${b.dueDate} ${b.dueTime ?? '99:99'}`;
-          return ka.localeCompare(kb);
-        });
-
-        return (
+      {/* Panel de detalle al tocar una proforma o expediente */}
+      {activeDetailRecord && (
+        <SeguimientoDetailModal
+          primaryRecord={activeDetailRecord}
+          groupRecords={activeDetailGroupRecords}
+          isGroupMode={detailGroupMode}
+          onSwitchGroupMode={setDetailGroupMode}
+          mainLogo={mainLogo}
+          translationOptions={translationOptions}
+          pipelineStages={PIPELINE_STAGES}
+          stageSelectClasses={STAGE_SELECT_CLASSES}
+          getFollowUpData={getProformaFollowUpData}
+          getRecordKey={getSeguimientoRecordKey}
+          getReminderStatus={getFollowUpReminderStatus}
+          isSaving={Boolean(savingRecordKey)}
+          hasAppsScriptUrl={hasAppsScriptUrl}
+          driveCatalog={driveCatalog}
+          isLoadingDriveCatalog={isLoadingDriveCatalog}
+          driveCatalogError={driveCatalogError}
+          onRefreshDriveCatalog={() => void handleRefreshDriveCatalog()}
+          onSaveFollowUp={onUpdateFollowUp}
+          onSaveGroupFollowUp={handleSaveGroupFollowUp}
+          onUnmergeSingle={handleUnmergeSingleRecord}
+          onUnmergeAllGroup={handleUnmergeAllGroup}
+          onClose={() => {
+            setActiveDetailKey(null);
+            setDetailGroupMode(false);
+          }}
+        />
+      )}
+      {/* Indicador grande y centrado de bloqueo mientras consulta Drive o guarda cambios en Seguimiento */}
+      {!activeDetailRecord &&
+        (isLoadingDriveCatalog || Boolean(savingRecordKey) || isSyncingSheet) && (
           <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="seguimiento-modal-title"
-            className="no-print fixed inset-0 z-50 flex items-center justify-center bg-zinc-900/50 p-4 backdrop-blur-[1px] dark:bg-black/75"
+            role="status"
+            aria-live="assertive"
+            aria-busy="true"
+            className="fixed inset-0 z-[80] flex items-center justify-center bg-zinc-950/60 p-4 backdrop-blur-[2px]"
           >
-            <div className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-[#E5E4DF] bg-white shadow-2xl dark:border-zinc-700 dark:bg-zinc-900">
-              {/* Encabezado modal */}
-              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#E5E4DF] bg-[#FAF9F6] px-5 py-4 dark:border-zinc-800 dark:bg-zinc-800/60">
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h3
-                      id="seguimiento-modal-title"
-                      className="font-display text-base font-semibold text-zinc-900 dark:text-zinc-100"
-                    >
-                      Seguimiento · Proforma{' '}
-                      {formatProformaNumberLabel(activeModalRecord)}
-                    </h3>
-                    {isSavingModal && (
-                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#8C5A32] dark:text-[#D59B69]">
-                        <Loader2 className="h-3 w-3 animate-spin" />
-                        Guardando en Sheet...
-                      </span>
-                    )}
-                  </div>
-                  <p className="mt-0.5 truncate text-xs text-zinc-600 dark:text-zinc-400">
-                    {activeModalRecord.data.clientProject.cliente.trim() ||
-                      'Sin cliente'}{' '}
-                    ·{' '}
-                    {activeModalRecord.data.clientProject.proyecto.trim() ||
-                      'Sin proyecto'}{' '}
-                    ·{' '}
-                    <span className="font-mono font-semibold text-zinc-800 dark:text-zinc-200">
-                      {formatMoney(
-                        displayTotal,
-                        activeModalRecord.data.clientProject.moneda
-                      )}
-                    </span>
-                  </p>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={follow.isDefinitive !== false}
-                    disabled={isSavingModal}
-                    onClick={() => void handleToggleDefinitive(activeModalRecord)}
-                    className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-semibold transition-colors disabled:opacity-50 cursor-pointer ${
-                      follow.isDefinitive !== false
-                        ? 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
-                        : 'border-zinc-300 bg-zinc-100 text-zinc-600 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300'
-                    }`}
-                  >
-                    <span
-                      className={`inline-flex h-3.5 w-3.5 items-center justify-center rounded-sm border ${
-                        follow.isDefinitive !== false
-                          ? 'border-emerald-600 bg-emerald-600 text-white'
-                          : 'border-zinc-400 bg-white dark:border-zinc-600 dark:bg-zinc-900'
-                      }`}
-                    >
-                      {follow.isDefinitive !== false && <Check className="h-2.5 w-2.5" />}
-                    </span>
-                    <span>
-                      {follow.isDefinitive !== false
-                        ? 'Versión definitiva'
-                        : 'Versión no definitiva'}
-                    </span>
-                  </button>
-                  <select
-                    aria-label="Etapa comercial"
-                    value={follow.stage}
-                    disabled={isSavingModal}
-                    onChange={(e) =>
-                      void handleStageChange(
-                        activeModalRecord,
-                        e.target.value as ProformaPipelineStage
-                      )
-                    }
-                    className={`rounded-md border px-2.5 py-1.5 text-xs font-semibold focus:outline-none cursor-pointer ${STAGE_SELECT_CLASSES[follow.stage]}`}
-                  >
-                    {PIPELINE_STAGES.map((stage) => (
-                      <option key={stage} value={stage}>
-                        {stage}
-                      </option>
-                    ))}
-                  </select>
-                  <button
-                    type="button"
-                    onClick={() => setActiveModalKey(null)}
-                    aria-label="Cerrar ventana de seguimiento"
-                    className="rounded-md p-1.5 text-zinc-500 hover:bg-zinc-200/70 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-zinc-100 cursor-pointer"
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
-                </div>
-              </div>
-
-              {/* Cuerpo desplazable: Notas + Recordatorios */}
-              <div className="grid flex-1 grid-cols-1 gap-5 overflow-y-auto p-5 md:grid-cols-2">
-                {/* Columna Notas libres */}
-                <div className="flex flex-col space-y-3">
-                  <div>
-                    <h4 className="font-display text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                      Notas de seguimiento ({follow.notes.length})
-                    </h4>
-                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                      Notas libres independientes de la etapa comercial, con
-                      fecha de creación.
-                    </p>
-                  </div>
-
-                  <form onSubmit={handleAddNote} className="space-y-2">
-                    <textarea
-                      rows={3}
-                      value={newNoteText}
-                      onChange={(e) => setNewNoteText(e.target.value)}
-                      placeholder="Escribe una nota de seguimiento, acuerdo o comentario del cliente..."
-                      className="w-full rounded-md border border-[#DCDAD3] bg-white px-3 py-2 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[#8C5A32] focus:outline-none focus:ring-2 focus:ring-[#8C5A32]/15 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
-                    />
-                    <div className="flex justify-end">
-                      <button
-                        type="submit"
-                        disabled={!newNoteText.trim() || isSavingModal}
-                        className="inline-flex items-center gap-1.5 rounded-md bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-zinc-800 disabled:opacity-45 cursor-pointer dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
-                      >
-                        <Plus className="h-3.5 w-3.5" />
-                        <span>Agregar nota</span>
-                      </button>
-                    </div>
-                  </form>
-
-                  <div className="flex-1 space-y-2">
-                    {follow.notes.length === 0 ? (
-                      <div className="rounded-lg border border-dashed border-[#DCDAD3] bg-[#FAF9F6] px-3 py-5 text-center text-xs text-zinc-500 dark:border-zinc-700 dark:bg-zinc-800/40 dark:text-zinc-400">
-                        Sin notas registradas para esta proforma.
-                      </div>
-                    ) : (
-                      follow.notes.map((note) => {
-                        const isEditing = editingNoteId === note.id;
-                        return (
-                          <div
-                            key={note.id}
-                            className="rounded-lg border border-[#E5E4DF] bg-[#FAF9F6] p-3 text-xs dark:border-zinc-800 dark:bg-zinc-800/50"
-                          >
-                            {isEditing ? (
-                              <div className="space-y-2">
-                                <textarea
-                                  rows={2}
-                                  value={editingNoteText}
-                                  onChange={(e) => setEditingNoteText(e.target.value)}
-                                  className="w-full rounded-md border border-[#DCDAD3] bg-white px-2.5 py-1.5 text-xs text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
-                                />
-                                <div className="flex justify-end gap-1.5">
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setEditingNoteId(null);
-                                      setEditingNoteText('');
-                                    }}
-                                    className="rounded border border-[#DCDAD3] bg-white px-2 py-1 text-[11px] font-medium text-zinc-600 hover:bg-zinc-100 cursor-pointer dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300"
-                                  >
-                                    Cancelar
-                                  </button>
-                                  <button
-                                    type="button"
-                                    disabled={!editingNoteText.trim() || isSavingModal}
-                                    onClick={() =>
-                                      void handleSaveEditedNote(activeModalRecord, note.id)
-                                    }
-                                    className="rounded bg-[#8C5A32] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#734827] disabled:opacity-45 cursor-pointer"
-                                  >
-                                    Guardar
-                                  </button>
-                                </div>
-                              </div>
-                            ) : (
-                              <>
-                                <div className="flex items-start justify-between gap-2">
-                                  <p className="whitespace-pre-wrap text-zinc-800 dark:text-zinc-100">
-                                    {note.text}
-                                  </p>
-                                  <div className="flex items-center gap-0.5 shrink-0">
-                                    <button
-                                      type="button"
-                                      disabled={isSavingModal}
-                                      onClick={() => {
-                                        setEditingNoteId(note.id);
-                                        setEditingNoteText(note.text);
-                                      }}
-                                      title="Editar nota"
-                                      aria-label="Editar nota"
-                                      className="rounded p-1 text-zinc-400 hover:bg-zinc-200/70 hover:text-zinc-700 dark:hover:bg-zinc-700 dark:hover:text-zinc-200 cursor-pointer"
-                                    >
-                                      <Edit3 className="h-3.5 w-3.5" />
-                                    </button>
-                                    <button
-                                      type="button"
-                                      disabled={isSavingModal}
-                                      onClick={() =>
-                                        void handleDeleteNote(activeModalRecord, note.id)
-                                      }
-                                      title="Eliminar nota"
-                                      aria-label="Eliminar nota"
-                                      className="rounded p-1 text-zinc-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/60 dark:hover:text-red-400 cursor-pointer"
-                                    >
-                                      <Trash2 className="h-3.5 w-3.5" />
-                                    </button>
-                                  </div>
-                                </div>
-                                <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[10.5px] text-zinc-500 dark:text-zinc-400">
-                                  <span className="inline-flex items-center gap-1 tabular-nums">
-                                    <Clock className="h-3 w-3" />
-                                    {formatDateTimeEs(note.createdAt)}
-                                  </span>
-                                  {note.stageAtCreation && (
-                                    <span className="rounded border border-[#DCDAD3] bg-white px-1.5 py-0.5 text-[10px] font-medium text-zinc-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300">
-                                      {note.stageAtCreation}
-                                    </span>
-                                  )}
-                                </div>
-                              </>
-                            )}
-                          </div>
-                        );
-                      })
-                    )}
-                  </div>
-                </div>
-
-                {/* Columna Recordatorios */}
-                <div className="flex flex-col space-y-3">
-                  <div>
-                    <h4 className="font-display text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                      Acciones y Recordatorios ({follow.reminders.length})
-                    </h4>
-                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                      Vinculados a la campana superior para alertar pendientes o
-                      vencidos.
-                    </p>
-                  </div>
-
-                  <form
-                    onSubmit={handleAddReminder}
-                    className="space-y-2 rounded-lg border border-[#E5E4DF] bg-[#FAF9F6] p-3 dark:border-zinc-800 dark:bg-zinc-800/40"
-                  >
-                    <input
-                      type="text"
-                      value={newReminderText}
-                      onChange={(e) => setNewReminderText(e.target.value)}
-                      placeholder="Ej: Llamar para confirmar aprobación o ajustes..."
-                      className="w-full rounded-md border border-[#DCDAD3] bg-white px-2.5 py-1.5 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
-                    />
-                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                      <div>
-                        <label
-                          htmlFor="seg-rem-date"
-                          className="mb-0.5 block text-[10.5px] font-semibold text-zinc-600 dark:text-zinc-400"
-                        >
-                          Fecha *
-                        </label>
-                        <input
-                          id="seg-rem-date"
-                          type="date"
-                          required
-                          value={newReminderDate}
-                          onChange={(e) => setNewReminderDate(e.target.value)}
-                          className="w-full rounded-md border border-[#DCDAD3] bg-white px-2 py-1 text-xs text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
-                        />
-                      </div>
-                      <div>
-                        <label
-                          htmlFor="seg-rem-time"
-                          className="mb-0.5 block text-[10.5px] font-semibold text-zinc-600 dark:text-zinc-400"
-                        >
-                          Hora (opc.)
-                        </label>
-                        <input
-                          id="seg-rem-time"
-                          type="time"
-                          value={newReminderTime}
-                          onChange={(e) => setNewReminderTime(e.target.value)}
-                          className="w-full rounded-md border border-[#DCDAD3] bg-white px-2 py-1 text-xs text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
-                        />
-                      </div>
-                      <div>
-                        <label
-                          htmlFor="seg-rem-freq"
-                          className="mb-0.5 block text-[10.5px] font-semibold text-zinc-600 dark:text-zinc-400"
-                        >
-                          Aviso campana
-                        </label>
-                        <select
-                          id="seg-rem-freq"
-                          value={newReminderFrequency}
-                          onChange={(e) =>
-                            setNewReminderFrequency(
-                              e.target.value as ReminderNotifyFrequency
-                            )
-                          }
-                          className="w-full rounded-md border border-[#DCDAD3] bg-white px-2 py-1 text-xs text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
-                        >
-                          <option value="day_before">Día antes</option>
-                          <option value="same_day">Mismo día</option>
-                          <option value="never">Nunca</option>
-                        </select>
-                      </div>
-                    </div>
-                    <div className="flex justify-end">
-                      <button
-                        type="submit"
-                        disabled={
-                          !newReminderText.trim() ||
-                          !newReminderDate.trim() ||
-                          isSavingModal
-                        }
-                        className="inline-flex items-center gap-1.5 rounded-md bg-[#8C5A32] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#734827] disabled:opacity-45 cursor-pointer dark:bg-[#C68B59] dark:text-zinc-950 dark:hover:bg-[#D59B69]"
-                      >
-                        <BellRing className="h-3.5 w-3.5" />
-                        <span>Programar recordatorio</span>
-                      </button>
-                    </div>
-                  </form>
-
-                  <div className="flex-1 space-y-2">
-                    {sortedReminders.length === 0 ? (
-                      <div className="rounded-lg border border-dashed border-[#DCDAD3] bg-[#FAF9F6] px-3 py-5 text-center text-xs text-zinc-500 dark:border-zinc-700 dark:bg-zinc-800/40 dark:text-zinc-400">
-                        Sin recordatorios programados para esta proforma.
-                      </div>
-                    ) : (
-                      sortedReminders.map((rem) => {
-                        const status = getFollowUpReminderStatus(rem, nowMs);
-                        const isEditingRem = editingReminderId === rem.id;
-                        return (
-                          <div
-                            key={rem.id}
-                            className={`rounded-lg border p-3 text-xs ${
-                              status === 'completed'
-                                ? 'border-[#E5E4DF] bg-zinc-50 opacity-75 dark:border-zinc-800 dark:bg-zinc-800/30'
-                                : status === 'overdue'
-                                  ? 'border-red-200 bg-red-50/70 dark:border-red-900/70 dark:bg-red-950/35'
-                                  : status === 'today'
-                                    ? 'border-amber-200 bg-amber-50/70 dark:border-amber-900/70 dark:bg-amber-950/35'
-                                    : 'border-[#E5E4DF] bg-white dark:border-zinc-800 dark:bg-zinc-800/60'
-                            }`}
-                          >
-                            {isEditingRem ? (
-                              <div className="space-y-2">
-                                <input
-                                  type="text"
-                                  value={editingReminderText}
-                                  onChange={(e) => setEditingReminderText(e.target.value)}
-                                  className="w-full rounded-md border border-[#DCDAD3] bg-white px-2.5 py-1.5 text-xs text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
-                                />
-                                <div className="grid grid-cols-2 gap-2">
-                                  <input
-                                    type="date"
-                                    value={editingReminderDate}
-                                    onChange={(e) => setEditingReminderDate(e.target.value)}
-                                    className="w-full rounded-md border border-[#DCDAD3] bg-white px-2 py-1 text-xs text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
-                                  />
-                                  <input
-                                    type="time"
-                                    value={editingReminderTime}
-                                    onChange={(e) => setEditingReminderTime(e.target.value)}
-                                    className="w-full rounded-md border border-[#DCDAD3] bg-white px-2 py-1 text-xs text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
-                                  />
-                                </div>
-                                <div className="flex justify-end gap-1.5">
-                                  <button
-                                    type="button"
-                                    onClick={() => setEditingReminderId(null)}
-                                    className="rounded border border-[#DCDAD3] bg-white px-2 py-1 text-[11px] font-medium text-zinc-600 hover:bg-zinc-100 cursor-pointer dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300"
-                                  >
-                                    Cancelar
-                                  </button>
-                                  <button
-                                    type="button"
-                                    disabled={
-                                      !editingReminderText.trim() ||
-                                      !editingReminderDate.trim() ||
-                                      isSavingModal
-                                    }
-                                    onClick={() =>
-                                      void handleSaveEditedReminder(activeModalRecord, rem.id)
-                                    }
-                                    className="rounded bg-[#8C5A32] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#734827] disabled:opacity-45 cursor-pointer"
-                                  >
-                                    Guardar
-                                  </button>
-                                </div>
-                              </div>
-                            ) : (
-                              <>
-                            <div className="flex items-start justify-between gap-2">
-                              <button
-                                type="button"
-                                disabled={isSavingModal}
-                                onClick={() =>
-                                  void handleToggleReminderCompleted(
-                                    activeModalRecord,
-                                    rem.id
-                                  )
-                                }
-                                className="flex flex-1 items-start gap-2 text-left cursor-pointer"
-                                title={
-                                  rem.completed
-                                    ? 'Marcar como pendiente'
-                                    : 'Marcar como completado'
-                                }
-                              >
-                                <span
-                                  className={`mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
-                                    rem.completed
-                                      ? 'border-emerald-600 bg-emerald-600 text-white'
-                                      : 'border-zinc-400 bg-white dark:border-zinc-600 dark:bg-zinc-900'
-                                  }`}
-                                >
-                                  {rem.completed && <Check className="h-3 w-3" />}
-                                </span>
-                                <span
-                                  className={`font-medium ${
-                                    rem.completed
-                                      ? 'line-through text-zinc-500 dark:text-zinc-400'
-                                      : 'text-zinc-900 dark:text-zinc-100'
-                                  }`}
-                                >
-                                  {rem.text}
-                                </span>
-                              </button>
-                              <div className="flex items-center gap-0.5 shrink-0">
-                                <button
-                                  type="button"
-                                  disabled={isSavingModal}
-                                  onClick={() => {
-                                    setEditingReminderId(rem.id);
-                                    setEditingReminderText(rem.text);
-                                    setEditingReminderDate(rem.dueDate);
-                                    setEditingReminderTime(rem.dueTime ?? '');
-                                  }}
-                                  title="Editar recordatorio"
-                                  aria-label="Editar recordatorio"
-                                  className="rounded p-1 text-zinc-400 hover:bg-zinc-200/70 hover:text-zinc-700 dark:hover:bg-zinc-700 dark:hover:text-zinc-200 cursor-pointer"
-                                >
-                                  <Edit3 className="h-3.5 w-3.5" />
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={isSavingModal}
-                                  onClick={() =>
-                                    void handleDeleteReminder(
-                                      activeModalRecord,
-                                      rem.id
-                                    )
-                                  }
-                                  title="Eliminar recordatorio"
-                                  aria-label="Eliminar recordatorio"
-                                  className="rounded p-1 text-zinc-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/60 dark:hover:text-red-400 cursor-pointer"
-                                >
-                                  <Trash2 className="h-3.5 w-3.5" />
-                                </button>
-                              </div>
-                            </div>
-
-                            <div className="mt-2 flex flex-wrap items-center gap-2 pl-6 text-[10.5px]">
-                              <span
-                                className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-semibold ${
-                                  status === 'overdue'
-                                    ? 'bg-red-100 text-red-800 dark:bg-red-900/70 dark:text-red-200'
-                                    : status === 'today'
-                                      ? 'bg-amber-100 text-amber-900 dark:bg-amber-900/70 dark:text-amber-200'
-                                      : status === 'completed'
-                                        ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/70 dark:text-emerald-200'
-                                        : 'bg-zinc-100 text-zinc-700 dark:bg-zinc-700 dark:text-zinc-200'
-                                }`}
-                              >
-                                {status === 'overdue' ? (
-                                  <AlertTriangle className="h-3 w-3" />
-                                ) : status === 'completed' ? (
-                                  <CheckCircle2 className="h-3 w-3" />
-                                ) : (
-                                  <CalendarClock className="h-3 w-3" />
-                                )}
-                                <span>
-                                  {status === 'overdue'
-                                    ? 'Vencido'
-                                    : status === 'today'
-                                      ? 'Para hoy'
-                                      : status === 'completed'
-                                        ? 'Completado'
-                                        : 'Pendiente'}
-                                </span>
-                              </span>
-                              <span className="text-zinc-600 tabular-nums dark:text-zinc-300">
-                                {formatDateSpanish(rem.dueDate)}
-                                {rem.dueTime ? ` · ${rem.dueTime}` : ''}
-                              </span>
-                              <select
-                                aria-label="Frecuencia de notificación"
-                                value={rem.notifyFrequency ?? 'same_day'}
-                                disabled={isSavingModal}
-                                onChange={(e) =>
-                                  void handleChangeReminderFrequency(
-                                    activeModalRecord,
-                                    rem.id,
-                                    e.target.value as ReminderNotifyFrequency
-                                  )
-                                }
-                                className="rounded border border-[#DCDAD3] bg-white px-1.5 py-0.5 text-[10.5px] font-medium text-zinc-700 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 cursor-pointer"
-                              >
-                                <option value="day_before">Día antes</option>
-                                <option value="same_day">Mismo día</option>
-                                <option value="never">Nunca</option>
-                              </select>
-                            </div>
-                            </>
-                            )}
-                          </div>
-                        );
-                      })
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              <div className="flex items-center justify-end border-t border-[#E5E4DF] bg-[#FAF9F6] px-5 py-3 dark:border-zinc-800 dark:bg-zinc-800/60">
-                <button
-                  type="button"
-                  onClick={() => setActiveModalKey(null)}
-                  className="rounded-md border border-[#DCDAD3] bg-white px-4 py-1.5 text-xs font-semibold text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
-                >
-                  Listo
-                </button>
-              </div>
+            <div className="flex w-full max-w-sm flex-col items-center gap-3 rounded-2xl border border-[#E5E4DF] bg-white px-8 py-7 text-center shadow-2xl dark:border-zinc-700 dark:bg-zinc-900">
+              <Loader2 className="h-11 w-11 animate-spin text-[#8C5A32] dark:text-[#D59B69]" />
+              <p className="font-display text-xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
+                Cargando
+              </p>
+              <p className="text-xs text-zinc-600 dark:text-zinc-300">
+                {isLoadingDriveCatalog
+                  ? 'Consultando archivos PDF en carpetas de Google Drive...'
+                  : 'Actualizando seguimiento y sincronizando con Google Sheets...'}
+              </p>
             </div>
           </div>
-        );
-      })()}
+        )}
     </section>
   );
 }

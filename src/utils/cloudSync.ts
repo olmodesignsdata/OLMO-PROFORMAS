@@ -7,9 +7,13 @@ import {
   AranSpecTemplate,
   CloudSyncConfig,
   ComputedTotals,
+  DrivePdfRef,
+  FollowUpActionStatus,
   LogoAsset,
+  OperationalDocSection,
   ProductLineItem,
   ProformaData,
+  ProformaFollowUpAction,
   ProformaFollowUpData,
   ProformaFollowUpNote,
   ProformaFollowUpReminder,
@@ -755,11 +759,16 @@ export function sanitizeProformaForSheetDatosJson(
           }))
       : undefined;
 
+    const sanitizedSeguimiento = proforma.seguimiento
+      ? sanitizeFollowUpForSheet(proforma.seguimiento)
+      : undefined;
+
     return {
       ...proforma,
       ...(cleanAdditionalLogos && cleanAdditionalLogos.length > 0
         ? { additionalLogos: cleanAdditionalLogos }
         : { additionalLogos: undefined }),
+      ...(sanitizedSeguimiento ? { seguimiento: sanitizedSeguimiento } : {}),
       items: cleanItems,
       visualReferences: cleanRefs,
     };
@@ -2336,6 +2345,171 @@ const VALID_PIPELINE_STAGES: ProformaPipelineStage[] = [
   'Version descartada',
 ];
 
+function extractDriveFileIdFromString(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  const pathMatch = trimmed.match(/\/d\/([a-zA-Z0-9_-]{10,})/);
+  if (pathMatch) return pathMatch[1];
+  const queryMatch = trimmed.match(/[?&]id=([a-zA-Z0-9_-]{10,})/);
+  if (queryMatch) return queryMatch[1];
+  if (/^[a-zA-Z0-9_-]{18,}$/.test(trimmed) && !trimmed.includes('http')) {
+    return trimmed;
+  }
+  return '';
+}
+
+export function normalizeDrivePdfPreviewUrl(rawUrl: unknown, rawId?: unknown): string {
+  const idFromParam = typeof rawId === 'string' ? rawId.trim() : '';
+  const strUrl = typeof rawUrl === 'string' ? rawUrl.trim() : '';
+  const extractedId =
+    idFromParam || (strUrl ? extractDriveFileIdFromString(strUrl) : '');
+
+  if (strUrl) {
+    try {
+      const parsed = new URL(strUrl);
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+        if (parsed.hostname.includes('drive.google.com') && extractedId) {
+          return `https://drive.google.com/file/d/${extractedId}/preview`;
+        }
+        return parsed.toString();
+      }
+    } catch {
+      // fallback below
+    }
+  }
+
+  if (extractedId) {
+    return `https://drive.google.com/file/d/${extractedId}/preview`;
+  }
+  return '';
+}
+
+export function buildDrivePdfDownloadUrl(pdf: {
+  id?: string;
+  previewUrl?: string;
+}): string {
+  const driveId =
+    extractDriveFileIdFromString(String(pdf.id ?? '').trim()) ||
+    extractDriveFileIdFromString(String(pdf.previewUrl ?? '').trim());
+  if (driveId) {
+    return `https://drive.google.com/uc?export=download&id=${encodeURIComponent(
+      driveId
+    )}`;
+  }
+  return String(pdf.previewUrl ?? '').trim();
+}
+
+function normalizeDrivePdfRef(raw: unknown): DrivePdfRef | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const obj = raw as Record<string, unknown>;
+  const rawPreview =
+    obj.previewUrl ?? obj.embedUrl ?? obj.url ?? obj.webViewLink ?? obj.link ?? '';
+  const rawId = obj.id ?? obj.fileId ?? obj.driveId ?? '';
+  const idStr =
+    typeof rawId === 'string' && rawId.trim()
+      ? rawId.trim()
+      : extractDriveFileIdFromString(String(rawPreview ?? ''));
+  const previewUrl = normalizeDrivePdfPreviewUrl(rawPreview, idStr);
+  const name = String(
+    obj.name ?? obj.title ?? obj.fileName ?? obj.nombre ?? ''
+  ).trim();
+  const rawNote = obj.note ?? obj.nota ?? obj.shortNote ?? '';
+  const note =
+    typeof rawNote === 'string' ? rawNote.trim().slice(0, 160) : '';
+  if (!idStr || !previewUrl) return null;
+  return {
+    id: idStr.slice(0, 140),
+    name: (name || `Documento_${idStr.slice(0, 8)}.pdf`).slice(0, 180),
+    previewUrl: previewUrl.slice(0, 400),
+    ...(note ? { note } : {}),
+  };
+}
+
+function normalizeDrivePdfRefList(raw: unknown): DrivePdfRef[] {
+  if (!Array.isArray(raw)) return [];
+  const indexById = new Map<string, number>();
+  const out: DrivePdfRef[] = [];
+  raw.forEach((entry) => {
+    const normalized = normalizeDrivePdfRef(entry);
+    if (!normalized) return;
+    const existingIdx = indexById.get(normalized.id);
+    if (existingIdx !== undefined) {
+      if (!out[existingIdx].note && normalized.note) {
+        out[existingIdx] = { ...out[existingIdx], note: normalized.note };
+      }
+      return;
+    }
+    indexById.set(normalized.id, out.length);
+    out.push(normalized);
+  });
+  return out;
+}
+
+function normalizeOperationalDocSections(raw: unknown): OperationalDocSection[] {
+  if (!Array.isArray(raw)) return [];
+  const seenIds = new Set<string>();
+  const out: OperationalDocSection[] = [];
+  raw.forEach((entry, idx) => {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return;
+    const obj = entry as Record<string, unknown>;
+    const title = String(obj.title ?? obj.name ?? '').trim().slice(0, 100);
+    const rawId = String(obj.id ?? '').trim();
+    const id = (rawId || `sec-${idx}-${Date.now()}`).slice(0, 80);
+    if (!title || seenIds.has(id)) return;
+    seenIds.add(id);
+    out.push({
+      id,
+      title,
+      pdfs: normalizeDrivePdfRefList(obj.pdfs ?? obj.files ?? obj.items),
+    });
+  });
+  return out;
+}
+
+function sanitizeFollowUpForSheet(
+  seg: ProformaFollowUpData
+): ProformaFollowUpData {
+  const cleanActions: ProformaFollowUpAction[] = (seg.actions ?? [])
+    .filter((a) => Boolean(a && a.title && a.title.trim()))
+    .map((a) => ({
+      id: a.id,
+      title: a.title.trim().slice(0, 240),
+      status: a.status,
+      ...(a.dueDate?.trim() ? { dueDate: a.dueDate.trim() } : {}),
+      ...(a.responsible?.trim()
+        ? { responsible: a.responsible.trim().slice(0, 80) }
+        : {}),
+      createdAt: a.createdAt,
+      ...(a.completedAt ? { completedAt: a.completedAt } : {}),
+    }));
+
+  const cleanProformaPdfs = normalizeDrivePdfRefList(seg.proformaPdfs);
+  const cleanSections = (seg.operationalSections ?? [])
+    .map((sec) => ({
+      id: String(sec.id ?? '').trim().slice(0, 80),
+      title: String(sec.title ?? '').trim().slice(0, 100),
+      pdfs: normalizeDrivePdfRefList(sec.pdfs),
+    }))
+    .filter((sec) => Boolean(sec.id && sec.title));
+
+  return {
+    stage: seg.stage,
+    notes: Array.isArray(seg.notes) ? seg.notes : [],
+    reminders: Array.isArray(seg.reminders) ? seg.reminders : [],
+    ...(cleanActions.length > 0 ? { actions: cleanActions } : {}),
+    ...(seg.groupId?.trim() ? { groupId: seg.groupId.trim().slice(0, 80) } : {}),
+    ...(seg.groupName?.trim()
+      ? { groupName: seg.groupName.trim().slice(0, 120) }
+      : {}),
+    ...(cleanProformaPdfs.length > 0
+      ? { proformaPdfs: cleanProformaPdfs }
+      : {}),
+    ...(cleanSections.length > 0 ? { operationalSections: cleanSections } : {}),
+    isDefinitive: seg.isDefinitive !== false,
+    ...(seg.updatedAt ? { updatedAt: seg.updatedAt } : {}),
+  };
+}
+
 function normalizeFollowUpData(raw: unknown): ProformaFollowUpData | undefined {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
   const obj = raw as Record<string, unknown>;
@@ -2408,10 +2582,69 @@ function normalizeFollowUpData(raw: unknown): ProformaFollowUpData | undefined {
         .filter((r) => r.text.length > 0 && r.dueDate.length > 0)
     : [];
 
+  const actions: ProformaFollowUpAction[] = Array.isArray(obj.actions)
+    ? obj.actions
+        .filter((a): a is Record<string, unknown> => Boolean(a && typeof a === 'object'))
+        .map((a, idx) => {
+          const rawStatus = String(a.status ?? '').trim();
+          const status: FollowUpActionStatus =
+            rawStatus === 'done' ||
+            rawStatus === 'in_progress' ||
+            rawStatus === 'pending'
+              ? rawStatus
+              : a.completed
+                ? 'done'
+                : 'pending';
+          return {
+            id:
+              typeof a.id === 'string' && a.id.trim()
+                ? a.id.trim()
+                : `act-${idx}-${Date.now()}`,
+            title: String(a.title ?? a.text ?? '').trim(),
+            status,
+            dueDate:
+              typeof a.dueDate === 'string' && a.dueDate.trim()
+                ? a.dueDate.trim()
+                : undefined,
+            responsible:
+              typeof a.responsible === 'string' && a.responsible.trim()
+                ? a.responsible.trim()
+                : undefined,
+            createdAt:
+              typeof a.createdAt === 'string' && a.createdAt.trim()
+                ? a.createdAt.trim()
+                : new Date().toISOString(),
+            completedAt:
+              typeof a.completedAt === 'string' && a.completedAt.trim()
+                ? a.completedAt.trim()
+                : undefined,
+          };
+        })
+        .filter((a) => a.title.length > 0)
+    : [];
+
+  const groupId =
+    typeof obj.groupId === 'string' && obj.groupId.trim()
+      ? obj.groupId.trim()
+      : undefined;
+  const groupName =
+    typeof obj.groupName === 'string' && obj.groupName.trim()
+      ? obj.groupName.trim()
+      : undefined;
+  const proformaPdfs = normalizeDrivePdfRefList(obj.proformaPdfs);
+  const operationalSections = normalizeOperationalDocSections(
+    obj.operationalSections
+  );
+
   return {
     stage,
     notes,
     reminders,
+    ...(actions.length > 0 ? { actions } : {}),
+    ...(groupId ? { groupId } : {}),
+    ...(groupName ? { groupName } : {}),
+    ...(proformaPdfs.length > 0 ? { proformaPdfs } : {}),
+    ...(operationalSections.length > 0 ? { operationalSections } : {}),
     isDefinitive: typeof obj.isDefinitive === 'boolean' ? obj.isDefinitive : true,
     updatedAt:
       typeof obj.updatedAt === 'string' && obj.updatedAt.trim()
@@ -4031,3 +4264,318 @@ export async function saveSpecTemplateToGoogleSheet(
     }
   });
 }
+
+export const DRIVE_PROFORMAS_PDF_FOLDER_ID =
+  '1TxhCJ1R6_roVP4y8uhOID9cALmHlZ3QO';
+export const DRIVE_OPERATIONAL_PDF_FOLDER_ID =
+  '1hOqiq5kFa1k-344oDRGkgVn_GRpD9VwE';
+
+export interface DrivePdfCatalogResult {
+  proformasPdfs: DrivePdfRef[];
+  operationalPdfs: DrivePdfRef[];
+}
+
+function mergeUniqueDrivePdfs(lists: DrivePdfRef[][]): DrivePdfRef[] {
+  const seen = new Set<string>();
+  const out: DrivePdfRef[] = [];
+  lists.forEach((list) => {
+    list.forEach((item) => {
+      if (!item.id || seen.has(item.id)) return;
+      seen.add(item.id);
+      out.push(item);
+    });
+  });
+  return out.sort((a, b) => a.name.localeCompare(b.name, 'es'));
+}
+
+function extractDrivePdfBucketsFromResponse(
+  parsed: unknown,
+  requestedFolderId?: string
+): {
+  proformas: DrivePdfRef[];
+  operational: DrivePdfRef[];
+  hasExplicitBuckets: boolean;
+} {
+  if (!parsed) {
+    return { proformas: [], operational: [], hasExplicitBuckets: false };
+  }
+
+  if (Array.isArray(parsed)) {
+    const list = normalizeDrivePdfRefList(parsed);
+    if (requestedFolderId === DRIVE_OPERATIONAL_PDF_FOLDER_ID) {
+      return { proformas: [], operational: list, hasExplicitBuckets: false };
+    }
+    return { proformas: list, operational: [], hasExplicitBuckets: false };
+  }
+
+  if (typeof parsed !== 'object') {
+    return { proformas: [], operational: [], hasExplicitBuckets: false };
+  }
+
+  const root = parsed as Record<string, unknown>;
+  const dataObj =
+    root.data && typeof root.data === 'object' && !Array.isArray(root.data)
+      ? (root.data as Record<string, unknown>)
+      : root;
+
+  const foldersMap =
+    (root.folders && typeof root.folders === 'object' && !Array.isArray(root.folders)
+      ? (root.folders as Record<string, unknown>)
+      : null) ??
+    (dataObj.folders &&
+    typeof dataObj.folders === 'object' &&
+    !Array.isArray(dataObj.folders)
+      ? (dataObj.folders as Record<string, unknown>)
+      : null);
+
+  const proformaCandidates = [
+    root.proformasPdfs,
+    root.proformaPdfs,
+    root.proformas,
+    root.cotizaciones,
+    root.proformasFiles,
+    dataObj.proformasPdfs,
+    dataObj.proformaPdfs,
+    dataObj.proformas,
+    dataObj.cotizaciones,
+    foldersMap?.[DRIVE_PROFORMAS_PDF_FOLDER_ID],
+    foldersMap?.proformas,
+    foldersMap?.proformasPdfs,
+  ];
+
+  const operationalCandidates = [
+    root.operationalPdfs,
+    root.operativosPdfs,
+    root.operativos,
+    root.operational,
+    root.documentosOperativos,
+    root.comprobantes,
+    root.documents,
+    root.operationalFiles,
+    dataObj.operationalPdfs,
+    dataObj.operativosPdfs,
+    dataObj.operativos,
+    dataObj.operational,
+    dataObj.documentosOperativos,
+    dataObj.comprobantes,
+    foldersMap?.[DRIVE_OPERATIONAL_PDF_FOLDER_ID],
+    foldersMap?.operativos,
+    foldersMap?.operational,
+    foldersMap?.documentosOperativos,
+    foldersMap?.comprobantes,
+  ];
+
+  const proformas = mergeUniqueDrivePdfs(
+    proformaCandidates.map((c) => normalizeDrivePdfRefList(c))
+  );
+  const operational = mergeUniqueDrivePdfs(
+    operationalCandidates.map((c) => normalizeDrivePdfRefList(c))
+  );
+
+  const hasExplicitBuckets =
+    proformaCandidates.some((c) => Array.isArray(c)) ||
+    operationalCandidates.some((c) => Array.isArray(c));
+
+  if (hasExplicitBuckets) {
+    return { proformas, operational, hasExplicitBuckets: true };
+  }
+
+  const flatCandidates = [
+    root.files,
+    root.pdfs,
+    root.items,
+    root.rows,
+    root.results,
+    dataObj.files,
+    dataObj.pdfs,
+    dataObj.items,
+    dataObj.rows,
+    Array.isArray(root.data) ? root.data : undefined,
+  ];
+
+  const flatProformas: DrivePdfRef[] = [];
+  const flatOperational: DrivePdfRef[] = [];
+
+  for (const candidate of flatCandidates) {
+    if (!Array.isArray(candidate)) continue;
+    candidate.forEach((rawItem) => {
+      const pdf = normalizeDrivePdfRef(rawItem);
+      if (!pdf) return;
+      const obj =
+        rawItem && typeof rawItem === 'object'
+          ? (rawItem as Record<string, unknown>)
+          : {};
+      const folderTag = String(
+        obj.folderId ?? obj.parentId ?? obj.folder ?? obj.origin ?? obj.source ?? obj.tipo ?? ''
+      ).trim();
+
+      if (
+        folderTag === DRIVE_OPERATIONAL_PDF_FOLDER_ID ||
+        folderTag.toLowerCase().includes('operativ') ||
+        folderTag.toLowerCase().includes('comprob') ||
+        folderTag.toLowerCase().includes('operational')
+      ) {
+        flatOperational.push(pdf);
+      } else if (
+        folderTag === DRIVE_PROFORMAS_PDF_FOLDER_ID ||
+        folderTag.toLowerCase().includes('proforma')
+      ) {
+        flatProformas.push(pdf);
+      } else if (requestedFolderId === DRIVE_OPERATIONAL_PDF_FOLDER_ID) {
+        flatOperational.push(pdf);
+      } else {
+        flatProformas.push(pdf);
+      }
+    });
+  }
+
+  return {
+    proformas: mergeUniqueDrivePdfs([flatProformas]),
+    operational: mergeUniqueDrivePdfs([flatOperational]),
+    hasExplicitBuckets: false,
+  };
+}
+
+async function queryListDrivePdfsEndpoint(
+  baseUrl: URL,
+  secretToken: string,
+  folderId?: string
+): Promise<{
+  parsed: unknown;
+  ok: boolean;
+}> {
+  const getUrl = new URL(baseUrl.toString());
+  getUrl.searchParams.set('action', 'listDrivePdfs');
+  if (folderId) {
+    getUrl.searchParams.set('folderId', folderId);
+  }
+  if (secretToken.trim() && !getUrl.searchParams.has('token')) {
+    getUrl.searchParams.set('token', secretToken.trim());
+  }
+  getUrl.searchParams.set('_ts', String(Date.now()));
+
+  const response = await fetch(getUrl.toString(), {
+    method: 'GET',
+    mode: 'cors',
+    redirect: 'follow',
+  });
+
+  if (!response.ok) {
+    throw new Error(
+      `El Apps Script respondió con estado HTTP ${response.status} al listar los PDFs de Drive.`
+    );
+  }
+
+  const text = await response.text();
+  const trimmedLower = text.trim().toLowerCase();
+  if (
+    trimmedLower.startsWith('<!doctype html') ||
+    trimmedLower.startsWith('<html')
+  ) {
+    throw new Error(
+      'El Apps Script devolvió una página HTML en lugar de JSON al consultar listDrivePdfs.'
+    );
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new Error(
+      'La respuesta de listDrivePdfs en Google Apps Script no es un JSON válido.'
+    );
+  }
+
+  if (
+    parsed &&
+    typeof parsed === 'object' &&
+    !Array.isArray(parsed) &&
+    (parsed as Record<string, unknown>).ok === false
+  ) {
+    const errMsg = String(
+      (parsed as Record<string, unknown>).error ??
+        'Error en Apps Script al listar PDFs de Drive.'
+    );
+    throw new Error(errMsg);
+  }
+
+  return { parsed, ok: true };
+}
+
+export async function fetchDrivePdfsFromAppsScript(
+  config: CloudSyncConfig
+): Promise<DrivePdfCatalogResult> {
+  const validated = validateHttpUrl(config.webhookUrl);
+  if (typeof validated === 'string') {
+    throw new Error(
+      'Configura primero la URL de Google Apps Script (/exec) en la pestaña Integración.'
+    );
+  }
+
+  // Consultar primero ?action=listDrivePdfs sin folderId por si el Apps Script ya devuelve ambas carpetas juntas;
+  // si devuelve lista simple o falla esperando folderId, consultar explícitamente ambas carpetas.
+  try {
+    const combinedRes = await queryListDrivePdfsEndpoint(
+      validated,
+      config.secretToken
+    );
+    const extracted = extractDrivePdfBucketsFromResponse(combinedRes.parsed);
+    if (
+      extracted.hasExplicitBuckets ||
+      (extracted.proformas.length > 0 && extracted.operational.length > 0)
+    ) {
+      return {
+        proformasPdfs: extracted.proformas,
+        operationalPdfs: extracted.operational,
+      };
+    }
+  } catch {
+    // Continuar con consultas por folderId específico
+  }
+
+  const [proformaRes, operationalRes] = await Promise.allSettled([
+    queryListDrivePdfsEndpoint(
+      validated,
+      config.secretToken,
+      DRIVE_PROFORMAS_PDF_FOLDER_ID
+    ),
+    queryListDrivePdfsEndpoint(
+      validated,
+      config.secretToken,
+      DRIVE_OPERATIONAL_PDF_FOLDER_ID
+    ),
+  ]);
+
+  const proformaLists: DrivePdfRef[][] = [];
+  const operationalLists: DrivePdfRef[][] = [];
+
+  if (proformaRes.status === 'fulfilled') {
+    const b = extractDrivePdfBucketsFromResponse(
+      proformaRes.value.parsed,
+      DRIVE_PROFORMAS_PDF_FOLDER_ID
+    );
+    proformaLists.push(b.proformas);
+    if (b.operational.length > 0) operationalLists.push(b.operational);
+  }
+
+  if (operationalRes.status === 'fulfilled') {
+    const b = extractDrivePdfBucketsFromResponse(
+      operationalRes.value.parsed,
+      DRIVE_OPERATIONAL_PDF_FOLDER_ID
+    );
+    operationalLists.push(b.operational);
+    if (b.proformas.length > 0) proformaLists.push(b.proformas);
+  }
+
+  if (proformaRes.status === 'rejected' && operationalRes.status === 'rejected') {
+    throw proformaRes.reason instanceof Error
+      ? proformaRes.reason
+      : new Error('No se pudieron listar los PDFs de Google Drive desde Apps Script.');
+  }
+
+  return {
+    proformasPdfs: mergeUniqueDrivePdfs(proformaLists),
+    operationalPdfs: mergeUniqueDrivePdfs(operationalLists),
+  };
+}
+
