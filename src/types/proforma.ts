@@ -408,6 +408,7 @@ export type AppSection =
   | 'clients'
   | 'history'
   | 'dashboard'
+  | 'tools'
   | 'integration';
 export type EditorTab =
   | 'cliente'
@@ -418,3 +419,121 @@ export type EditorTab =
 export type WorkspaceLayoutMode = 'split' | 'editor' | 'preview';
 export type ThemeMode = 'light' | 'dark' | 'grayscale';
 export type AutoRefreshMinutes = 5 | 10 | 30;
+
+export type ContractAccessoryTemplateKind = 'cocina' | 'closet';
+
+export interface ContractAccessoryItem {
+  id: string;
+  articulo: string;
+  incluye: 'Sí' | 'No';
+  cantidadReferencia: string;
+  visible?: boolean;
+}
+
+export interface ContractFurnitureBlock {
+  id: string;
+  titulo: string;
+  descripcion: string;
+  incluirAccesorios?: boolean;
+  accesorios: ContractAccessoryItem[];
+}
+
+export interface ContractPaymentTract {
+  id: string;
+  concepto: string;
+  porcentaje: number;
+  condicion: string;
+}
+
+export interface ContractWarrantyRow {
+  id: string;
+  elemento: string;
+  periodo: string;
+}
+
+export interface ContractData {
+  id: string;
+  codigoContrato: string;
+  fechaEmision: string;
+  importedFromProformaLabel?: string;
+  importedFromProformaId?: string;
+  proyectoNombre: string;
+
+  // Datos visuales de encabezado / pie institucional (opcionales, sincronizables desde estudio)
+  empresaTelefono: string;
+  empresaCorreo: string;
+  empresaDireccion: string;
+  additionalLogos?: LogoAsset[];
+
+  // Cláusula Primera: Comparecencia
+  empresaRazonSocial: string;
+  empresaCedulaJuridica: string;
+  empresaNombreComercial: string;
+  representanteNombre: string;
+  representanteCedula: string;
+  representanteDomicilio: string;
+  clienteNombre: string;
+  clienteIdentificacion: string;
+  clienteDireccion: string;
+  clausulaPrimeraObjeto: string;
+
+  // Cláusula Segunda: Especificaciones Técnicas del Mobiliario
+  clausulaSegundaIntro: string;
+  muebles: ContractFurnitureBlock[];
+
+  // Cláusula Tercera: Diseño, aprobación y condiciones de obra
+  clausulaTerceraDiseno: string;
+  clausulaTerceraDetallesObra: string;
+  clausulaTerceraVisitasInmueble: string;
+  clausulaTerceraAceptacionDiseno: string;
+  clausulaTerceraModificaciones: string;
+  clausulaTerceraDisponibilidadMateriales: string;
+
+  // Cláusula Cuarta: Precio, moneda y forma de pago
+  montoTotalUsd: number;
+  tractosPago: ContractPaymentTract[];
+  clausulaCuartaMonedaTipoCambio: string;
+  interesMoratorioPorcentaje: number;
+  horasGraciaMora: number;
+  clausulaCuartaInteresesMoratorios: string;
+  clausulaCuartaPoliticaNoReembolso: string;
+
+  // Cláusula Quinta: Plazos de fabricación, transporte y entrega
+  plazoFabricacion: string;
+  ubicacionEntrega: string;
+  diasAntelacionAviso: number;
+  clausulaQuintaFuerzaMayor: string;
+  clausulaQuintaTransporteAcceso: string;
+  clausulaQuintaCondicionesSitioClima: string;
+
+  // Cláusula Sexta: Instalación, recepción y garantía
+  clausulaSextaAlteracionMuebles: string;
+  clausulaSextaDuracionInstalacion: string;
+  clausulaSextaAccesoriosExclusiones: string;
+  clausulaSextaRevisionFinal: string;
+  garantias: ContractWarrantyRow[];
+
+  // Cierre y Firmas
+  lugarFirma: string;
+  diaFirma: string;
+  mesFirma: string;
+  anioFirma: string;
+  updatedAt: string;
+}
+
+export interface SavedContractRecord {
+  id: string;
+  codigoContrato: string;
+  clienteNombre: string;
+  proyectoNombre: string;
+  montoTotalUsd: number;
+  estado?: string;
+  savedAt: string;
+  data: ContractData;
+}
+
+export interface ContractsSyncConfig {
+  appsScriptUrl: string;
+  lastSyncedAt?: string;
+}
+

@@ -50,6 +50,7 @@ import {
   PreviewZoomControls,
 } from './components/PreviewZoomControls';
 import { ProformaPreview } from './components/ProformaPreview';
+import { ToolsHubView } from './components/ToolsHubView';
 import { TopBar } from './components/TopBar';
 import {
   createEmptyProductLine,
@@ -157,6 +158,7 @@ import {
   loadDocumentLanguagePrefs,
   loadDraftProforma,
   loadDraftSavedAt,
+  loadFooterLogos,
   loadGoogleSheetsConfig,
   loadIntegrationTabEnabled,
   loadMainLogo,
@@ -1230,6 +1232,7 @@ export default function App() {
   const shouldShowWorkingBar =
     authState.isAuthenticated &&
     activeSection !== 'integration' &&
+    activeSection !== 'tools' &&
     activeSection !== 'auth';
 
   useEffect(() => {
@@ -6216,6 +6219,23 @@ export default function App() {
             onGoToHistory={() => setActiveSection('history')}
             hasActiveProforma={isProformaConfirmed}
             onGoToEditor={() => setActiveSection('editor')}
+          />
+        )}
+
+        {authState.isAuthenticated && activeSection === 'tools' && (
+          <ToolsHubView
+            proforma={proforma}
+            isProformaConfirmed={isProformaConfirmed}
+            history={history}
+            remoteHistory={remoteHistory}
+            companyDefaults={loadSavedCompanyDefaults()}
+            mainLogo={mainLogo}
+            defaultFooterLogos={
+              activeProformaFooterLogos.length > 0
+                ? activeProformaFooterLogos
+                : loadFooterLogos()
+            }
+            onNotify={showToast}
           />
         )}
       </main>

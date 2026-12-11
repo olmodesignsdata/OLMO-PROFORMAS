@@ -1,4 +1,5 @@
 import {
+  CONTRATOS_WEBAPP_URL,
   DEFAULT_ARAN_APPS_SCRIPT_URL,
   DEFAULT_BANK_ACCOUNT,
   DEFAULT_CLIENTS_APPS_SCRIPT_URL,
@@ -19,6 +20,8 @@ import {
   ClientsImportConfig,
   CloudSyncConfig,
   CompanyInfo,
+  ContractData,
+  ContractsSyncConfig,
   DocumentTranslationOptions,
   GoogleSheetsConfig,
   LogoAsset,
@@ -26,6 +29,7 @@ import {
   ProductTemplate,
   ProformaData,
   SavedClient,
+  SavedContractRecord,
   SavedProformaRecord,
   SheetShortcutUrls,
   TerminoTemplate,
@@ -61,6 +65,9 @@ const KEYS = {
   AUTH_SESSION: 'olmo_proforma_auth_session_v1',
   DOC_LANGUAGE: 'olmo_proforma_doc_language_v1',
   PROJECTS: 'olmo_proforma_saved_projects_v1',
+  CONTRACT_DRAFT: 'olmo_contract_draft_v1',
+  CONTRACTS_HISTORY: 'olmo_contracts_history_v1',
+  CONTRACTS_SYNC_CONFIG: 'olmo_contracts_gsheets_config_v1',
 };
 
 export function getNextConsecutivo(): number {
@@ -1239,4 +1246,175 @@ export function saveSavedProjects(projects: string[]): string[] {
 export function registerSavedProject(name: string): string[] {
   const existing = loadSavedProjects();
   return saveSavedProjects([...existing, name]);
+}
+
+export function loadContractDraft(): ContractData | null {
+  try {
+    const raw = localStorage.getItem(KEYS.CONTRACT_DRAFT);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as ContractData;
+    if (!parsed || typeof parsed !== 'object' || !parsed.id) return null;
+    return {
+      ...parsed,
+      empresaRazonSocial: parsed.empresaRazonSocial?.trim() || 'G FIVE CO SRL',
+      empresaCedulaJuridica:
+        parsed.empresaCedulaJuridica?.trim() || '3-102-911183',
+      empresaNombreComercial: parsed.empresaNombreComercial?.trim() || 'OLMO',
+      representanteNombre:
+        parsed.representanteNombre?.trim() || 'Erick Javier Quesada Delgado',
+      representanteCedula: parsed.representanteCedula?.trim() || '1-1373-0042',
+      representanteDomicilio:
+        parsed.representanteDomicilio?.trim() ||
+        'Santa Ana, San José, Costa Rica',
+      clausulaSegundaIntro: String(parsed.clausulaSegundaIntro ?? '').replace(
+        /\bEL CONTRATISTA\b/g,
+        'OLMO'
+      ),
+      clausulaCuartaInteresesMoratorios: String(
+        parsed.clausulaCuartaInteresesMoratorios ?? ''
+      ).replace(/\bEL CONTRATISTA\b/g, 'OLMO'),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function saveContractDraft(contract: ContractData): void {
+  try {
+    localStorage.setItem(KEYS.CONTRACT_DRAFT, JSON.stringify(contract));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export function clearContractDraft(): void {
+  try {
+    localStorage.removeItem(KEYS.CONTRACT_DRAFT);
+  } catch {
+    // ignore
+  }
+}
+
+export function loadContractsSyncConfig(): ContractsSyncConfig {
+  try {
+    const raw = localStorage.getItem(KEYS.CONTRACTS_SYNC_CONFIG);
+    const parsed = raw ? (JSON.parse(raw) as Partial<ContractsSyncConfig>) : null;
+    return {
+      appsScriptUrl: CONTRATOS_WEBAPP_URL,
+      lastSyncedAt:
+        typeof parsed?.lastSyncedAt === 'string'
+          ? parsed.lastSyncedAt
+          : undefined,
+    };
+  } catch {
+    return { appsScriptUrl: CONTRATOS_WEBAPP_URL };
+  }
+}
+
+export function saveContractsSyncConfig(
+  config: ContractsSyncConfig
+): ContractsSyncConfig {
+  const normalized: ContractsSyncConfig = {
+    appsScriptUrl: CONTRATOS_WEBAPP_URL,
+    lastSyncedAt: config.lastSyncedAt,
+  };
+  try {
+    localStorage.setItem(KEYS.CONTRACTS_SYNC_CONFIG, JSON.stringify(normalized));
+  } catch {
+    // ignore
+  }
+  return normalized;
+}
+
+export function loadSavedContracts(): SavedContractRecord[] {
+  try {
+    const raw = localStorage.getItem(KEYS.CONTRACTS_HISTORY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (rec): rec is SavedContractRecord =>
+        Boolean(rec && typeof rec === 'object' && rec.id && rec.data)
+    );
+  } catch {
+    return [];
+  }
+}
+
+export function saveContractToHistory(
+  contract: ContractData
+): SavedContractRecord[] {
+  const existing = loadSavedContracts();
+  const now = new Date().toISOString();
+  const snapshot: ContractData = JSON.parse(
+    JSON.stringify({
+      ...contract,
+      updatedAt: now,
+    })
+  );
+  const record: SavedContractRecord = {
+    id: snapshot.id,
+    codigoContrato: snapshot.codigoContrato.trim() || 'CTO-001',
+    clienteNombre: snapshot.clienteNombre.trim() || 'Sin cliente',
+    proyectoNombre: snapshot.proyectoNombre.trim() || '',
+    montoTotalUsd: Number(snapshot.montoTotalUsd) || 0,
+    savedAt: now,
+    data: snapshot,
+  };
+
+  const idx = existing.findIndex((r) => r.id === snapshot.id);
+  const next =
+    idx >= 0
+      ? existing.map((r, i) => (i === idx ? record : r))
+      : [record, ...existing];
+
+  const sorted = [...next].sort((a, b) =>
+    String(b.savedAt).localeCompare(String(a.savedAt))
+  );
+
+  try {
+    localStorage.setItem(KEYS.CONTRACTS_HISTORY, JSON.stringify(sorted));
+  } catch {
+    // ignore storage quota errors
+  }
+  return sorted;
+}
+
+export function deleteContractFromHistory(id: string): SavedContractRecord[] {
+  const existing = loadSavedContracts();
+  const next = existing.filter((r) => r.id !== id);
+  try {
+    localStorage.setItem(KEYS.CONTRACTS_HISTORY, JSON.stringify(next));
+  } catch {
+    // ignore storage errors
+  }
+  return next;
+}
+
+export function replaceSavedContractsCache(
+  records: SavedContractRecord[]
+): SavedContractRecord[] {
+  const sorted = [...records].sort((a, b) =>
+    String(b.savedAt).localeCompare(String(a.savedAt))
+  );
+  try {
+    localStorage.setItem(KEYS.CONTRACTS_HISTORY, JSON.stringify(sorted));
+  } catch {
+    // ignore storage errors
+  }
+  return sorted;
+}
+
+export function getNextContractCode(
+  records: SavedContractRecord[] = loadSavedContracts()
+): string {
+  let highest = 0;
+  for (const r of records) {
+    const match = String(r.codigoContrato ?? '').match(/(\d+)/);
+    if (match) {
+      const n = parseInt(match[1], 10);
+      if (Number.isFinite(n) && n > highest) highest = n;
+    }
+  }
+  return `CTO-${String(highest + 1).padStart(3, '0')}`;
 }

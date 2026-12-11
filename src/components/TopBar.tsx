@@ -195,6 +195,7 @@ export function TopBar({
         ]
       : []),
     { id: 'dashboard', label: 'SEGUIMIENTO' },
+    { id: 'tools', label: 'HERRAMIENTAS' },
     ...(showIntegrationTab
       ? [{ id: 'integration' as const, label: 'INTEGRACIÓN' }]
       : []),
