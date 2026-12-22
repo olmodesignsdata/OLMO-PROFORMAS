@@ -1486,6 +1486,22 @@ export function normalizeProjectFollowUp(raw: unknown): ProjectFollowUpData {
       ? rebuildWeeklyEntriesFromBatches(lotesSemanales)
       : rawEntries;
 
+  const rawOpSections = Array.isArray(obj.operationalSections)
+    ? (obj.operationalSections as OperationalDocSection[])
+    : Array.isArray(obj.documentos)
+      ? (obj.documentos as OperationalDocSection[])
+      : [];
+
+  const rawProformaPdfs = Array.isArray(obj.proformaPdfs)
+    ? (obj.proformaPdfs as DrivePdfRef[])
+    : [];
+
+  const rawLinkedSource = Array.isArray(obj.linkedProformas)
+    ? obj.linkedProformas
+    : Array.isArray(obj.proformasVinculadas)
+      ? obj.proformasVinculadas
+      : [];
+
   return {
     stage,
     estadoVenta,
@@ -1499,15 +1515,11 @@ export function normalizeProjectFollowUp(raw: unknown): ProjectFollowUpData {
     actions: Array.isArray(obj.actions)
       ? (obj.actions as ProformaFollowUpAction[])
       : [],
-    proformaPdfs: Array.isArray(obj.proformaPdfs)
-      ? (obj.proformaPdfs as DrivePdfRef[])
-      : [],
-    operationalSections: Array.isArray(obj.operationalSections)
-      ? (obj.operationalSections as OperationalDocSection[])
-      : [],
+    proformaPdfs: rawProformaPdfs,
+    operationalSections: rawOpSections,
     lotesSemanales,
     weeklyEntries,
-    linkedProformas: normalizeLinkedProformas(obj.linkedProformas),
+    linkedProformas: normalizeLinkedProformas(rawLinkedSource),
     ...(typeof obj.updatedAt === 'string' && obj.updatedAt
       ? { updatedAt: obj.updatedAt }
       : {}),
@@ -1629,6 +1641,16 @@ function mapRawRowToProjectRecord(
       ''
   ).trim();
 
+  const rawSegParsed = tryParseJson(
+    obj.Seguimiento_JSON ?? obj.seguimiento_json ?? obj.seguimiento
+  );
+  const rawSegObj =
+    rawSegParsed &&
+    typeof rawSegParsed === 'object' &&
+    !Array.isArray(rawSegParsed)
+      ? (rawSegParsed as Record<string, unknown>)
+      : null;
+
   const seguimiento = normalizeProjectFollowUp(
     obj.Seguimiento_JSON ?? obj.seguimiento_json ?? obj.seguimiento
   );
@@ -1649,11 +1671,16 @@ function mapRawRowToProjectRecord(
       obj.proformas_vinculadas ??
       obj.proformasVinculadas
   );
-  const mergedLinkedMap = new Map<string, ProjectLinkedProformaRef>();
-  [...colLinked, ...seguimiento.linkedProformas].forEach((ref) => {
-    mergedLinkedMap.set(ref.key, ref);
-  });
-  const proformasVinculadas = Array.from(mergedLinkedMap.values());
+  const segDefinesLinked = Boolean(
+    rawSegObj &&
+      (Array.isArray(rawSegObj.linkedProformas) ||
+        Array.isArray(rawSegObj.proformasVinculadas) ||
+        rawSegObj.explicitClear === true)
+  );
+  // Trust Seguimiento_JSON as authoritative when present so unlinked items are NOT resurrected
+  const proformasVinculadas = segDefinesLinked
+    ? seguimiento.linkedProformas
+    : colLinked;
   seguimiento.linkedProformas = proformasVinculadas;
 
   const updatedAt = String(
@@ -1800,7 +1827,8 @@ async function postProyectoMutation(
 
 export async function saveProyectoToGoogleSheet(
   appsScriptUrl: string | undefined,
-  project: ProjectRecord
+  project: ProjectRecord,
+  options?: { explicitClear?: boolean }
 ): Promise<{ ok: boolean; message: string; project?: ProjectRecord }> {
   const nowIso = new Date().toISOString();
   const compactSeg = compactProjectSeguimientoForStorage(
@@ -1819,17 +1847,34 @@ export async function saveProyectoToGoogleSheet(
   const estadoVenta: ProjectSaleStatus =
     compactSeg.estadoVenta ?? 'Sin asignar';
 
+  const hasEmptyManagedList =
+    cleanProject.proformasVinculadas.length === 0 ||
+    (compactSeg.proformaPdfs?.length ?? 0) === 0 ||
+    (compactSeg.operationalSections?.length ?? 0) === 0;
+  const shouldExplicitClear = Boolean(options?.explicitClear || hasEmptyManagedList);
+
+  const seguimientoForSheet = {
+    ...compactSeg,
+    proformasVinculadas: cleanProject.proformasVinculadas,
+    linkedProformas: cleanProject.proformasVinculadas,
+    proformaPdfs: compactSeg.proformaPdfs ?? [],
+    documentos: compactSeg.operationalSections ?? [],
+    ...(shouldExplicitClear ? { explicitClear: true } : {}),
+  };
+
   const payload = {
     action: 'saveProyecto',
+    ...(shouldExplicitClear ? { explicitClear: true } : {}),
     proyecto: {
       ID_Proyecto: cleanProject.idProyecto,
       Nombre: cleanProject.nombre,
       'Ubicación': cleanProject.ubicacion,
       Proformas_Vinculadas: JSON.stringify(cleanProject.proformasVinculadas),
-      Seguimiento_JSON: JSON.stringify(compactSeg),
+      Seguimiento_JSON: JSON.stringify(seguimientoForSheet),
       Actualizado: nowIso,
       Estado_Kanban: estadoVenta,
       estadoVenta,
+      ...(shouldExplicitClear ? { explicitClear: true } : {}),
     },
   };
 

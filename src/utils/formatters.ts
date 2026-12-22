@@ -389,7 +389,9 @@ export function buildPdfFileName(
 export function normalizeSpreadsheetParagraphs(rawText: string): string {
   const raw = String(rawText ?? '')
     .replace(/\r\n?/g, '\n')
+    .replace(/[\u2028\u2029\u000b\f]/g, '\n')
     .replace(/\u00A0/g, ' ')
+    .replace(/[\u200B-\u200D\uFEFF]/g, '')
     .trim();
   if (!raw) return '';
 

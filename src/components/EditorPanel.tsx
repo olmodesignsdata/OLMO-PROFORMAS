@@ -171,6 +171,7 @@ interface EditorPanelProps {
     mode: 'upsert' | 'create'
   ) => void;
   onGoToClientsDirectory: () => void;
+  onGoToProjectsEditor?: () => void;
   aranTemplates: AranSpecTemplate[];
   terminosTemplates?: TerminoTemplate[];
   specsSheetUrl?: string;
@@ -248,6 +249,7 @@ export function EditorPanel({
   onDeleteProductTemplate,
   onSaveClientToDirectory,
   onGoToClientsDirectory,
+  onGoToProjectsEditor,
   aranTemplates,
   terminosTemplates = [],
   specsSheetUrl = '',
@@ -306,10 +308,14 @@ export function EditorPanel({
       }));
     }
   };
-  const [clientFilterQuery, setClientFilterQuery] = useState('');
-  const [selectedSavedClientId, setSelectedSavedClientId] = useState('');
+  const [showClientSuggestions, setShowClientSuggestions] = useState(false);
+  const clientBlurTimerRef = useRef<number | null>(null);
   const [showProjectSuggestions, setShowProjectSuggestions] = useState(false);
   const projectBlurTimerRef = useRef<number | null>(null);
+  const [openTerminoTitleId, setOpenTerminoTitleId] = useState<string | null>(null);
+  const terminoTitleBlurRef = useRef<number | null>(null);
+  const [openSpecTitleId, setOpenSpecTitleId] = useState<string | null>(null);
+  const specTitleBlurRef = useRef<number | null>(null);
   const [openSections, setOpenSections] = useState<
     Record<CollapsibleSectionKey, boolean>
   >({
@@ -444,8 +450,6 @@ export function EditorPanel({
   const [draggedItemId, setDraggedItemId] = useState<string | null>(null);
   const [dragOverItemId, setDragOverItemId] = useState<string | null>(null);
   const [highlightedProductId, setHighlightedProductId] = useState<string | null>(null);
-  const [selectedAranByBlockId, setSelectedAranByBlockId] = useState<Record<string, string>>({});
-  const [selectedTerminoByBlockId, setSelectedTerminoByBlockId] = useState<Record<string, string>>({});
   const terminosBlocks = useMemo(() => resolveTerminosBlocks(data), [data]);
 
   const [mainLogoUrlInput, setMainLogoUrlInput] = useState('');
@@ -702,8 +706,6 @@ export function EditorPanel({
     setPendingClearSection(null);
 
     if (target === 'cliente') {
-      setSelectedSavedClientId('');
-      setClientFilterQuery('');
       onChange((prev) => ({
         ...prev,
         clientProject: {
@@ -753,7 +755,6 @@ export function EditorPanel({
     }
 
     if (target === 'terminos') {
-      setSelectedTerminoByBlockId({});
       onChange((prev) => ({
         ...prev,
         terminosBlocks: [],
@@ -764,7 +765,6 @@ export function EditorPanel({
     }
 
     if (target === 'specs') {
-      setSelectedAranByBlockId({});
       onChange((prev) => ({
         ...prev,
         specBlocks: [],
@@ -866,6 +866,15 @@ export function EditorPanel({
     return () => {
       if (projectBlurTimerRef.current !== null) {
         window.clearTimeout(projectBlurTimerRef.current);
+      }
+      if (clientBlurTimerRef.current !== null) {
+        window.clearTimeout(clientBlurTimerRef.current);
+      }
+      if (terminoTitleBlurRef.current !== null) {
+        window.clearTimeout(terminoTitleBlurRef.current);
+      }
+      if (specTitleBlurRef.current !== null) {
+        window.clearTimeout(specTitleBlurRef.current);
       }
     };
   }, []);
@@ -1270,15 +1279,14 @@ export function EditorPanel({
   };
 
   const filteredSavedClients = useMemo(() => {
-    const q = clientFilterQuery.trim().toLowerCase();
+    const q = normalizeProductSearchText(data.clientProject.cliente);
     if (!q) return savedClients;
     return savedClients.filter((c) =>
-      [c.cliente, c.contacto, c.telefono, c.correo, c.ubicacion]
-        .join(' ')
-        .toLowerCase()
-        .includes(q)
+      normalizeProductSearchText(
+        [c.cliente, c.contacto, c.telefono, c.correo, c.ubicacion].join(' ')
+      ).includes(q)
     );
-  }, [savedClients, clientFilterQuery]);
+  }, [savedClients, data.clientProject.cliente]);
 
   const matchingSavedClientByName = useMemo(() => {
     const currentName = data.clientProject.cliente.trim().toLowerCase();
@@ -1289,7 +1297,6 @@ export function EditorPanel({
   }, [savedClients, data.clientProject.cliente]);
 
   const handleSelectSavedClient = (clientId: string) => {
-    setSelectedSavedClientId(clientId);
     const chosen = savedClients.find((c) => c.id === clientId);
     if (!chosen) return;
     onChange((prev) => ({
@@ -1303,6 +1310,7 @@ export function EditorPanel({
         ubicacion: chosen.ubicacion,
       },
     }));
+    setShowClientSuggestions(false);
     flashBanner(
       `Datos de "${chosen.cliente}" cargados. Puedes editar cualquier campo para esta cotización.`
     );
@@ -1352,7 +1360,6 @@ export function EditorPanel({
       nextType
     );
     const defaultShowImg = getDefaultShowImageColumn(nextType);
-    let updatedFirstBlockId = '';
 
     onChange((prev) => {
       const prevType: ProformaType = prev.proformaType ?? 'mobiliario';
@@ -1367,7 +1374,6 @@ export function EditorPanel({
         const firstId =
           currentBlocks[0]?.id ??
           `term-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
-        updatedFirstBlockId = firstId;
         const nextFirstBlock: TerminoBlock = {
           id: firstId,
           titulo: matchedTermino.titulo,
@@ -1425,12 +1431,6 @@ export function EditorPanel({
     });
 
     if (matchedTermino) {
-      if (updatedFirstBlockId) {
-        setSelectedTerminoByBlockId((prev) => ({
-          ...prev,
-          [updatedFirstBlockId]: matchedTermino.id,
-        }));
-      }
       flashBanner(
         `Términos y condiciones actualizados desde "${matchedTermino.titulo}".`
       );
@@ -2117,12 +2117,6 @@ export function EditorPanel({
   };
 
   const removeTerminoBlock = (id: string) => {
-    setSelectedTerminoByBlockId((prev) => {
-      if (!(id in prev)) return prev;
-      const next = { ...prev };
-      delete next[id];
-      return next;
-    });
     onChange((prev) => {
       const nextBlocks = resolveTerminosBlocks(prev).filter((b) => b.id !== id);
       return {
@@ -2150,10 +2144,6 @@ export function EditorPanel({
   };
 
   const applyTerminoTemplateToBlock = (blockId: string, templateId: string) => {
-    setSelectedTerminoByBlockId((prev) => ({
-      ...prev,
-      [blockId]: templateId,
-    }));
     if (!templateId) return;
     const tpl = terminosTemplates.find((item) => item.id === templateId);
     if (!tpl) return;
@@ -2176,6 +2166,7 @@ export function EditorPanel({
         terminosCondiciones: joinTerminosBlocksToString(nextBlocks),
       };
     });
+    setOpenTerminoTitleId(null);
     flashBanner(`Términos "${tpl.titulo}" aplicados desde TERMINOS_Y_CONDICIONES.`);
   };
 
@@ -2206,12 +2197,6 @@ export function EditorPanel({
   };
 
   const removeSpecBlock = (id: string) => {
-    setSelectedAranByBlockId((prev) => {
-      if (!(id in prev)) return prev;
-      const next = { ...prev };
-      delete next[id];
-      return next;
-    });
     onChange((prev) => ({
       ...prev,
       specBlocks: prev.specBlocks.filter((b) => b.id !== id),
@@ -2234,10 +2219,6 @@ export function EditorPanel({
   };
 
   const applyAranTemplateToBlock = (blockId: string, templateId: string) => {
-    setSelectedAranByBlockId((prev) => ({
-      ...prev,
-      [blockId]: templateId,
-    }));
     if (!templateId) return;
     const tpl = aranTemplates.find((item) => item.id === templateId);
     if (!tpl) return;
@@ -2255,6 +2236,7 @@ export function EditorPanel({
           : b
       ),
     }));
+    setOpenSpecTitleId(null);
     flashBanner(`Plantilla "${tpl.titulo}" aplicada desde ESPECIFICACIONES.`);
   };
 
@@ -2718,15 +2700,6 @@ export function EditorPanel({
                   )}
                 </button>
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={onGoToClientsDirectory}
-                    title="Abrir Base de Datos para editar clientes o proyectos"
-                    className="inline-flex items-center gap-1.5 rounded-md border border-[#D9C7B5] bg-[#FAF6F1] px-2.5 py-1 text-[11px] font-semibold text-[#8C5A32] transition-colors hover:bg-[#F3EBE1] dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-300 dark:hover:bg-amber-950/70 cursor-pointer"
-                  >
-                    <Users className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span>Ir a editor de Base de Datos</span>
-                  </button>
                   {renderClearSectionButton(
                     'cliente',
                     'Datos del Cliente y Proyecto',
@@ -2738,133 +2711,139 @@ export function EditorPanel({
               {openSections['section-cliente'] && (
               <div className="mt-3">
 
-              {/* Selector rápido y buscador de Clientes Guardados */}
-              <div className="mb-4 rounded-lg border border-[#E5E4DF] bg-[#FAF9F6] p-3.5 space-y-2.5 dark:border-zinc-800 dark:bg-zinc-800/50">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">
-                    Clientes guardados
-                  </span>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {matchingSavedClientByName ? (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => handleQuickSaveClient('upsert')}
-                          className="inline-flex items-center gap-1 rounded border border-[#DCDAD3] bg-white px-2.5 py-1 text-[11px] font-medium text-zinc-700 hover:bg-zinc-50 hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
-                        >
-                          <CheckCircle2
-                            className="h-3 w-3 text-[#8C5A32] dark:text-amber-400"
-                            aria-hidden="true"
-                          />
-                          <span>Actualizar en directorio</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleQuickSaveClient('create')}
-                          className="inline-flex items-center gap-1 rounded border border-[#DCDAD3] bg-white px-2.5 py-1 text-[11px] font-medium text-zinc-700 hover:bg-zinc-50 hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
-                        >
-                          <UserPlus
-                            className="h-3 w-3 text-[#8C5A32] dark:text-amber-400"
-                            aria-hidden="true"
-                          />
-                          <span>Crear nuevo cliente desde estos datos</span>
-                        </button>
-                      </>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={!data.clientProject.cliente.trim()}
-                        onClick={() => handleQuickSaveClient('create')}
-                        title={
-                          data.clientProject.cliente.trim()
-                            ? 'Crear nuevo cliente en el directorio con estos datos'
-                            : 'Ingresa al menos el nombre del cliente para guardarlo'
-                        }
-                        className="inline-flex items-center gap-1 rounded border border-[#DCDAD3] bg-white px-2.5 py-1 text-[11px] font-medium text-zinc-700 hover:bg-zinc-50 hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 disabled:opacity-45 cursor-pointer disabled:cursor-not-allowed"
-                      >
-                        <UserPlus
-                          className="h-3 w-3 text-[#8C5A32] dark:text-amber-400"
-                          aria-hidden="true"
-                        />
-                        <span>Guardar en directorio</span>
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                {savedClients.length === 0 ? (
-                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                    Aún no hay clientes guardados. Completa los campos abajo y usa &ldquo;Guardar en directorio&rdquo; o crea registros en la pestaña{' '}
-                    <button
-                      type="button"
-                      onClick={onGoToClientsDirectory}
-                      className="font-semibold text-[#8C5A32] hover:underline dark:text-amber-400 cursor-pointer"
-                    >
-                      Base de Datos
-                    </button>
-                    .
-                  </p>
-                ) : (
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-12">
-                    <div className="relative sm:col-span-5">
-                      <Search
-                        className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400 dark:text-zinc-500"
-                        aria-hidden="true"
-                      />
-                      <input
-                        type="search"
-                        aria-label="Buscar cliente guardado"
-                        placeholder="Filtrar cliente guardado..."
-                        value={clientFilterQuery}
-                        onChange={(e) => setClientFilterQuery(e.target.value)}
-                        className="w-full rounded-md border border-[#DCDAD3] bg-white py-1.5 pl-8 pr-2.5 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[#8C5A32] focus:outline-none focus:ring-2 focus:ring-[#8C5A32]/15 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:border-amber-500"
-                      />
-                    </div>
-                    <div className="sm:col-span-7">
-                      <select
-                        aria-label="Seleccionar cliente guardado"
-                        value={selectedSavedClientId}
-                        onChange={(e) =>
-                          handleSelectSavedClient(e.target.value)
-                        }
-                        className="w-full rounded-md border border-[#DCDAD3] bg-white px-2.5 py-1.5 text-xs text-zinc-900 focus:border-[#8C5A32] focus:outline-none focus:ring-2 focus:ring-[#8C5A32]/15 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:focus:border-amber-500"
-                      >
-                        <option value="">
-                          {filteredSavedClients.length === 0
-                            ? 'Sin coincidencias en clientes guardados'
-                            : `— Elegir cliente guardado (${filteredSavedClients.length}) —`}
-                        </option>
-                        {filteredSavedClients.map((client) => (
-                          <option key={client.id} value={client.id}>
-                            {client.cliente}
-                            {client.contacto ? ` · ${client.contacto}` : ''}
-                            {client.ubicacion ? ` (${client.ubicacion})` : ''}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
-                )}
-              </div>
-
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div
                   data-undo-target="cp.cliente"
-                  className={`scroll-mt-36 ${undoFlashClass('cp.cliente')}`}
+                  className={`relative scroll-mt-36 ${undoFlashClass('cp.cliente')}`}
                 >
-                  <label htmlFor="cliente-input" className={labelClass}>
-                    Cliente
-                  </label>
-                  <input
-                    id="cliente-input"
-                    type="text"
-                    placeholder="Nombre del cliente o razón social"
-                    value={data.clientProject.cliente}
-                    onChange={(e) =>
-                      updateClientProject('cliente', e.target.value)
-                    }
-                    className={inputClass}
-                  />
+                  <div className="mb-1.5 flex items-center justify-between gap-2">
+                    <label
+                      htmlFor="cliente-input"
+                      className="block text-xs font-medium text-zinc-600 dark:text-zinc-400"
+                    >
+                      Cliente
+                    </label>
+                    {savedClients.length > 0 && (
+                      <span className="text-[10.5px] text-zinc-400 dark:text-zinc-500 tabular-nums">
+                        {savedClients.length} en directorio
+                      </span>
+                    )}
+                  </div>
+                  <div className="relative">
+                    <input
+                      id="cliente-input"
+                      type="text"
+                      autoComplete="off"
+                      placeholder="Escribir o seleccionar cliente del directorio..."
+                      value={data.clientProject.cliente}
+                      onFocus={() => {
+                        if (clientBlurTimerRef.current !== null) {
+                          window.clearTimeout(clientBlurTimerRef.current);
+                          clientBlurTimerRef.current = null;
+                        }
+                        setShowClientSuggestions(true);
+                      }}
+                      onBlur={() => {
+                        clientBlurTimerRef.current = window.setTimeout(() => {
+                          setShowClientSuggestions(false);
+                        }, 160);
+                      }}
+                      onChange={(e) => {
+                        updateClientProject('cliente', e.target.value);
+                        setShowClientSuggestions(true);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Escape') {
+                          setShowClientSuggestions(false);
+                        } else if (
+                          e.key === 'Enter' &&
+                          showClientSuggestions &&
+                          filteredSavedClients.length === 1 &&
+                          data.clientProject.cliente.trim()
+                        ) {
+                          e.preventDefault();
+                          handleSelectSavedClient(filteredSavedClients[0].id);
+                        }
+                      }}
+                      className={`${inputClass} pr-8`}
+                    />
+                    <button
+                      type="button"
+                      tabIndex={-1}
+                      aria-label="Mostrar lista de clientes guardados"
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        setShowClientSuggestions((prev) => !prev);
+                      }}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-zinc-400 hover:text-zinc-700 dark:text-zinc-500 dark:hover:text-zinc-200 cursor-pointer"
+                    >
+                      <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+
+                    {showClientSuggestions && (
+                      <div className="absolute left-0 right-0 z-[85] mt-1 max-h-60 overflow-y-auto rounded-md border border-[#DCDAD3] bg-white py-1 shadow-xl dark:border-zinc-700 dark:bg-zinc-900">
+                        <button
+                          type="button"
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            setShowClientSuggestions(false);
+                            onGoToClientsDirectory();
+                          }}
+                          className="flex w-full items-center gap-2 border-b border-[#ECEAE3] bg-[#FAF6F1] px-3 py-2 text-left text-xs font-semibold text-[#8C5A32] transition-colors hover:bg-[#F3EBE1] dark:border-zinc-800 dark:bg-amber-950/35 dark:text-amber-300 dark:hover:bg-amber-950/60 cursor-pointer"
+                        >
+                          <Users className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                          <span>Ir al editor de Base de Datos de Clientes</span>
+                        </button>
+                        {savedClients.length === 0 ? (
+                          <div className="px-3 py-2 text-[11px] text-zinc-500 dark:text-zinc-400">
+                            Aún no hay clientes guardados en el directorio.
+                          </div>
+                        ) : filteredSavedClients.length === 0 ? (
+                          <div className="px-3 py-2 text-[11px] text-zinc-500 dark:text-zinc-400">
+                            Sin coincidencias. Puedes continuar escribiendo o crear este cliente con los botones debajo.
+                          </div>
+                        ) : (
+                          filteredSavedClients.map((client) => {
+                            const isCurrent =
+                              normalizeProductSearchText(client.cliente) ===
+                              normalizeProductSearchText(data.clientProject.cliente);
+                            return (
+                              <button
+                                key={client.id}
+                                type="button"
+                                onMouseDown={(e) => {
+                                  e.preventDefault();
+                                  handleSelectSavedClient(client.id);
+                                }}
+                                className={`flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left text-xs transition-colors cursor-pointer ${
+                                  isCurrent
+                                    ? 'bg-zinc-100 font-semibold text-zinc-900 dark:bg-zinc-800 dark:text-zinc-100'
+                                    : 'text-zinc-700 hover:bg-zinc-50 dark:text-zinc-200 dark:hover:bg-zinc-800'
+                                }`}
+                              >
+                                <div className="min-w-0 flex-1">
+                                  <p className="truncate">{client.cliente}</p>
+                                  {(client.contacto || client.ubicacion) && (
+                                    <p className="truncate text-[10.5px] font-normal text-zinc-500 dark:text-zinc-400">
+                                      {[client.contacto, client.ubicacion]
+                                        .filter(Boolean)
+                                        .join(' · ')}
+                                    </p>
+                                  )}
+                                </div>
+                                {isCurrent && (
+                                  <Check
+                                    className="h-3.5 w-3.5 shrink-0 text-[#8C5A32] dark:text-amber-400"
+                                    aria-hidden="true"
+                                  />
+                                )}
+                              </button>
+                            );
+                          })
+                        )}
+                      </div>
+                    )}
+                  </div>
                 </div>
 
                 <div
@@ -2995,7 +2974,23 @@ export function EditorPanel({
                     </button>
 
                     {showProjectSuggestions && (
-                        <div className="absolute left-0 right-0 z-[85] mt-1 max-h-56 overflow-y-auto rounded-md border border-[#DCDAD3] bg-white py-1 shadow-xl dark:border-zinc-700 dark:bg-zinc-900">
+                        <div className="absolute left-0 right-0 z-[85] mt-1 max-h-60 overflow-y-auto rounded-md border border-[#DCDAD3] bg-white py-1 shadow-xl dark:border-zinc-700 dark:bg-zinc-900">
+                          <button
+                            type="button"
+                            onMouseDown={(e) => {
+                              e.preventDefault();
+                              setShowProjectSuggestions(false);
+                              if (onGoToProjectsEditor) {
+                                onGoToProjectsEditor();
+                              } else {
+                                onGoToClientsDirectory();
+                              }
+                            }}
+                            className="flex w-full items-center gap-2 border-b border-[#ECEAE3] bg-[#FAF6F1] px-3 py-2 text-left text-xs font-semibold text-[#8C5A32] transition-colors hover:bg-[#F3EBE1] dark:border-zinc-800 dark:bg-amber-950/35 dark:text-amber-300 dark:hover:bg-amber-950/60 cursor-pointer"
+                          >
+                            <Building2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                            <span>Ir al editor de Base de Datos de Proyectos</span>
+                          </button>
                           {projectSuggestionsList.length === 0 ? (
                             <div className="px-3 py-2 text-[11px] text-zinc-500 dark:text-zinc-400">
                               Sin proyectos en CONTROL_PROYECTOS todavía. Créalos en Base de Datos &gt; Proyectos.
@@ -3108,6 +3103,40 @@ export function EditorPanel({
                     className={inputClass}
                   />
                 </div>
+              </div>
+
+              <div className="mt-3.5 flex flex-wrap items-center gap-2 border-t border-[#ECEAE3] pt-3 dark:border-zinc-800">
+                <button
+                  type="button"
+                  disabled={!matchingSavedClientByName}
+                  onClick={() => handleQuickSaveClient('upsert')}
+                  title={
+                    matchingSavedClientByName
+                      ? `Actualizar "${matchingSavedClientByName.cliente}" en el directorio con estos datos`
+                      : 'Selecciona o escribe el nombre exacto de un cliente existente para actualizarlo'
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-md border border-[#DCDAD3] bg-white px-3 py-1.5 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-50 hover:text-zinc-900 disabled:opacity-45 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer disabled:cursor-not-allowed"
+                >
+                  <CheckCircle2
+                    className="h-3.5 w-3.5 text-[#8C5A32] dark:text-amber-400"
+                    aria-hidden="true"
+                  />
+                  <span>Actualizar cliente en directorio</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={!data.clientProject.cliente.trim()}
+                  onClick={() => handleQuickSaveClient('create')}
+                  title={
+                    data.clientProject.cliente.trim()
+                      ? 'Crear nuevo cliente en el directorio con estos datos'
+                      : 'Ingresa al menos el nombre del cliente para guardarlo'
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-md border border-[#D9C7B5] bg-[#FAF6F1] px-3 py-1.5 text-xs font-medium text-[#8C5A32] transition-colors hover:bg-[#F3EBE1] disabled:opacity-45 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-300 dark:hover:bg-amber-950/70 cursor-pointer disabled:cursor-not-allowed"
+                >
+                  <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Crear nuevo cliente desde estos datos</span>
+                </button>
               </div>
               </div>
               )}
@@ -5911,7 +5940,6 @@ export function EditorPanel({
                       <button
                         type="button"
                         onClick={() => {
-                          setSelectedTerminoByBlockId({});
                           const restored = DEFAULT_TERMINO_BLOCKS.map((b) => ({
                             ...b,
                           }));
@@ -5938,7 +5966,7 @@ export function EditorPanel({
                   </div>
 
                   {terminosBlocks.length === 0 ? (
-                    <div className="rounded-lg border border-dashed border-[#DCDAD3] bg-[#FAF9F6] px-4 py-6 text-center dark:border-zinc-700 dark:bg-zinc-800/40">
+                    <div className="rounded-lg border border-dashed border-amber-300/80 bg-amber-50/30 px-4 py-6 text-center dark:border-amber-900/50 dark:bg-amber-950/15">
                       <p className="text-xs text-zinc-500 dark:text-zinc-400">
                         No hay bloques de Términos y Condiciones en esta proforma.
                       </p>
@@ -5953,92 +5981,34 @@ export function EditorPanel({
                     </div>
                   ) : (
                     <div className="space-y-4">
-                      {terminosBlocks.map((block, index) => (
+                      {terminosBlocks.map((block, index) => {
+                        const titleQ = normalizeProductSearchText(block.titulo);
+                        const matchingTerminos = titleQ
+                          ? terminosTemplates.filter((tpl) =>
+                              normalizeProductSearchText(
+                                `${tpl.titulo} ${tpl.tipoCotizacion ?? ''}`
+                              ).includes(titleQ)
+                            )
+                          : terminosTemplates;
+                        const isTitleOpen = openTerminoTitleId === block.id;
+                        return (
                         <div
                           key={block.id}
                           data-undo-target={`termino.${block.id}`}
-                          className={`rounded-lg border border-[#E5E4DF] p-4 scroll-mt-36 dark:border-zinc-800 dark:bg-zinc-800/30 ${undoFlashClass(`termino.${block.id}`)}`}
+                          className={`rounded-lg border border-amber-200/85 border-l-4 border-l-amber-600/85 bg-amber-50/30 p-4 scroll-mt-36 dark:border-amber-900/50 dark:border-l-amber-500 dark:bg-amber-950/15 ${undoFlashClass(`termino.${block.id}`)}`}
                         >
-                          <div className="mb-3 rounded-md border border-[#E5E4DF] bg-[#FAF9F6] p-2.5 dark:border-zinc-700/80 dark:bg-zinc-900/60">
-                            <label
-                              htmlFor={`terminos-block-select-${block.id}`}
-                              className="mb-1 block text-[11px] font-medium text-zinc-600 dark:text-zinc-400"
-                            >
-                              Cargar desde hoja &ldquo;TERMINOS_Y_CONDICIONES&rdquo; (opcional)
-                            </label>
-                            <select
-                              id={`terminos-block-select-${block.id}`}
-                              value={selectedTerminoByBlockId[block.id] ?? ''}
-                              disabled={terminosTemplates.length === 0}
-                              onChange={(e) =>
-                                applyTerminoTemplateToBlock(block.id, e.target.value)
-                              }
-                              className={`${inputClass} py-1.5 text-xs disabled:opacity-60`}
-                            >
-                              <option value="">
-                                {terminosTemplates.length > 0
-                                  ? '— Elegir registro de TERMINOS_Y_CONDICIONES para rellenar este bloque —'
-                                  : isSyncingAran
-                                    ? 'Cargando opciones desde TERMINOS_Y_CONDICIONES...'
-                                    : 'Sin filas cargadas en TERMINOS_Y_CONDICIONES (edición manual libre)'}
-                              </option>
-                              {terminosTemplates.map((tpl) => (
-                                <option key={tpl.id} value={tpl.id}>
-                                  {tpl.tipoCotizacion
-                                    ? `${tpl.tipoCotizacion} — ${tpl.titulo}`
-                                    : tpl.titulo}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-
-                          <div className="mb-3 flex items-start justify-between gap-3">
-                            <div className="grid flex-1 grid-cols-1 gap-3 sm:grid-cols-2">
-                              <div>
-                                <label className={labelClass}>
-                                  Título del bloque (opcional)
-                                </label>
-                                <input
-                                  type="text"
-                                  placeholder="Ej. Condiciones Generales"
-                                  value={block.titulo}
-                                  onChange={(e) =>
-                                    updateTerminoBlock(
-                                      block.id,
-                                      'titulo',
-                                      e.target.value
-                                    )
-                                  }
-                                  className={`${inputClass} font-semibold`}
-                                />
-                              </div>
-                              <div>
-                                <label className={labelClass}>
-                                  Subtítulo (opcional)
-                                </label>
-                                <input
-                                  type="text"
-                                  placeholder="Ej. Plazos y alcances"
-                                  value={block.subtitulo}
-                                  onChange={(e) =>
-                                    updateTerminoBlock(
-                                      block.id,
-                                      'subtitulo',
-                                      e.target.value
-                                    )
-                                  }
-                                  className={inputClass}
-                                />
-                              </div>
-                            </div>
-                            <div className="mt-5 flex items-center gap-1 shrink-0">
+                          <div className="mb-2.5 flex items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1.5 rounded bg-amber-100/90 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-900 dark:bg-amber-900/50 dark:text-amber-200">
+                              Términos y Condiciones · Bloque {index + 1}
+                            </span>
+                            <div className="flex items-center gap-1 shrink-0">
                               <button
                                 type="button"
                                 disabled={index === 0}
                                 onClick={() => moveTerminoBlock(block.id, 'up')}
                                 title="Subir bloque"
                                 aria-label="Subir bloque de términos"
-                                className="rounded p-1.5 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 disabled:opacity-30 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100 cursor-pointer disabled:cursor-not-allowed"
+                                className="rounded p-1.5 text-zinc-500 hover:bg-amber-100/70 hover:text-zinc-900 disabled:opacity-30 dark:text-zinc-400 dark:hover:bg-amber-900/40 dark:hover:text-zinc-100 cursor-pointer disabled:cursor-not-allowed"
                               >
                                 <ArrowUp className="h-3.5 w-3.5" />
                               </button>
@@ -6048,7 +6018,7 @@ export function EditorPanel({
                                 onClick={() => moveTerminoBlock(block.id, 'down')}
                                 title="Bajar bloque"
                                 aria-label="Bajar bloque de términos"
-                                className="rounded p-1.5 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 disabled:opacity-30 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100 cursor-pointer disabled:cursor-not-allowed"
+                                className="rounded p-1.5 text-zinc-500 hover:bg-amber-100/70 hover:text-zinc-900 disabled:opacity-30 dark:text-zinc-400 dark:hover:bg-amber-900/40 dark:hover:text-zinc-100 cursor-pointer disabled:cursor-not-allowed"
                               >
                                 <ArrowDown className="h-3.5 w-3.5" />
                               </button>
@@ -6064,13 +6034,127 @@ export function EditorPanel({
                             </div>
                           </div>
 
+                          <div className="mb-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                            <div className="relative">
+                              <label className={labelClass}>
+                                Título del bloque (escribir o elegir plantilla)
+                              </label>
+                              <div className="relative">
+                                <input
+                                  type="text"
+                                  autoComplete="off"
+                                  placeholder="Ej. Condiciones Generales"
+                                  value={block.titulo}
+                                  onFocus={() => {
+                                    if (terminoTitleBlurRef.current !== null) {
+                                      window.clearTimeout(terminoTitleBlurRef.current);
+                                      terminoTitleBlurRef.current = null;
+                                    }
+                                    setOpenTerminoTitleId(block.id);
+                                  }}
+                                  onBlur={() => {
+                                    terminoTitleBlurRef.current = window.setTimeout(() => {
+                                      setOpenTerminoTitleId((curr) =>
+                                        curr === block.id ? null : curr
+                                      );
+                                    }, 160);
+                                  }}
+                                  onChange={(e) => {
+                                    updateTerminoBlock(
+                                      block.id,
+                                      'titulo',
+                                      e.target.value
+                                    );
+                                    setOpenTerminoTitleId(block.id);
+                                  }}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Escape') {
+                                      setOpenTerminoTitleId(null);
+                                    }
+                                  }}
+                                  className={`${inputClass} pr-8 font-semibold`}
+                                />
+                                <button
+                                  type="button"
+                                  tabIndex={-1}
+                                  aria-label="Mostrar plantillas de términos y condiciones"
+                                  onMouseDown={(e) => {
+                                    e.preventDefault();
+                                    setOpenTerminoTitleId((curr) =>
+                                      curr === block.id ? null : block.id
+                                    );
+                                  }}
+                                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-zinc-400 hover:text-zinc-700 dark:text-zinc-500 dark:hover:text-zinc-200 cursor-pointer"
+                                >
+                                  <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                                </button>
+                                {isTitleOpen && (
+                                  <div className="absolute left-0 right-0 z-[85] mt-1 max-h-56 overflow-y-auto rounded-md border border-amber-200 bg-white py-1 shadow-xl dark:border-amber-900/60 dark:bg-zinc-900">
+                                    {terminosTemplates.length === 0 ? (
+                                      <div className="px-3 py-2 text-[11px] text-zinc-500 dark:text-zinc-400">
+                                        {isSyncingAran
+                                          ? 'Cargando opciones desde TERMINOS_Y_CONDICIONES...'
+                                          : 'Sin plantillas cargadas. Puedes escribir un título libre.'}
+                                      </div>
+                                    ) : matchingTerminos.length === 0 ? (
+                                      <div className="px-3 py-2 text-[11px] text-zinc-500 dark:text-zinc-400">
+                                        Sin coincidencias. Puedes conservar el texto escrito o borrar para ver todas.
+                                      </div>
+                                    ) : (
+                                      matchingTerminos.map((tpl) => (
+                                        <button
+                                          key={tpl.id}
+                                          type="button"
+                                          onMouseDown={(e) => {
+                                            e.preventDefault();
+                                            applyTerminoTemplateToBlock(block.id, tpl.id);
+                                          }}
+                                          className="flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left text-xs text-zinc-700 hover:bg-amber-50 dark:text-zinc-200 dark:hover:bg-amber-950/50 cursor-pointer"
+                                        >
+                                          <div className="min-w-0 flex-1">
+                                            <p className="truncate font-medium">
+                                              {tpl.titulo}
+                                            </p>
+                                            {tpl.tipoCotizacion && (
+                                              <p className="truncate text-[10.5px] text-amber-800/80 dark:text-amber-300/80">
+                                                {tpl.tipoCotizacion}
+                                              </p>
+                                            )}
+                                          </div>
+                                        </button>
+                                      ))
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                            <div>
+                              <label className={labelClass}>
+                                Subtítulo (opcional)
+                              </label>
+                              <input
+                                type="text"
+                                placeholder="Ej. Plazos y alcances"
+                                value={block.subtitulo}
+                                onChange={(e) =>
+                                  updateTerminoBlock(
+                                    block.id,
+                                    'subtitulo',
+                                    e.target.value
+                                  )
+                                }
+                                className={inputClass}
+                              />
+                            </div>
+                          </div>
+
                           <div>
                             <label className={labelClass}>
                               Contenido de términos y condiciones
                             </label>
                             <textarea
                               rows={6}
-                              placeholder="Escribe aquí las cláusulas o selecciona un registro arriba para rellenar este bloque..."
+                              placeholder="Escribe aquí las cláusulas o elige una plantilla desde el campo Título..."
                               value={block.contenido}
                               onChange={(e) =>
                                 updateTerminoBlock(
@@ -6083,7 +6167,8 @@ export function EditorPanel({
                             />
                           </div>
                         </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   )}
                 </div>
@@ -6132,7 +6217,6 @@ export function EditorPanel({
                   <button
                     type="button"
                     onClick={() => {
-                      setSelectedAranByBlockId({});
                       onChange((prev) => ({
                         ...prev,
                         specBlocks: DEFAULT_SPEC_BLOCKS.map((b) => ({ ...b })),
@@ -6155,7 +6239,7 @@ export function EditorPanel({
               </div>
 
               {data.specBlocks.length === 0 ? (
-                <div className="rounded-lg border border-dashed border-[#DCDAD3] bg-[#FAF9F6] px-4 py-6 text-center dark:border-zinc-700 dark:bg-zinc-800/40">
+                <div className="rounded-lg border border-dashed border-sky-300/80 bg-sky-50/30 px-4 py-6 text-center dark:border-sky-900/50 dark:bg-sky-950/15">
                   <p className="text-xs text-zinc-500 dark:text-zinc-400">
                     No hay bloques de especificaciones técnicas en esta proforma.
                   </p>
@@ -6170,82 +6254,34 @@ export function EditorPanel({
                 </div>
               ) : (
               <div className="space-y-4">
-                {data.specBlocks.map((block, index) => (
+                {data.specBlocks.map((block, index) => {
+                  const titleQ = normalizeProductSearchText(block.titulo);
+                  const matchingSpecs = titleQ
+                    ? aranTemplates.filter((tpl) =>
+                        normalizeProductSearchText(
+                          `${tpl.titulo} ${tpl.subtitulo ?? ''}`
+                        ).includes(titleQ)
+                      )
+                    : aranTemplates;
+                  const isTitleOpen = openSpecTitleId === block.id;
+                  return (
                   <div
                     key={block.id}
                     data-undo-target={`spec.${block.id}`}
-                    className={`rounded-lg border border-[#E5E4DF] p-4 scroll-mt-36 dark:border-zinc-800 dark:bg-zinc-800/30 ${undoFlashClass(`spec.${block.id}`)}`}
+                    className={`rounded-lg border border-sky-200/85 border-l-4 border-l-sky-700/85 bg-sky-50/30 p-4 scroll-mt-36 dark:border-sky-900/50 dark:border-l-sky-400 dark:bg-sky-950/15 ${undoFlashClass(`spec.${block.id}`)}`}
                   >
-                    <div className="mb-3 rounded-md border border-[#E5E4DF] bg-[#FAF9F6] p-2.5 dark:border-zinc-700/80 dark:bg-zinc-900/60">
-                      <label
-                        htmlFor={`aran-block-select-${block.id}`}
-                        className="mb-1 block text-[11px] font-medium text-zinc-600 dark:text-zinc-400"
-                      >
-                        Cargar plantilla desde hoja &ldquo;ESPECIFICACIONES&rdquo; (opcional)
-                      </label>
-                      <select
-                        id={`aran-block-select-${block.id}`}
-                        value={selectedAranByBlockId[block.id] ?? ''}
-                        disabled={aranTemplates.length === 0}
-                        onChange={(e) =>
-                          applyAranTemplateToBlock(block.id, e.target.value)
-                        }
-                        className={`${inputClass} py-1.5 text-xs disabled:opacity-60`}
-                      >
-                        <option value="">
-                          {aranTemplates.length > 0
-                            ? '— Elegir "Titulo" de ESPECIFICACIONES para rellenar este bloque —'
-                            : isSyncingAran
-                              ? 'Cargando opciones desde ESPECIFICACIONES...'
-                              : 'Sin filas de ESPECIFICACIONES cargadas (edición manual libre)'}
-                        </option>
-                        {aranTemplates.map((tpl) => (
-                          <option key={tpl.id} value={tpl.id}>
-                            {tpl.titulo}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div className="mb-3 flex items-start justify-between gap-3">
-                      <div className="grid flex-1 grid-cols-1 gap-3 sm:grid-cols-2">
-                        <div>
-                          <label className={labelClass}>Título del bloque</label>
-                          <input
-                            type="text"
-                            placeholder="Ej. Mobiliario General — Acabados"
-                            value={block.titulo}
-                            onChange={(e) =>
-                              updateSpecBlock(block.id, 'titulo', e.target.value)
-                            }
-                            className={`${inputClass} font-semibold`}
-                          />
-                        </div>
-                        <div>
-                          <label className={labelClass}>Subtítulo</label>
-                          <input
-                            type="text"
-                            placeholder="Ej. Estructuras, tableros y herrajes"
-                            value={block.subtitulo}
-                            onChange={(e) =>
-                              updateSpecBlock(
-                                block.id,
-                                'subtitulo',
-                                e.target.value
-                              )
-                            }
-                            className={inputClass}
-                          />
-                        </div>
-                      </div>
-                      <div className="mt-5 flex items-center gap-1 shrink-0">
+                    <div className="mb-2.5 flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 rounded bg-sky-100/90 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-sky-900 dark:bg-sky-900/50 dark:text-sky-200">
+                        Especificaciones Técnicas · Bloque {index + 1}
+                      </span>
+                      <div className="flex items-center gap-1 shrink-0">
                         <button
                           type="button"
                           disabled={index === 0}
                           onClick={() => moveSpecBlock(block.id, 'up')}
                           title="Subir bloque"
                           aria-label="Subir bloque técnico"
-                          className="rounded p-1.5 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 disabled:opacity-30 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100 cursor-pointer disabled:cursor-not-allowed"
+                          className="rounded p-1.5 text-zinc-500 hover:bg-sky-100/70 hover:text-zinc-900 disabled:opacity-30 dark:text-zinc-400 dark:hover:bg-sky-900/40 dark:hover:text-zinc-100 cursor-pointer disabled:cursor-not-allowed"
                         >
                           <ArrowUp className="h-3.5 w-3.5" />
                         </button>
@@ -6255,7 +6291,7 @@ export function EditorPanel({
                           onClick={() => moveSpecBlock(block.id, 'down')}
                           title="Bajar bloque"
                           aria-label="Bajar bloque técnico"
-                          className="rounded p-1.5 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 disabled:opacity-30 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100 cursor-pointer disabled:cursor-not-allowed"
+                          className="rounded p-1.5 text-zinc-500 hover:bg-sky-100/70 hover:text-zinc-900 disabled:opacity-30 dark:text-zinc-400 dark:hover:bg-sky-900/40 dark:hover:text-zinc-100 cursor-pointer disabled:cursor-not-allowed"
                         >
                           <ArrowDown className="h-3.5 w-3.5" />
                         </button>
@@ -6270,13 +6306,122 @@ export function EditorPanel({
                         </button>
                       </div>
                     </div>
+
+                    <div className="mb-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <div className="relative">
+                        <label className={labelClass}>
+                          Título del bloque (escribir o elegir plantilla)
+                        </label>
+                        <div className="relative">
+                          <input
+                            type="text"
+                            autoComplete="off"
+                            placeholder="Ej. Mobiliario General — Acabados"
+                            value={block.titulo}
+                            onFocus={() => {
+                              if (specTitleBlurRef.current !== null) {
+                                window.clearTimeout(specTitleBlurRef.current);
+                                specTitleBlurRef.current = null;
+                              }
+                              setOpenSpecTitleId(block.id);
+                            }}
+                            onBlur={() => {
+                              specTitleBlurRef.current = window.setTimeout(() => {
+                                setOpenSpecTitleId((curr) =>
+                                  curr === block.id ? null : curr
+                                );
+                              }, 160);
+                            }}
+                            onChange={(e) => {
+                              updateSpecBlock(block.id, 'titulo', e.target.value);
+                              setOpenSpecTitleId(block.id);
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Escape') {
+                                setOpenSpecTitleId(null);
+                              }
+                            }}
+                            className={`${inputClass} pr-8 font-semibold`}
+                          />
+                          <button
+                            type="button"
+                            tabIndex={-1}
+                            aria-label="Mostrar plantillas de especificaciones técnicas"
+                            onMouseDown={(e) => {
+                              e.preventDefault();
+                              setOpenSpecTitleId((curr) =>
+                                curr === block.id ? null : block.id
+                              );
+                            }}
+                            className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-zinc-400 hover:text-zinc-700 dark:text-zinc-500 dark:hover:text-zinc-200 cursor-pointer"
+                          >
+                            <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                          {isTitleOpen && (
+                            <div className="absolute left-0 right-0 z-[85] mt-1 max-h-56 overflow-y-auto rounded-md border border-sky-200 bg-white py-1 shadow-xl dark:border-sky-900/60 dark:bg-zinc-900">
+                              {aranTemplates.length === 0 ? (
+                                <div className="px-3 py-2 text-[11px] text-zinc-500 dark:text-zinc-400">
+                                  {isSyncingAran
+                                    ? 'Cargando opciones desde ESPECIFICACIONES...'
+                                    : 'Sin plantillas cargadas. Puedes escribir un título libre.'}
+                                </div>
+                              ) : matchingSpecs.length === 0 ? (
+                                <div className="px-3 py-2 text-[11px] text-zinc-500 dark:text-zinc-400">
+                                  Sin coincidencias. Puedes conservar el texto escrito o borrar para ver todas.
+                                </div>
+                              ) : (
+                                matchingSpecs.map((tpl) => (
+                                  <button
+                                    key={tpl.id}
+                                    type="button"
+                                    onMouseDown={(e) => {
+                                      e.preventDefault();
+                                      applyAranTemplateToBlock(block.id, tpl.id);
+                                    }}
+                                    className="flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left text-xs text-zinc-700 hover:bg-sky-50 dark:text-zinc-200 dark:hover:bg-sky-950/50 cursor-pointer"
+                                  >
+                                    <div className="min-w-0 flex-1">
+                                      <p className="truncate font-medium">
+                                        {tpl.titulo}
+                                      </p>
+                                      {tpl.subtitulo && (
+                                        <p className="truncate text-[10.5px] text-sky-800/80 dark:text-sky-300/80">
+                                          {tpl.subtitulo}
+                                        </p>
+                                      )}
+                                    </div>
+                                  </button>
+                                ))
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                      <div>
+                        <label className={labelClass}>Subtítulo</label>
+                        <input
+                          type="text"
+                          placeholder="Ej. Estructuras, tableros y herrajes"
+                          value={block.subtitulo}
+                          onChange={(e) =>
+                            updateSpecBlock(
+                              block.id,
+                              'subtitulo',
+                              e.target.value
+                            )
+                          }
+                          className={inputClass}
+                        />
+                      </div>
+                    </div>
+
                     <div>
                       <label className={labelClass}>
-                        Especificaciones y acabados
+                        Detalle de especificación técnica
                       </label>
                       <textarea
                         rows={5}
-                        placeholder="Detalla aquí las especificaciones técnicas o selecciona una plantilla arriba en este bloque..."
+                        placeholder="Escribe aquí las especificaciones o elige una plantilla desde el campo Título..."
                         value={block.contenido}
                         onChange={(e) =>
                           updateSpecBlock(block.id, 'contenido', e.target.value)
@@ -6285,7 +6430,8 @@ export function EditorPanel({
                       />
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
               )}
               </div>

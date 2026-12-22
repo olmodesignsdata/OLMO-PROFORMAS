@@ -201,7 +201,10 @@ export function ProjectsControlWorkspace({
 
       // If Apps Script briefly serves an older row right after our POST, keep the saved seguimiento
       const useProtectedSeg = Boolean(
-        isProtected && protectedProject && remSegTime < protSegTime - 1000
+        isProtected &&
+          protectedProject &&
+          (remSegTime < protSegTime - 1000 ||
+            (remSegTime === 0 && protSegTime > 0))
       );
 
       const seguimiento = useProtectedSeg && protectedProject
@@ -607,36 +610,70 @@ export function ProjectsControlWorkspace({
   const handleSaveProjectFollowUp = async (
     project: ProjectRecord,
     nextFollowUp: ProjectFollowUpData,
-    nextLinkedProformas?: ProjectLinkedProformaRef[]
+    nextLinkedProformas?: ProjectLinkedProformaRef[],
+    options?: { explicitClear?: boolean }
   ): Promise<boolean> => {
+    const previousProjects = projectsRef.current;
     const latest =
-      projectsRef.current.find((p) => p.idProyecto === project.idProyecto) ??
+      previousProjects.find((p) => p.idProyecto === project.idProyecto) ??
       project;
     const nowIso = new Date().toISOString();
+    const resolvedLinked =
+      nextLinkedProformas ?? latest.proformasVinculadas ?? [];
+    const prevOpPdfCount = (latest.seguimiento.operationalSections ?? []).reduce(
+      (sum, s) => sum + (s.pdfs?.length ?? 0),
+      0
+    );
+    const nextOpPdfCount = (nextFollowUp.operationalSections ?? []).reduce(
+      (sum, s) => sum + (s.pdfs?.length ?? 0),
+      0
+    );
+    const listWasShortenedOrCleared =
+      resolvedLinked.length < (latest.proformasVinculadas?.length ?? 0) ||
+      resolvedLinked.length === 0 ||
+      (nextFollowUp.proformaPdfs?.length ?? 0) <
+        (latest.seguimiento.proformaPdfs?.length ?? 0) ||
+      (nextFollowUp.proformaPdfs?.length ?? 0) === 0 ||
+      nextOpPdfCount < prevOpPdfCount ||
+      nextOpPdfCount === 0;
+    const explicitClear = Boolean(
+      options?.explicitClear || listWasShortenedOrCleared
+    );
+
     const updatedCandidate: ProjectRecord = {
       ...latest,
       nombre: latest.nombre.trim(),
       ubicacion: latest.ubicacion.trim(),
-      proformasVinculadas:
-        nextLinkedProformas ?? latest.proformasVinculadas ?? [],
+      proformasVinculadas: resolvedLinked,
       seguimiento: {
         ...nextFollowUp,
+        linkedProformas: resolvedLinked,
         updatedAt: nowIso,
       },
       updatedAt: nowIso,
     };
+
+    // Optimistic local state update so unlinks/deletes reflect immediately
+    setProjectsSafe(
+      previousProjects.map((p) =>
+        p.idProyecto === project.idProyecto ? updatedCandidate : p
+      )
+    );
 
     isMutatingRef.current = true;
     setIsMutating(true);
     setBlockingMessage('Guardando seguimiento en Google Sheets (PROYECTOS)...');
     const postPromise = saveProyectoToGoogleSheet(
       syncConfig.appsScriptUrl,
-      updatedCandidate
+      updatedCandidate,
+      { explicitClear }
     );
     inFlightSaveRef.current = postPromise;
     try {
       const res = await postPromise;
       if (!res.ok || !res.project) {
+        // Roll back optimistic state on backend failure
+        setProjectsSafe(previousProjects);
         onNotify(res.message, true);
         return false;
       }
@@ -654,6 +691,15 @@ export function ProjectsControlWorkspace({
       inFlightSaveRef.current = null;
       await handleFetchProjects(true, true, savedProject);
       return true;
+    } catch (err) {
+      setProjectsSafe(previousProjects);
+      onNotify(
+        err instanceof Error
+          ? err.message
+          : 'Error al guardar el seguimiento en PROYECTOS.',
+        true
+      );
+      return false;
     } finally {
       inFlightSaveRef.current = null;
       isMutatingRef.current = false;

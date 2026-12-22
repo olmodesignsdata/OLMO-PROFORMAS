@@ -1362,6 +1362,9 @@ export async function generateProformaPDF(
           needed,
           isEnglish ? 'Terms & Conditions (cont.)' : 'Términos y Condiciones (cont.)'
         );
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(8.2);
+        doc.setTextColor(...charcoal);
         doc.text(wrapped, textX, y);
         y += needed;
       });
@@ -1403,11 +1406,15 @@ export async function generateProformaPDF(
       .map((p) => p.trim())
       .filter(Boolean);
 
+    // Set exact body font BEFORE splitTextToSize so line wrapping uses 100% of contentWidth
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8);
+
     const renderedSpecRows: Array<{ text: string; extraGapAfter: number }> = [];
     specParagraphs.forEach((para, pIdx) => {
       const subLines = para.split('\n').map((l) => l.trim()).filter(Boolean);
       subLines.forEach((subLine, sIdx) => {
-        const wrapped: string[] = doc.splitTextToSize(subLine, contentWidth - 4);
+        const wrapped: string[] = doc.splitTextToSize(subLine, contentWidth - 2);
         wrapped.forEach((wLine, wIdx) => {
           const isLastOfLine = wIdx === wrapped.length - 1;
           const isLastOfPara = sIdx === subLines.length - 1 && isLastOfLine;
@@ -1459,7 +1466,7 @@ export async function generateProformaPDF(
         5,
         isEnglish ? 'Technical Specifications (cont.)' : 'Especificaciones Técnicas (cont.)'
       );
-      doc.text(row.text, margin + 2, y);
+      doc.text(row.text, margin + 1, y);
       y += 3.7 + row.extraGapAfter;
     });
 

@@ -132,7 +132,8 @@ export interface ProjectDetailModalProps {
   onSaveProjectFollowUp: (
     project: ProjectRecord,
     nextFollowUp: ProjectFollowUpData,
-    nextLinkedProformas?: ProjectLinkedProformaRef[]
+    nextLinkedProformas?: ProjectLinkedProformaRef[],
+    options?: { explicitClear?: boolean }
   ) => Promise<boolean>;
   onEditBasicInfo: (project: ProjectRecord) => void;
   onNotify?: (text: string, isError?: boolean) => void;
@@ -376,10 +377,16 @@ export function ProjectDetailModal({
 
   const updateFollowUp = async (
     mutator: (curr: ProjectFollowUpData) => ProjectFollowUpData,
-    nextLinked?: ProjectLinkedProformaRef[]
+    nextLinked?: ProjectLinkedProformaRef[],
+    options?: { explicitClear?: boolean }
   ): Promise<boolean> => {
     const next = mutator(seg);
-    return onSaveProjectFollowUp(project, next, nextLinked ?? linkedProformas);
+    return onSaveProjectFollowUp(
+      project,
+      next,
+      nextLinked ?? linkedProformas,
+      options
+    );
   };
 
   // --- Sale Status ---
@@ -658,7 +665,8 @@ export function ProjectDetailModal({
       const next = linkedProformas.filter((r) => r.key !== key);
       await updateFollowUp(
         (curr) => ({ ...curr, linkedProformas: next }),
-        next
+        next,
+        { explicitClear: true }
       );
       return;
     }
@@ -691,10 +699,14 @@ export function ProjectDetailModal({
   };
 
   const handleUnlinkProformaPdf = async (pdfId: string) => {
-    await updateFollowUp((curr) => ({
-      ...curr,
-      proformaPdfs: (curr.proformaPdfs ?? []).filter((p) => p.id !== pdfId),
-    }));
+    await updateFollowUp(
+      (curr) => ({
+        ...curr,
+        proformaPdfs: (curr.proformaPdfs ?? []).filter((p) => p.id !== pdfId),
+      }),
+      undefined,
+      { explicitClear: true }
+    );
   };
 
   const handleLinkOperationalPdf = async (
@@ -722,10 +734,14 @@ export function ProjectDetailModal({
         ? { ...sec, pdfs: sec.pdfs.filter((p) => p.id !== pdfId) }
         : sec
     );
-    await updateFollowUp((curr) => ({
-      ...curr,
-      operationalSections: compactOperationalSectionsForStorage(nextSections),
-    }));
+    await updateFollowUp(
+      (curr) => ({
+        ...curr,
+        operationalSections: compactOperationalSectionsForStorage(nextSections),
+      }),
+      undefined,
+      { explicitClear: true }
+    );
   };
 
   const handleAddOperationalSection = async (e: FormEvent) => {
@@ -1728,7 +1744,8 @@ export function ProjectDetailModal({
                                   );
                                   void updateFollowUp(
                                     (curr) => ({ ...curr, linkedProformas: next }),
-                                    next
+                                    next,
+                                    { explicitClear: true }
                                   );
                                 }}
                                 title="Desvincular proforma"

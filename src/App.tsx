@@ -6546,7 +6546,16 @@ export default function App() {
                     setReturnOriginState(captureCurrentReturnOrigin());
                     setProformasNavContext(false);
                     setPendingDatabaseTab({
-                      tab: sessionNavRef.current.lastDatabaseTab,
+                      tab: 'clientes',
+                      token: Date.now() + Math.random(),
+                    });
+                    setActiveSection('clients');
+                  }}
+                  onGoToProjectsEditor={() => {
+                    setReturnOriginState(captureCurrentReturnOrigin());
+                    setProformasNavContext(false);
+                    setPendingDatabaseTab({
+                      tab: 'proyectos',
                       token: Date.now() + Math.random(),
                     });
                     setActiveSection('clients');

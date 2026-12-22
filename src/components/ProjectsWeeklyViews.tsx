@@ -17,6 +17,7 @@ import {
   DEFAULT_SCHEDULE_YEAR,
   diffUtcDays,
   getCurrentIsoWeekKey,
+  getIsoWeekFromDate,
   MONTH_NAMES_ES,
   packBatchesIntoLanes,
   parseIsoDateToUtc,
@@ -239,6 +240,43 @@ export function ProjectsAnnualTimelineView({
   );
   const visibleDayCount = Math.max(1, visibleDays.length);
 
+  // Group consecutive days in mensual view by ISO week (Monday–Sunday blocks)
+  const visibleIsoWeekSpans = useMemo(() => {
+    if (scale !== 'mensual' || visibleDays.length === 0) return [];
+    const groups: Array<{
+      weekKey: string;
+      weekCode: string;
+      weekNumber: number;
+      startCol: number;
+      count: number;
+      isCurrent: boolean;
+    }> = [];
+    visibleDays.forEach((d, idx) => {
+      const iso = getIsoWeekFromDate(d.dateIso);
+      const key = iso?.weekKey ?? `day-${d.dateIso}`;
+      const wkNum = iso?.weekNumber ?? 0;
+      const weekCode = wkNum > 0 ? `S${String(wkNum).padStart(2, '0')}` : '—';
+      const last = groups[groups.length - 1];
+      if (last && last.weekKey === key) {
+        last.count += 1;
+      } else {
+        groups.push({
+          weekKey: key,
+          weekCode,
+          weekNumber: wkNum,
+          startCol: idx + 1,
+          count: 1,
+          isCurrent: Boolean(
+            iso &&
+              iso.year === currentIso.year &&
+              iso.weekNumber === currentIso.weekNumber
+          ),
+        });
+      }
+    });
+    return groups;
+  }, [scale, visibleDays, currentIso.year, currentIso.weekNumber]);
+
   const handleScaleChange = (nextScale: ScheduleScale) => {
     setScale(nextScale);
     if (nextScale === 'anual') {
@@ -455,6 +493,31 @@ export function ProjectsAnnualTimelineView({
                     <div className="text-center text-[11px] font-bold uppercase tracking-wider text-zinc-700 dark:text-zinc-200">
                       {activePeriod.label}
                     </div>
+                    {scale === 'mensual' && visibleIsoWeekSpans.length > 0 && (
+                      <div
+                        className="mt-1 grid text-center font-mono text-[9.5px] font-semibold"
+                        style={{
+                          gridTemplateColumns: `repeat(${visibleDayCount}, minmax(0, 1fr))`,
+                        }}
+                      >
+                        {visibleIsoWeekSpans.map((ws) => (
+                          <div
+                            key={`${ws.weekKey}-${ws.startCol}`}
+                            style={{
+                              gridColumn: `${ws.startCol} / span ${ws.count}`,
+                            }}
+                            title={`Semana ISO ${ws.weekCode}`}
+                            className={`border-l border-[#ECEAE3] py-0.5 tabular-nums first:border-l-0 dark:border-zinc-800 ${
+                              ws.isCurrent
+                                ? 'bg-zinc-900/10 text-zinc-900 dark:bg-zinc-100/15 dark:text-zinc-100'
+                                : 'bg-[#FAF9F6] text-zinc-500 dark:bg-zinc-800/50 dark:text-zinc-400'
+                            }`}
+                          >
+                            {ws.weekCode}
+                          </div>
+                        ))}
+                      </div>
+                    )}
                     <div
                       className="mt-1 grid text-center font-mono text-[10px] font-semibold"
                       style={{

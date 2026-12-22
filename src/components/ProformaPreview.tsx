@@ -1954,7 +1954,7 @@ export function ProformaPreview({
                     <div
                       onClick={singleTermNav.onClick}
                       title={singleTermNav.title}
-                      className={`mt-3 w-full max-w-none space-y-2.5 text-[11.5px] leading-relaxed text-zinc-700 whitespace-pre-line break-words ${singleTermNav.className ?? ''}`}
+                      className={`mt-3 block w-full max-w-none space-y-2.5 text-justify text-[11.5px] leading-relaxed text-zinc-700 whitespace-pre-line break-words ${singleTermNav.className ?? ''}`}
                     >
                       {normalizeSpreadsheetParagraphs(termsBlocks[0].contenido)}
                     </div>
@@ -1989,7 +1989,7 @@ export function ProformaPreview({
                               )}
                             </div>
                           )}
-                          <div className="w-full max-w-none px-4 py-3 text-[11px] leading-relaxed text-zinc-700 whitespace-pre-line break-words">
+                          <div className="block w-full max-w-none px-4 py-3 text-justify text-[11px] leading-relaxed text-zinc-700 whitespace-pre-line break-words">
                             {normalizeSpreadsheetParagraphs(block.contenido)}
                           </div>
                         </div>
@@ -2045,7 +2045,7 @@ export function ProformaPreview({
                             </p>
                           )}
                         </div>
-                        <div className="w-full max-w-none px-4 py-3 text-[11px] leading-relaxed text-zinc-700 whitespace-pre-line break-words">
+                        <div className="block w-full max-w-none px-4 py-3 text-justify text-[11px] leading-relaxed text-zinc-700 whitespace-pre-line break-words">
                           {normalizeSpreadsheetParagraphs(block.contenido)}
                         </div>
                       </div>
