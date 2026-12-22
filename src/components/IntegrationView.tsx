@@ -12,6 +12,8 @@ import {
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import {
+  CONTROL_PROYECTOS_SHEET_URL,
+  CONTROL_PROYECTOS_WEBAPP_URL,
   DEFAULT_ARAN_APPS_SCRIPT_URL,
   DEFAULT_PROFORMAS_APPS_SCRIPT_URL,
 } from '../data/defaults';
@@ -19,6 +21,7 @@ import {
   CloudSyncConfig,
   ComputedTotals,
   ProformaData,
+  ProjectsSyncConfig,
   SheetShortcutUrls,
 } from '../types/proforma';
 import {
@@ -26,6 +29,11 @@ import {
   GOOGLE_APPS_SCRIPT_TEMPLATE,
 } from '../utils/cloudSync';
 import { formatProformaNumberLabel } from '../utils/formatters';
+import { PROJECTS_APPS_SCRIPT_TEMPLATE } from '../utils/projectsCloudSync';
+import {
+  loadProjectsSyncConfig,
+  saveProjectsSyncConfig,
+} from '../utils/storage';
 
 interface IntegrationViewProps {
   config: CloudSyncConfig;
@@ -56,6 +64,10 @@ export function IntegrationView({
     message: string;
   } | null>(null);
   const [copiedScript, setCopiedScript] = useState(false);
+  const [copiedProjectsScript, setCopiedProjectsScript] = useState(false);
+  const [showProjectsScript, setShowProjectsScript] = useState(false);
+  const [projectsSyncConfig, setProjectsSyncConfig] =
+    useState<ProjectsSyncConfig>(() => loadProjectsSyncConfig());
   const [isLocked, setIsLocked] = useState(true);
 
   useEffect(() => {
@@ -161,6 +173,42 @@ export function IntegrationView({
       await navigator.clipboard.writeText(GOOGLE_APPS_SCRIPT_TEMPLATE);
       setCopiedScript(true);
       setTimeout(() => setCopiedScript(false), 2500);
+    } catch {
+      // Fallback silencioso si clipboard no está disponible
+    }
+  };
+
+  const handleSaveProjectsUrl = (nextUrl: string) => {
+    if (isLocked) return;
+    const saved = saveProjectsSyncConfig({
+      ...projectsSyncConfig,
+      appsScriptUrl: nextUrl.trim() || CONTROL_PROYECTOS_WEBAPP_URL,
+    });
+    setProjectsSyncConfig(saved);
+    setFeedback({
+      ok: true,
+      message: `URL de CONTROL_PROYECTOS guardada: ${saved.appsScriptUrl}`,
+    });
+  };
+
+  const handleRestoreDefaultProjectsUrl = () => {
+    if (isLocked) return;
+    const saved = saveProjectsSyncConfig({
+      ...projectsSyncConfig,
+      appsScriptUrl: CONTROL_PROYECTOS_WEBAPP_URL,
+    });
+    setProjectsSyncConfig(saved);
+    setFeedback({
+      ok: true,
+      message: `URL predeterminada de CONTROL_PROYECTOS restaurada: ${CONTROL_PROYECTOS_WEBAPP_URL}`,
+    });
+  };
+
+  const handleCopyProjectsScript = async () => {
+    try {
+      await navigator.clipboard.writeText(PROJECTS_APPS_SCRIPT_TEMPLATE);
+      setCopiedProjectsScript(true);
+      setTimeout(() => setCopiedProjectsScript(false), 2500);
     } catch {
       // Fallback silencioso si clipboard no está disponible
     }
@@ -534,6 +582,118 @@ export function IntegrationView({
                         : 'bg-white text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100'
                     }`}
                   />
+                </div>
+              </div>
+
+              {/* Conexión independiente — Control de Proyectos (hoja PROYECTOS) */}
+              <div className="space-y-3 border-t border-[#E5E4DF] pt-4 dark:border-zinc-800">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                    Control de Proyectos (hoja &ldquo;PROYECTOS&rdquo;)
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <a
+                      href={CONTROL_PROYECTOS_SHEET_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 rounded-md border border-[#DCDAD3] bg-white px-2.5 py-1 text-[11px] font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
+                    >
+                      <Link2 className="h-3 w-3" aria-hidden="true" />
+                      <span>Abrir Sheet</span>
+                    </a>
+                    <button
+                      type="button"
+                      disabled={isLocked}
+                      onClick={handleRestoreDefaultProjectsUrl}
+                      className={`inline-flex items-center gap-1 rounded-md border border-[#DCDAD3] px-2.5 py-1 text-[11px] font-medium dark:border-zinc-700 ${
+                        isLocked
+                          ? 'cursor-not-allowed bg-zinc-100 text-zinc-400 dark:bg-zinc-800/70'
+                          : 'bg-white text-zinc-700 hover:bg-zinc-50 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer'
+                      }`}
+                    >
+                      <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                      <span>Restaurar</span>
+                    </button>
+                  </div>
+                </div>
+                <div>
+                  <label
+                    htmlFor="projects-script-url"
+                    className="mb-1.5 block text-xs font-medium text-zinc-600 dark:text-zinc-400"
+                  >
+                    URL del Web App de Google Apps Script (CONTROL_PROYECTOS)
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      id="projects-script-url"
+                      type="url"
+                      disabled={isLocked}
+                      value={projectsSyncConfig.appsScriptUrl}
+                      onChange={(e) =>
+                        setProjectsSyncConfig((prev) => ({
+                          ...prev,
+                          appsScriptUrl: e.target.value,
+                        }))
+                      }
+                      className={`w-full rounded-md border border-[#DCDAD3] px-3 py-2 font-mono text-xs placeholder:text-zinc-400 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 ${
+                        isLocked
+                          ? 'cursor-not-allowed bg-zinc-100 text-zinc-500 dark:bg-zinc-800/70 dark:text-zinc-400'
+                          : 'bg-white text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100'
+                      }`}
+                    />
+                    <button
+                      type="button"
+                      disabled={isLocked}
+                      onClick={() =>
+                        handleSaveProjectsUrl(projectsSyncConfig.appsScriptUrl)
+                      }
+                      className={`shrink-0 rounded-md px-3 py-2 text-xs font-semibold ${
+                        isLocked
+                          ? 'cursor-not-allowed bg-zinc-100 text-zinc-400 dark:bg-zinc-800/70'
+                          : 'bg-[#1A1A1A] text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900 cursor-pointer'
+                      }`}
+                    >
+                      Aplicar
+                    </button>
+                  </div>
+                  <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
+                    Independiente de las URLs de Proformas y Contratos. Todas las operaciones usan POST con respuesta JSON verificada.
+                  </p>
+                </div>
+                <div>
+                  <button
+                    type="button"
+                    onClick={() => setShowProjectsScript((prev) => !prev)}
+                    className="text-[11px] font-semibold text-[#8C5A32] hover:underline dark:text-[#D59B69] cursor-pointer"
+                  >
+                    {showProjectsScript
+                      ? 'Ocultar plantilla Code.gs de PROYECTOS'
+                      : 'Ver plantilla Code.gs de PROYECTOS'}
+                  </button>
+                  {showProjectsScript && (
+                    <div className="mt-2 space-y-2">
+                      <pre className="max-h-48 overflow-auto rounded-md border border-[#E5E4DF] bg-[#FAF9F6] p-3 font-mono text-[10px] leading-relaxed text-zinc-800 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-200">
+                        {PROJECTS_APPS_SCRIPT_TEMPLATE}
+                      </pre>
+                      <button
+                        type="button"
+                        onClick={handleCopyProjectsScript}
+                        className="inline-flex items-center gap-1.5 rounded-md border border-[#DCDAD3] bg-white px-2.5 py-1 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
+                      >
+                        {copiedProjectsScript ? (
+                          <>
+                            <Check className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
+                            <span>Copiado</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="h-3.5 w-3.5" />
+                            <span>Copiar Code.gs de PROYECTOS</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
 

@@ -1,5 +1,6 @@
 import {
   CONTRATOS_WEBAPP_URL,
+  CONTROL_PROYECTOS_WEBAPP_URL,
   DEFAULT_ARAN_APPS_SCRIPT_URL,
   DEFAULT_BANK_ACCOUNT,
   DEFAULT_CLIENTS_APPS_SCRIPT_URL,
@@ -23,6 +24,8 @@ import {
   ContractData,
   ContractsSyncConfig,
   DocumentTranslationOptions,
+  ProjectRecord,
+  ProjectsSyncConfig,
   GoogleSheetsConfig,
   LogoAsset,
   NotificationStateRecord,
@@ -68,6 +71,8 @@ const KEYS = {
   CONTRACT_DRAFT: 'olmo_contract_draft_v1',
   CONTRACTS_HISTORY: 'olmo_contracts_history_v1',
   CONTRACTS_SYNC_CONFIG: 'olmo_contracts_gsheets_config_v1',
+  PROJECTS_CONTROL_CACHE: 'olmo_projects_control_cache_v1',
+  PROJECTS_SYNC_CONFIG: 'olmo_projects_control_sync_config_v1',
 };
 
 export function getNextConsecutivo(): number {
@@ -1418,3 +1423,64 @@ export function getNextContractCode(
   }
   return `CTO-${String(highest + 1).padStart(3, '0')}`;
 }
+
+export function loadProjectsSyncConfig(): ProjectsSyncConfig {
+  try {
+    const raw = localStorage.getItem(KEYS.PROJECTS_SYNC_CONFIG);
+    const parsed = raw ? (JSON.parse(raw) as Partial<ProjectsSyncConfig>) : null;
+    const savedUrl =
+      typeof parsed?.appsScriptUrl === 'string' && parsed.appsScriptUrl.trim()
+        ? parsed.appsScriptUrl.trim()
+        : CONTROL_PROYECTOS_WEBAPP_URL;
+    return {
+      appsScriptUrl: savedUrl,
+      lastSyncedAt:
+        typeof parsed?.lastSyncedAt === 'string'
+          ? parsed.lastSyncedAt
+          : undefined,
+    };
+  } catch {
+    return { appsScriptUrl: CONTROL_PROYECTOS_WEBAPP_URL };
+  }
+}
+
+export function saveProjectsSyncConfig(
+  config: ProjectsSyncConfig
+): ProjectsSyncConfig {
+  const normalized: ProjectsSyncConfig = {
+    appsScriptUrl: config.appsScriptUrl.trim() || CONTROL_PROYECTOS_WEBAPP_URL,
+    lastSyncedAt: config.lastSyncedAt,
+  };
+  try {
+    localStorage.setItem(KEYS.PROJECTS_SYNC_CONFIG, JSON.stringify(normalized));
+  } catch {
+    // ignore
+  }
+  return normalized;
+}
+
+export function loadSavedProjectsCache(): ProjectRecord[] {
+  try {
+    const raw = localStorage.getItem(KEYS.PROJECTS_CONTROL_CACHE);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as ProjectRecord[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function replaceSavedProjectsCache(
+  records: ProjectRecord[]
+): ProjectRecord[] {
+  const sorted = [...records].sort((a, b) =>
+    String(b.updatedAt ?? '').localeCompare(String(a.updatedAt ?? ''))
+  );
+  try {
+    localStorage.setItem(KEYS.PROJECTS_CONTROL_CACHE, JSON.stringify(sorted));
+  } catch {
+    // ignore storage errors
+  }
+  return sorted;
+}
+

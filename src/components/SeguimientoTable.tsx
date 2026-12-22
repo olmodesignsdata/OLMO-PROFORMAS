@@ -1591,7 +1591,7 @@ export function SeguimientoTable({
               </button>
 
               {isClientMenuOpen && (
-                <div className="absolute left-0 top-full z-40 mt-1 w-64 rounded-lg border border-[#DCDAD3] bg-white p-2 shadow-lg dark:border-zinc-700 dark:bg-zinc-900">
+                <div className="absolute left-0 top-full z-[85] mt-1 w-64 rounded-lg border border-[#DCDAD3] bg-white p-2 shadow-lg dark:border-zinc-700 dark:bg-zinc-900">
                   <div className="mb-1.5 flex items-center justify-between border-b border-[#F0EFEA] pb-1.5 dark:border-zinc-800">
                     <span className="text-[11px] font-semibold text-zinc-700 dark:text-zinc-200">
                       Seleccionar uno o varios clientes

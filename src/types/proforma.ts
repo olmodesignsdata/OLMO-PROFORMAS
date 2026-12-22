@@ -310,6 +310,8 @@ export interface AppNotification {
   actionSection?: AppSection;
   actionLabel?: string;
   targetRecordKey?: string;
+  targetProjectId?: string;
+  targetTool?: 'contracts' | 'projects' | 'stats';
   targetReminderId?: string;
   targetActionId?: string;
 }
@@ -535,5 +537,119 @@ export interface SavedContractRecord {
 export interface ContractsSyncConfig {
   appsScriptUrl: string;
   lastSyncedAt?: string;
+}
+
+export interface ProjectLinkedProformaRef {
+  key: string;
+  id: string;
+  consecutivo: number;
+  label: string;
+  cliente: string;
+  proyecto: string;
+  moneda: string;
+  total: number;
+  fecha: string;
+  proformaType?: ProformaType;
+}
+
+export type ProjectSaleStatus =
+  | 'Sin asignar'
+  | 'Venta ganada'
+  | 'Venta perdida';
+
+export type ProjectWeeklyStatus =
+  | 'planned'
+  | 'in_progress'
+  | 'done'
+  | 'delayed';
+
+export type ProjectWeeklyStage =
+  | 'Toma de medidas'
+  | 'Producción de planos y contrato'
+  | 'Revisión y firma por parte del cliente'
+  | 'Producción órdenes Italia'
+  | 'Revisión y/o aprobación de órdenes Italia'
+  | 'Producción Italia'
+  | 'Transporte'
+  | 'Desalmacenaje'
+  | 'Revisión producto'
+  | 'Instalación';
+
+export interface ProjectWeeklyBatch {
+  batchId: string;
+  year: number;
+  etapa: ProjectWeeklyStage;
+  semanaInicio: number; // 1..52
+  semanaFin: number; // 1..52
+  fechaInicio?: string; // YYYY-MM-DD
+  fechaFin?: string; // YYYY-MM-DD
+  fechaExacta?: string; // YYYY-MM-DD
+  nota?: string;
+  updatedAt?: string;
+}
+
+export interface ProjectWeeklyEntry {
+  weekKey: string; // e.g. "2027-S01"
+  year: number;
+  weekNumber: number;
+  status: ProjectWeeklyStatus;
+  stage?: ProjectWeeklyStage;
+  batchId?: string;
+  fechaExacta?: string;
+  progressPct?: number;
+  note?: string;
+  updatedAt?: string;
+}
+
+export interface ProjectFollowUpData {
+  stage: ProformaPipelineStage;
+  estadoVenta: ProjectSaleStatus;
+  color?: string;
+  notes: ProformaFollowUpNote[];
+  reminders: ProformaFollowUpReminder[];
+  actions: ProformaFollowUpAction[];
+  proformaPdfs: DrivePdfRef[];
+  operationalSections: OperationalDocSection[];
+  lotesSemanales: ProjectWeeklyBatch[];
+  weeklyEntries: Record<string, ProjectWeeklyEntry>;
+  linkedProformas: ProjectLinkedProformaRef[];
+  updatedAt?: string;
+}
+
+export interface ProjectRecord {
+  idProyecto: string;
+  nombre: string;
+  ubicacion: string;
+  proformasVinculadas: ProjectLinkedProformaRef[];
+  seguimiento: ProjectFollowUpData;
+  updatedAt: string;
+}
+
+export interface ProjectsSyncConfig {
+  appsScriptUrl: string;
+  lastSyncedAt?: string;
+}
+
+export type ProjectDetailTab =
+  | 'semanas'
+  | 'acciones'
+  | 'recordatorios'
+  | 'proformas'
+  | 'pdfs'
+  | 'notas';
+
+export interface ProjectFocusTarget {
+  token: number;
+  projectId: string;
+  tab: ProjectDetailTab;
+  actionId?: string;
+  reminderId?: string;
+  batchId?: string;
+}
+
+export interface ToolsNavigationTarget {
+  token: number;
+  tool: 'hub' | 'contracts' | 'projects' | 'stats';
+  projectFocus?: ProjectFocusTarget;
 }
 

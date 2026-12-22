@@ -273,7 +273,7 @@ export function VisualRefImageEditorModal({
       aria-modal="true"
       aria-label="Recortar encuadre y rotar imagen"
       onClick={() => !isProcessing && onClose()}
-      className="no-print fixed inset-0 z-[9999] flex items-center justify-center overflow-y-auto bg-zinc-950/70 p-4 backdrop-blur-[2px]"
+      className="no-print fixed inset-0 z-[10200] flex items-center justify-center overflow-y-auto bg-zinc-950/70 p-4 backdrop-blur-[2px]"
     >
       <div
         onClick={(e) => e.stopPropagation()}

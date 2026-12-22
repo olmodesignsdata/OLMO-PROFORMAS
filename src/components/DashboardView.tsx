@@ -1,4 +1,5 @@
 import {
+  ArrowLeft,
   BarChart2,
   BarChart3,
   ChevronDown,
@@ -44,8 +45,8 @@ import { mergeProformaHistoryRecords } from './HistoryView';
 import {
   getProformaFollowUpData,
   PIPELINE_STAGES,
-  SeguimientoTable,
 } from './SeguimientoTable';
+import { StatsCommercialTable } from './StatsCommercialTable';
 
 type CurrencyCode = 'USD' | 'CRC';
 type CurrencyFilterValue = 'ALL' | CurrencyCode;
@@ -90,6 +91,7 @@ interface DashboardViewProps {
   onGoToHistory: () => void;
   hasActiveProforma?: boolean;
   onGoToEditor: () => void;
+  onBackToHub?: () => void;
 }
 
 const MONTH_NAMES_SHORT_ES = [
@@ -221,35 +223,28 @@ export function DashboardView({
   records,
   remoteRecords,
   themeMode,
-  mainLogo,
-  translationOptions,
+  mainLogo: _mainLogo,
+  translationOptions: _translationOptions,
   hasAppsScriptUrl,
   isSyncingSheet,
   savingFollowUpKey,
   onSyncFromSheet,
   onGoToIntegration,
   onUpdateFollowUp,
-  onUpdateFollowUpBatch,
-  onFetchDrivePdfs,
-  driveCatalog,
-  isLoadingDriveCatalog,
-  driveCatalogError,
-  onRefreshDriveCatalog,
-  onLoadDriveSubfolder,
-  seguimientoFocusTarget,
-  onConsumeSeguimientoFocus,
+  onUpdateFollowUpBatch: _onUpdateFollowUpBatch,
+  onFetchDrivePdfs: _onFetchDrivePdfs,
+  driveCatalog: _driveCatalog,
+  isLoadingDriveCatalog: _isLoadingDriveCatalog,
+  driveCatalogError: _driveCatalogError,
+  onRefreshDriveCatalog: _onRefreshDriveCatalog,
+  onLoadDriveSubfolder: _onLoadDriveSubfolder,
+  seguimientoFocusTarget: _seguimientoFocusTarget,
+  onConsumeSeguimientoFocus: _onConsumeSeguimientoFocus,
   onGoToHistory,
   hasActiveProforma = false,
   onGoToEditor,
+  onBackToHub,
 }: DashboardViewProps) {
-  const seguimientoSectionRef = useRef<HTMLDivElement | null>(null);
-  useEffect(() => {
-    if (!seguimientoFocusTarget) return;
-    seguimientoSectionRef.current?.scrollIntoView({
-      behavior: 'smooth',
-      block: 'start',
-    });
-  }, [seguimientoFocusTarget]);
   const cardSurface =
     'rounded-xl border border-[#E3E1DA] bg-white shadow-[0_1px_3px_rgba(24,24,27,0.04)] dark:border-zinc-800 dark:bg-zinc-900 dark:shadow-none';
   const controlInputClass =
@@ -766,12 +761,22 @@ export function DashboardView({
   return (
     <div className="w-full space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
+        <div className="space-y-1.5">
+          {onBackToHub && (
+            <button
+              type="button"
+              onClick={onBackToHub}
+              className="inline-flex items-center gap-1.5 rounded-md border border-[#DCDAD3] bg-white px-2.5 py-1 text-xs font-semibold text-zinc-700 transition-colors hover:bg-zinc-100 cursor-pointer dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Volver a Inicio</span>
+            </button>
+          )}
           <h1 className="font-display text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
-            Seguimiento de Cotizaciones
+            Estadísticas y Control de Proformas
           </h1>
-          <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
-            Métricas de versiones definitivas, ventas ganadas/perdidas, filtros combinados y seguimiento comercial en PROFORMAS.
+          <p className="text-sm text-zinc-600 dark:text-zinc-400">
+            Indicadores comerciales, tablero Kanban del embudo de proformas, versiones definitivas y filtros combinados.
           </p>
         </div>
 
@@ -944,7 +949,7 @@ export function DashboardView({
                 </button>
 
                 {isClientMenuOpen && (
-                  <div className="absolute left-0 top-full z-40 mt-1 w-64 rounded-lg border border-[#DCDAD3] bg-white p-2 shadow-xl dark:border-zinc-700 dark:bg-zinc-900">
+                  <div className="absolute left-0 top-full z-[85] mt-1 w-64 rounded-lg border border-[#DCDAD3] bg-white p-2 shadow-xl dark:border-zinc-700 dark:bg-zinc-900">
                     <div className="mb-1.5 flex items-center justify-between gap-2">
                       <input
                         type="text"
@@ -1599,30 +1604,17 @@ export function DashboardView({
         </>
       )}
 
-      {/* Tabla de seguimiento comercial conectada a PROFORMAS */}
-      <div ref={seguimientoSectionRef}>
-        <SeguimientoTable
-          remoteRecords={remoteRecords}
-          localRecords={records}
-          mainLogo={mainLogo}
-          translationOptions={translationOptions}
-          hasAppsScriptUrl={hasAppsScriptUrl}
-          isSyncingSheet={isSyncingSheet}
-          savingRecordKey={savingFollowUpKey}
-          onSyncFromSheet={onSyncFromSheet}
-          onGoToIntegration={onGoToIntegration}
-          onUpdateFollowUp={onUpdateFollowUp}
-          onUpdateFollowUpBatch={onUpdateFollowUpBatch}
-          onFetchDrivePdfs={onFetchDrivePdfs}
-          driveCatalog={driveCatalog}
-          isLoadingDriveCatalog={isLoadingDriveCatalog}
-          driveCatalogError={driveCatalogError}
-          onRefreshDriveCatalog={onRefreshDriveCatalog}
-          onLoadDriveSubfolder={onLoadDriveSubfolder}
-          focusTarget={seguimientoFocusTarget}
-          onConsumeFocusTarget={onConsumeSeguimientoFocus}
-        />
-      </div>
+      {/* Tabla simplificada de estatus comercial y definitiva */}
+      <StatsCommercialTable
+        remoteRecords={remoteRecords}
+        localRecords={records}
+        hasAppsScriptUrl={hasAppsScriptUrl}
+        isSyncingSheet={isSyncingSheet}
+        savingRecordKey={savingFollowUpKey}
+        onSyncFromSheet={onSyncFromSheet}
+        onGoToIntegration={onGoToIntegration}
+        onUpdateFollowUp={onUpdateFollowUp}
+      />
     </div>
   );
 }

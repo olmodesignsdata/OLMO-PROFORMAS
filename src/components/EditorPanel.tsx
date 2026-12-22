@@ -144,6 +144,11 @@ interface EditorPanelProps {
   productTemplates: ProductTemplate[];
   savedClients: SavedClient[];
   savedProjects?: string[];
+  projectRecords?: Array<{
+    idProyecto: string;
+    nombre: string;
+    ubicacion: string;
+  }>;
   onRegisterProject?: (name: string) => void;
   onChange: (updater: (prev: ProformaData) => ProformaData) => void;
   onSyncNextConsecutivo: () => void;
@@ -224,8 +229,7 @@ export function EditorPanel({
   sheetsConfig,
   productTemplates,
   savedClients,
-  savedProjects = [],
-  onRegisterProject,
+  projectRecords = [],
   onChange,
   onSyncNextConsecutivo,
   onSaveCompanyDefaults,
@@ -789,36 +793,74 @@ export function EditorPanel({
   const showProductImageColumn = resolveShowProductImageColumn(data);
   const effectiveMainLogo = mainLogo?.dataUrl ? mainLogo : DEFAULT_OLMO_MAIN_LOGO;
 
+  const projectRecordByKey = useMemo(() => {
+    const map = new Map<
+      string,
+      { idProyecto: string; nombre: string; ubicacion: string }
+    >();
+    projectRecords.forEach((rec) => {
+      const name = String(rec?.nombre ?? '').trim();
+      if (!name) return;
+      const key = normalizeProductSearchText(name);
+      if (!map.has(key)) {
+        map.set(key, {
+          idProyecto: rec.idProyecto,
+          nombre: name,
+          ubicacion: String(rec.ubicacion ?? '').trim(),
+        });
+      }
+    });
+    return map;
+  }, [projectRecords]);
+
   const projectSuggestionsList = useMemo(() => {
     const dedup = new Map<string, string>();
-    savedProjects.forEach((raw) => {
-      const trimmed = String(raw ?? '').trim();
+    projectRecords.forEach((rec) => {
+      const trimmed = String(rec?.nombre ?? '').trim();
       if (!trimmed) return;
       const key = normalizeProductSearchText(trimmed);
-      if (!dedup.has(key)) {
-        dedup.set(key, trimmed);
-      }
+      if (!dedup.has(key)) dedup.set(key, trimmed);
     });
     return Array.from(dedup.values()).sort((a, b) =>
       a.localeCompare(b, 'es', { sensitivity: 'base' })
     );
-  }, [savedProjects]);
+  }, [projectRecords]);
+
+  const applySelectedProjectSuggestion = (projName: string) => {
+    const matched = projectRecordByKey.get(
+      normalizeProductSearchText(projName)
+    );
+    // Snapshot copy: store literal text values on the proforma so future project edits never mutate older proformas
+    const snapshotNombre = String(matched?.nombre ?? projName).trim();
+    const snapshotUbicacion = matched
+      ? String(matched.ubicacion ?? '').trim()
+      : undefined;
+    onChange((prev) => ({
+      ...prev,
+      clientProject: {
+        ...prev.clientProject,
+        proyecto: snapshotNombre,
+        ...(snapshotUbicacion !== undefined
+          ? { ubicacion: snapshotUbicacion }
+          : {}),
+      },
+    }));
+    setShowProjectSuggestions(false);
+  };
 
   const filteredProjectSuggestions = useMemo(() => {
     const q = normalizeProductSearchText(data.clientProject.proyecto);
     if (!q) return projectSuggestionsList.slice(0, 30);
     return projectSuggestionsList
-      .filter((proj) => normalizeProductSearchText(proj).includes(q))
+      .filter((proj) => {
+        const rec = projectRecordByKey.get(normalizeProductSearchText(proj));
+        const haystack = rec
+          ? `${proj} ${rec.ubicacion} ${rec.idProyecto}`
+          : proj;
+        return normalizeProductSearchText(haystack).includes(q);
+      })
       .slice(0, 30);
-  }, [projectSuggestionsList, data.clientProject.proyecto]);
-
-  const hasExactProjectMatch = useMemo(() => {
-    const q = normalizeProductSearchText(data.clientProject.proyecto);
-    if (!q) return true;
-    return projectSuggestionsList.some(
-      (proj) => normalizeProductSearchText(proj) === q
-    );
-  }, [projectSuggestionsList, data.clientProject.proyecto]);
+  }, [projectSuggestionsList, projectRecordByKey, data.clientProject.proyecto]);
 
   useEffect(() => {
     return () => {
@@ -2896,7 +2938,7 @@ export function EditorPanel({
                     </label>
                     {projectSuggestionsList.length > 0 && (
                       <span className="text-[10.5px] text-zinc-400 dark:text-zinc-500 tabular-nums">
-                        {projectSuggestionsList.length} guardado(s)
+                        {projectSuggestionsList.length} en Control de Proyectos
                       </span>
                     )}
                   </div>
@@ -2905,7 +2947,7 @@ export function EditorPanel({
                       id="proyecto-input"
                       type="text"
                       autoComplete="off"
-                      placeholder="Buscar existente o escribir nombre del proyecto..."
+                      placeholder="Buscar proyecto de CONTROL_PROYECTOS..."
                       value={data.clientProject.proyecto}
                       onFocus={() => {
                         if (projectBlurTimerRef.current !== null) {
@@ -2915,10 +2957,6 @@ export function EditorPanel({
                         setShowProjectSuggestions(true);
                       }}
                       onBlur={() => {
-                        const trimmed = data.clientProject.proyecto.trim();
-                        if (trimmed) {
-                          onRegisterProject?.(trimmed);
-                        }
                         projectBlurTimerRef.current = window.setTimeout(() => {
                           setShowProjectSuggestions(false);
                         }, 160);
@@ -2937,10 +2975,9 @@ export function EditorPanel({
                           data.clientProject.proyecto.trim()
                         ) {
                           e.preventDefault();
-                          const chosen = filteredProjectSuggestions[0];
-                          updateClientProject('proyecto', chosen);
-                          onRegisterProject?.(chosen);
-                          setShowProjectSuggestions(false);
+                          applySelectedProjectSuggestion(
+                            filteredProjectSuggestions[0]
+                          );
                         }
                       }}
                       className={`${inputClass} pr-8`}
@@ -2948,7 +2985,7 @@ export function EditorPanel({
                     <button
                       type="button"
                       tabIndex={-1}
-                      aria-label="Mostrar lista de proyectos guardados"
+                      aria-label="Mostrar lista de proyectos de CONTROL_PROYECTOS"
                       onMouseDown={(e) => {
                         e.preventDefault();
                         setShowProjectSuggestions((prev) => !prev);
@@ -2958,37 +2995,26 @@ export function EditorPanel({
                       <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
 
-                    {showProjectSuggestions &&
-                      (filteredProjectSuggestions.length > 0 ||
-                        (data.clientProject.proyecto.trim() &&
-                          !hasExactProjectMatch)) && (
-                        <div className="absolute left-0 right-0 z-30 mt-1 max-h-52 overflow-y-auto rounded-md border border-[#DCDAD3] bg-white py-1 shadow-lg dark:border-zinc-700 dark:bg-zinc-900">
-                          {data.clientProject.proyecto.trim() &&
-                            !hasExactProjectMatch && (
-                              <button
-                                type="button"
-                                onMouseDown={(e) => {
-                                  e.preventDefault();
-                                  const clean =
-                                    data.clientProject.proyecto.trim();
-                                  updateClientProject('proyecto', clean);
-                                  onRegisterProject?.(clean);
-                                  setShowProjectSuggestions(false);
-                                  flashBanner(
-                                    `Proyecto "${clean}" guardado en el directorio.`
-                                  );
-                                }}
-                                className="flex w-full items-center justify-between gap-2 border-b border-[#F0EFEA] px-3 py-1.5 text-left text-xs font-semibold text-[#8C5A32] hover:bg-zinc-50 dark:border-zinc-800 dark:text-amber-400 dark:hover:bg-zinc-800 cursor-pointer"
-                              >
-                                <span className="truncate">
-                                  + Usar y guardar &ldquo;
-                                  {data.clientProject.proyecto.trim()}&rdquo;
-                                </span>
-                              </button>
-                            )}
+                    {showProjectSuggestions && (
+                        <div className="absolute left-0 right-0 z-[85] mt-1 max-h-56 overflow-y-auto rounded-md border border-[#DCDAD3] bg-white py-1 shadow-xl dark:border-zinc-700 dark:bg-zinc-900">
+                          {projectSuggestionsList.length === 0 ? (
+                            <div className="px-3 py-2 text-[11px] text-zinc-500 dark:text-zinc-400">
+                              Sin proyectos en CONTROL_PROYECTOS todavía. Créalos en Base de Datos &gt; Proyectos.
+                            </div>
+                          ) : filteredProjectSuggestions.length === 0 ? (
+                            <div className="px-3 py-2 text-[11px] text-zinc-500 dark:text-zinc-400">
+                              Sin coincidencias en CONTROL_PROYECTOS. Para crear uno nuevo ve a{' '}
+                              <strong className="text-zinc-700 dark:text-zinc-200">
+                                Base de Datos &gt; Proyectos
+                              </strong>
+                              .
+                            </div>
+                          ) : null}
                           {filteredProjectSuggestions.map((proj) => {
+                            const normKey = normalizeProductSearchText(proj);
+                            const matchedRec = projectRecordByKey.get(normKey);
                             const isCurrent =
-                              normalizeProductSearchText(proj) ===
+                              normKey ===
                               normalizeProductSearchText(
                                 data.clientProject.proyecto
                               );
@@ -2998,9 +3024,7 @@ export function EditorPanel({
                                 type="button"
                                 onMouseDown={(e) => {
                                   e.preventDefault();
-                                  updateClientProject('proyecto', proj);
-                                  onRegisterProject?.(proj);
-                                  setShowProjectSuggestions(false);
+                                  applySelectedProjectSuggestion(proj);
                                 }}
                                 className={`flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left text-xs transition-colors cursor-pointer ${
                                   isCurrent
@@ -3008,7 +3032,14 @@ export function EditorPanel({
                                     : 'text-zinc-700 hover:bg-zinc-50 dark:text-zinc-200 dark:hover:bg-zinc-800'
                                 }`}
                               >
-                                <span className="truncate">{proj}</span>
+                                <div className="min-w-0 flex-1">
+                                  <p className="truncate">{proj}</p>
+                                  {matchedRec?.ubicacion && (
+                                    <p className="truncate text-[10.5px] font-normal text-zinc-500 dark:text-zinc-400">
+                                      {matchedRec.ubicacion}
+                                    </p>
+                                  )}
+                                </div>
                                 {isCurrent && (
                                   <Check
                                     className="h-3.5 w-3.5 shrink-0 text-[#8C5A32] dark:text-amber-400"
@@ -6715,7 +6746,7 @@ export function EditorPanel({
           role="dialog"
           aria-modal="true"
           aria-labelledby="clear-section-modal-title"
-          className="no-print fixed inset-0 z-50 flex items-center justify-center bg-zinc-900/45 p-4 backdrop-blur-[1px] dark:bg-black/70"
+          className="no-print fixed inset-0 z-[150] flex items-center justify-center bg-zinc-900/45 p-4 backdrop-blur-[1px] dark:bg-black/70"
           onClick={() => setPendingClearSection(null)}
         >
           <div

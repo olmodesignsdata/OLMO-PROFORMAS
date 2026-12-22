@@ -17,7 +17,7 @@ export function BlockingLoadingOverlay({
       aria-live="assertive"
       aria-busy="true"
       onClick={(e) => e.stopPropagation()}
-      className="no-print fixed inset-0 z-[90] flex items-center justify-center bg-zinc-950/60 p-4 backdrop-blur-[2px]"
+      className="no-print fixed inset-0 z-[10500] flex items-center justify-center bg-zinc-950/60 p-4 backdrop-blur-[2px]"
     >
       <div className="flex w-full max-w-sm flex-col items-center gap-3 rounded-2xl border border-[#E5E4DF] bg-white px-8 py-7 text-center shadow-2xl dark:border-zinc-700 dark:bg-zinc-900">
         <Loader2

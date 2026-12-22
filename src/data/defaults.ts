@@ -27,6 +27,9 @@ export const CONTRATOS_WEBAPP_URL =
 
 export const DEFAULT_CONTRACTS_APPS_SCRIPT_URL = CONTRATOS_WEBAPP_URL;
 
+export const CONTROL_PROYECTOS_WEBAPP_URL =
+  'https://script.google.com/macros/s/AKfycbxWFa0_TGBzfSRSZrdAO_XQJSMvBKoErsj-Na3aehG1SWQ3P0CzHvWQPEX16du-4uy1AA/exec';
+
 export const DEFAULT_PROFORMAS_SHEET_URL =
   'https://docs.google.com/spreadsheets/d/18WAp3TD160gmYBA8L1q58Iw8-zb1V1gokJsTdnDWstQ/edit';
 export const DEFAULT_CLIENTS_SHEET_URL =
@@ -35,6 +38,8 @@ export const DEFAULT_SPECS_SHEET_URL =
   'https://docs.google.com/spreadsheets/d/1Sosw-nl5Nx_W2i1a-4TUmu97lxn2NrnFNnr6I1RQNqs/edit';
 export const DEFAULT_CONTRACTS_SHEET_URL =
   'https://docs.google.com/spreadsheets/d/1ma4bd0UhRdwdy0KTVonxic__e-h39ocWOY0OJtvKV_8/edit?usp=sharing';
+export const CONTROL_PROYECTOS_SHEET_URL =
+  'https://docs.google.com/spreadsheets/d/1yYPMXTiQfxagy3pPpRXEozJSIlJtvCHvL1MnOof7U5s/edit?gid=0#gid=0';
 
 export const DEFAULT_NOTAS_FINALES =
   'Para formalizar la orden de producción, sírvase remitir esta proforma firmada junto con el comprobante del primer pago al agente de ventas asigando';

@@ -149,7 +149,7 @@ export function PdfExportDriveModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="pdf-export-drive-modal-title"
-      className="no-print fixed inset-0 z-50 flex items-center justify-center bg-zinc-900/55 p-3 sm:p-4 backdrop-blur-[1px] dark:bg-black/75"
+      className="no-print fixed inset-0 z-[120] flex items-center justify-center bg-zinc-900/55 p-3 sm:p-4 backdrop-blur-[1px] dark:bg-black/75"
     >
       <div className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-[#E5E4DF] bg-white shadow-2xl dark:border-zinc-700 dark:bg-zinc-900">
         {/* Header */}

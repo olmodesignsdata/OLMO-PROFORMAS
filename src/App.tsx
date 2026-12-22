@@ -26,11 +26,11 @@ import {
   ClientDraftPayload,
   ClientsImportSummary,
   ClientsView,
+  DatabaseSectionTab,
   SaveSpecTemplateOptions,
   SaveTerminoTemplateOptions,
 } from './components/ClientsView';
 import { BlockingLoadingOverlay } from './components/BlockingLoadingOverlay';
-import { DashboardView } from './components/DashboardView';
 import { EditorPanel } from './components/EditorPanel';
 import { HistoryView, mergeProformaHistoryRecords } from './components/HistoryView';
 import { ImportFromSheetModal } from './components/ImportFromSheetModal';
@@ -50,8 +50,9 @@ import {
   PreviewZoomControls,
 } from './components/PreviewZoomControls';
 import { ProformaPreview } from './components/ProformaPreview';
-import { ToolsHubView } from './components/ToolsHubView';
-import { TopBar } from './components/TopBar';
+import { ProjectsSubView } from './components/ProjectsControlWorkspace';
+import { ActiveToolModule, ToolsHubView } from './components/ToolsHubView';
+import { SecondaryNavItem, TopBar } from './components/TopBar';
 import {
   createEmptyProductLine,
   createInitialProforma,
@@ -84,13 +85,14 @@ import {
   ProformaData,
   ProformaFollowUpData,
   ProformaType,
+  ProjectRecord,
   SavedClient,
   SavedProformaRecord,
-  SeguimientoFocusTarget,
   SheetShortcutUrls,
   TableColumnWidths,
   TerminoTemplate,
   ThemeMode,
+  ToolsNavigationTarget,
   VisualReferenceItem,
   VisualReferenceSize,
   WorkspaceLayoutMode,
@@ -171,7 +173,9 @@ import {
   loadSavedCompanyDefaults,
   loadSavedProformas,
   loadSavedProjects,
+  loadSavedProjectsCache,
   loadSheetShortcutUrls,
+  replaceSavedProjectsCache,
   loadTerminosTemplatesCache,
   loadThemeMode,
   normalizeProjectDirectoryList,
@@ -742,7 +746,7 @@ export default function App() {
   const [translationOptions, setTranslationOptions] =
     useState<DocumentTranslationOptions>(() => loadDocumentLanguagePrefs());
   const [activeSection, setActiveSection] = useState<AppSection>(() =>
-    loadAuthState().isAuthenticated ? 'history' : 'auth'
+    loadAuthState().isAuthenticated ? 'tools' : 'auth'
   );
   const [editorTab, setEditorTab] = useState<EditorTab>('cliente');
   const [editorScrollByTab, setEditorScrollByTab] = useState<
@@ -797,8 +801,31 @@ export default function App() {
   const [driveCatalogError, setDriveCatalogError] = useState<string | null>(
     null
   );
-  const [pendingSeguimientoFocus, setPendingSeguimientoFocus] =
-    useState<SeguimientoFocusTarget | null>(null);
+  const [projectsCache, setProjectsCache] = useState<ProjectRecord[]>(() =>
+    loadSavedProjectsCache()
+  );
+  const [pendingToolsTarget, setPendingToolsTarget] =
+    useState<ToolsNavigationTarget | null>(null);
+  const [homeResetToken, setHomeResetToken] = useState(0);
+  const [activeToolModule, setActiveToolModule] =
+    useState<ActiveToolModule>('hub');
+  const [proformasNavContext, setProformasNavContext] = useState(false);
+  const [activeDatabaseTab, setActiveDatabaseTab] =
+    useState<DatabaseSectionTab>('clientes');
+  const [activeProjectsSubView, setActiveProjectsSubView] =
+    useState<ProjectsSubView>('db');
+  const [pendingProjectsSubView, setPendingProjectsSubView] = useState<{
+    token: number;
+    view: ProjectsSubView;
+  } | null>(null);
+  const [pendingDatabaseTab, setPendingDatabaseTab] = useState<{
+    tab: DatabaseSectionTab;
+    token: number;
+  } | null>(null);
+  const handleProjectsCacheChange = useCallback((next: ProjectRecord[]) => {
+    const sorted = replaceSavedProjectsCache(next);
+    setProjectsCache(sorted);
+  }, []);
   const [isUploadingPdfToDrive, setIsUploadingPdfToDrive] = useState(false);
   const [isMutatingDatabaseSheet, setIsMutatingDatabaseSheet] = useState(false);
   const [foregroundHistorySyncCount, setForegroundHistorySyncCount] =
@@ -1274,28 +1301,59 @@ export default function App() {
     }, 3800);
   }, []);
 
-  const handleSelectSection = useCallback((nextSection: AppSection) => {
+  const handleSelectSection = useCallback(
+    (nextSection: AppSection) => {
+      if (!latestIsAuthenticatedRef.current) {
+        setActiveSection('auth');
+        return;
+      }
+      let targetSection: AppSection =
+        nextSection === 'auth'
+          ? 'tools'
+          : nextSection === 'dashboard'
+            ? 'tools'
+            : nextSection;
+      if (targetSection === 'tools') {
+        setProformasNavContext(false);
+      } else if (
+        targetSection === 'history' ||
+        targetSection === 'editor' ||
+        targetSection === 'preview'
+      ) {
+        setProformasNavContext(true);
+      }
+      if (
+        !latestIsProformaConfirmedRef.current &&
+        (targetSection === 'editor' || targetSection === 'preview')
+      ) {
+        showToast(
+          'Selecciona o crea una proforma antes de abrir Editor o Vista Previa.',
+          true
+        );
+        targetSection = 'history';
+      }
+      setActiveSection(targetSection);
+      if (
+        (targetSection === 'tools' || targetSection === 'history') &&
+        latestCloudConfigRef.current.webhookUrl.trim() &&
+        Date.now() - lastSectionSyncAtRef.current > 4000
+      ) {
+        lastSectionSyncAtRef.current = Date.now();
+        void syncHistoryFromSheetRef.current?.(true);
+      }
+    },
+    [showToast]
+  );
+
+  const handleGoHome = useCallback(() => {
     if (!latestIsAuthenticatedRef.current) {
       setActiveSection('auth');
       return;
     }
-    let targetSection: AppSection =
-      nextSection === 'auth' ? 'history' : nextSection;
-    if (
-      !latestIsProformaConfirmedRef.current &&
-      (targetSection === 'editor' || targetSection === 'preview')
-    ) {
-      targetSection = 'history';
-    }
-    setActiveSection(targetSection);
-    if (
-      (targetSection === 'dashboard' || targetSection === 'history') &&
-      latestCloudConfigRef.current.webhookUrl.trim() &&
-      Date.now() - lastSectionSyncAtRef.current > 4000
-    ) {
-      lastSectionSyncAtRef.current = Date.now();
-      void syncHistoryFromSheetRef.current?.(true);
-    }
+    setProformasNavContext(false);
+    setActiveToolModule('hub');
+    setHomeResetToken((n) => n + 1);
+    setActiveSection('tools');
   }, []);
 
   const handleLoginSuccess = useCallback(
@@ -1303,7 +1361,10 @@ export default function App() {
       const nextAuth = saveAuthLogin(rememberOnDevice);
       setAuthState(nextAuth);
       latestIsAuthenticatedRef.current = true;
-      setActiveSection('history');
+      setProformasNavContext(false);
+      setActiveToolModule('hub');
+      setHomeResetToken((n) => n + 1);
+      setActiveSection('tools');
       showToast(
         rememberOnDevice
           ? 'Sesión iniciada y guardada permanentemente en este equipo.'
@@ -3874,7 +3935,7 @@ export default function App() {
       const parsed = parseProformaFromJsonInput(text, 1);
       if (!parsed) {
         showToast(
-          'El archivo seleccionado no contiene una proforma válida de OLMO Proformas (.json).',
+          'El archivo seleccionado no contiene una proforma válida de OLMO APP (.json).',
           true
         );
         return;
@@ -5225,16 +5286,33 @@ export default function App() {
 
   const handleActivateNotification = useCallback(
     (notif: AppNotification) => {
+      if (notif.targetProjectId) {
+        const focusToken = Date.now() + Math.random();
+        setProformasNavContext(false);
+        setActiveToolModule('projects');
+        setActiveSection('tools');
+        setPendingToolsTarget({
+          token: focusToken,
+          tool: 'projects',
+          projectFocus: {
+            token: focusToken,
+            projectId: notif.targetProjectId,
+            tab: notif.targetActionId ? 'acciones' : 'recordatorios',
+            ...(notif.targetActionId ? { actionId: notif.targetActionId } : {}),
+            ...(notif.targetReminderId
+              ? { reminderId: notif.targetReminderId }
+              : {}),
+          },
+        });
+        return;
+      }
       if (notif.targetRecordKey) {
-        setActiveSection('dashboard');
-        setPendingSeguimientoFocus({
+        setProformasNavContext(false);
+        setActiveToolModule('stats');
+        setActiveSection('tools');
+        setPendingToolsTarget({
           token: Date.now() + Math.random(),
-          recordKey: notif.targetRecordKey,
-          tab: notif.targetActionId ? 'acciones' : 'recordatorios',
-          ...(notif.targetActionId ? { actionId: notif.targetActionId } : {}),
-          ...(notif.targetReminderId
-            ? { reminderId: notif.targetReminderId }
-            : {}),
+          tool: 'stats',
         });
         return;
       }
@@ -5244,6 +5322,218 @@ export default function App() {
     },
     [handleSelectSection]
   );
+
+  const isHomeActive =
+    (activeSection === 'tools' || activeSection === 'dashboard') &&
+    activeToolModule === 'hub';
+
+  const secondaryNavConfig = useMemo<{
+    ariaLabel: string;
+    items: SecondaryNavItem[];
+  }>(() => {
+    if (!authState.isAuthenticated) {
+      return { ariaLabel: 'Navegación de módulo', items: [] };
+    }
+
+    if (activeSection === 'tools' || activeSection === 'dashboard') {
+      if (activeToolModule === 'hub') {
+        return { ariaLabel: 'Navegación de módulo', items: [] };
+      }
+      if (activeToolModule === 'projects') {
+        return {
+          ariaLabel: 'Sub-navegación de Control de Proyectos',
+          items: [
+            {
+              id: 'proj-db',
+              label: 'BASE DE DATOS',
+              isActive: activeProjectsSubView === 'db',
+              onClick: () =>
+                setPendingProjectsSubView({
+                  token: Date.now() + Math.random(),
+                  view: 'db',
+                }),
+            },
+            {
+              id: 'proj-timeline',
+              label: 'CRONOGRAMA ANUAL',
+              isActive: activeProjectsSubView === 'timeline',
+              onClick: () =>
+                setPendingProjectsSubView({
+                  token: Date.now() + Math.random(),
+                  view: 'timeline',
+                }),
+            },
+            {
+              id: 'proj-reminders',
+              label: 'RECORDATORIOS',
+              isActive: activeProjectsSubView === 'reminders',
+              onClick: () =>
+                setPendingProjectsSubView({
+                  token: Date.now() + Math.random(),
+                  view: 'reminders',
+                }),
+            },
+          ],
+        };
+      }
+      if (activeToolModule === 'contracts') {
+        return {
+          ariaLabel: 'Sub-navegación de Contratos',
+          items: [
+            {
+              id: 'contracts-main',
+              label: 'CONTRATOS',
+              isActive: true,
+              onClick: () => {},
+            },
+          ],
+        };
+      }
+      if (activeToolModule === 'stats') {
+        return {
+          ariaLabel: 'Sub-navegación de Estadísticas y Control de Proformas',
+          items: [
+            {
+              id: 'stats-main',
+              label: 'ESTADÍSTICAS Y CONTROL DE PROFORMAS',
+              isActive: true,
+              onClick: () => {},
+            },
+          ],
+        };
+      }
+      return { ariaLabel: 'Navegación de módulo', items: [] };
+    }
+
+    if (activeSection === 'integration') {
+      return {
+        ariaLabel: 'Sub-navegación de Integración',
+        items: [
+          {
+            id: 'integration-main',
+            label: 'INTEGRACIÓN',
+            isActive: true,
+            onClick: () => handleSelectSection('integration'),
+          },
+        ],
+      };
+    }
+
+    if (
+      proformasNavContext ||
+      activeSection === 'history' ||
+      activeSection === 'editor' ||
+      activeSection === 'preview'
+    ) {
+      return {
+        ariaLabel: 'Sub-navegación de Proformas',
+        items: [
+          {
+            id: 'history',
+            label: 'PROFORMAS',
+            isActive: activeSection === 'history',
+            onClick: () => handleSelectSection('history'),
+          },
+          {
+            id: 'clients',
+            label: 'BASE DE DATOS',
+            isActive: activeSection === 'clients',
+            onClick: () => handleSelectSection('clients'),
+          },
+          {
+            id: 'editor',
+            label: 'EDITOR',
+            isActive: activeSection === 'editor',
+            isLocked: !isProformaConfirmed,
+            title: isProformaConfirmed
+              ? 'Abrir Editor de proforma'
+              : 'Selecciona o crea una proforma primero para abrir Editor',
+            onClick: () => handleSelectSection('editor'),
+          },
+          {
+            id: 'preview',
+            label: 'VISTA PREVIA',
+            isActive: activeSection === 'preview',
+            isLocked: !isProformaConfirmed,
+            title: isProformaConfirmed
+              ? 'Abrir Vista Previa de proforma'
+              : 'Selecciona o crea una proforma primero para abrir Vista Previa',
+            onClick: () => handleSelectSection('preview'),
+          },
+          ...(showIntegrationTab
+            ? [
+                {
+                  id: 'integration',
+                  label: 'INTEGRACIÓN',
+                  isActive: false,
+                  onClick: () => handleSelectSection('integration'),
+                },
+              ]
+            : []),
+        ],
+      };
+    }
+
+    if (activeSection === 'clients') {
+      return {
+        ariaLabel: 'Sub-navegación de Base de Datos',
+        items: [
+          {
+            id: 'db-clientes',
+            label: 'CLIENTES',
+            isActive: activeDatabaseTab === 'clientes',
+            onClick: () =>
+              setPendingDatabaseTab({
+                tab: 'clientes',
+                token: Date.now() + Math.random(),
+              }),
+          },
+          {
+            id: 'db-proyectos',
+            label: 'PROYECTOS',
+            isActive: activeDatabaseTab === 'proyectos',
+            onClick: () =>
+              setPendingDatabaseTab({
+                tab: 'proyectos',
+                token: Date.now() + Math.random(),
+              }),
+          },
+          {
+            id: 'db-terminos',
+            label: 'TÉRMINOS Y CONDICIONES',
+            isActive: activeDatabaseTab === 'terminos',
+            onClick: () =>
+              setPendingDatabaseTab({
+                tab: 'terminos',
+                token: Date.now() + Math.random(),
+              }),
+          },
+          {
+            id: 'db-especificaciones',
+            label: 'ESPECIFICACIONES TÉCNICAS',
+            isActive: activeDatabaseTab === 'especificaciones',
+            onClick: () =>
+              setPendingDatabaseTab({
+                tab: 'especificaciones',
+                token: Date.now() + Math.random(),
+              }),
+          },
+        ],
+      };
+    }
+
+    return { ariaLabel: 'Navegación de módulo', items: [] };
+  }, [
+    authState.isAuthenticated,
+    activeSection,
+    activeToolModule,
+    activeProjectsSubView,
+    activeDatabaseTab,
+    proformasNavContext,
+    isProformaConfirmed,
+    showIntegrationTab,
+    handleSelectSection,
+  ]);
 
   const appNotifications = useMemo<AppNotification[]>(() => {
     const items: AppNotification[] = [];
@@ -5467,11 +5757,47 @@ export default function App() {
           message: `${rem.text} — ${clienteName} (${formatDateSpanish(rem.dueDate)}${timePart})`,
           createdAt: rem.createdAt || nowIso,
           read: false,
-          actionSection: 'dashboard',
-          actionLabel: linkedAction ? 'Ir a la acción' : 'Ir al recordatorio',
+          actionSection: 'tools',
+          targetTool: 'stats',
+          actionLabel: 'Ir a Estadísticas',
           targetRecordKey: seguimientoKey,
           targetReminderId: rem.id,
           ...(linkedAction ? { targetActionId: linkedAction.id } : {}),
+        });
+      });
+    });
+
+    projectsCache.forEach((proj) => {
+      const actions = proj.seguimiento?.actions ?? [];
+      (proj.seguimiento?.reminders ?? []).forEach((rem) => {
+        const bellKind = shouldTriggerFollowUpBell(rem, nowTick);
+        if (!bellKind) return;
+        const isOverdue = bellKind === 'overdue';
+        const isToday = bellKind === 'today';
+        const timePart = rem.dueTime ? ` · ${rem.dueTime}` : '';
+        const linkedAction = actions.find(
+          (a) =>
+            (rem.actionId && a.id === rem.actionId) ||
+            a.reminderId === rem.id
+        );
+        items.push({
+          id: `proj-rem-${proj.idProyecto}-${rem.id}-${bellKind}`,
+          kind: isOverdue ? 'error' : isToday ? 'warning' : 'reminder',
+          source: 'system',
+          title: isOverdue
+            ? `Recordatorio vencido · Proyecto ${proj.idProyecto}`
+            : isToday
+              ? `Recordatorio para hoy · Proyecto ${proj.idProyecto}`
+              : `Recordatorio mañana (día antes) · Proyecto ${proj.idProyecto}`,
+          message: `${rem.text} — ${proj.nombre}${rem.dueDate ? ` (${formatDateSpanish(rem.dueDate)}${timePart})` : ''}`,
+          createdAt: rem.createdAt || nowIso,
+          read: false,
+          actionSection: 'tools',
+          targetTool: 'projects',
+          targetProjectId: proj.idProyecto,
+          targetReminderId: rem.id,
+          ...(linkedAction ? { targetActionId: linkedAction.id } : {}),
+          actionLabel: linkedAction ? 'Ir a la acción' : 'Ir al proyecto',
         });
       });
     });
@@ -5495,6 +5821,7 @@ export default function App() {
     proforma.clientProject.proyecto,
     history,
     remoteHistory,
+    projectsCache,
     cloudConfig.lastStatus,
     cloudConfig.lastMessage,
     cloudConfig.aranLastStatus,
@@ -5587,6 +5914,10 @@ export default function App() {
       <TopBar
         activeSection={activeSection}
         onSelectSection={handleSelectSection}
+        onGoHome={handleGoHome}
+        isHomeActive={isHomeActive}
+        secondaryNavItems={secondaryNavConfig.items}
+        secondaryNavAriaLabel={secondaryNavConfig.ariaLabel}
         onDownloadPDF={() => void handleDownloadPDF()}
         onSendToSheet={() => void handleSendProformaToSheet()}
         onImportDraftFile={(file) => void handleImportDraftFile(file)}
@@ -5633,7 +5964,7 @@ export default function App() {
         <div
           role="status"
           aria-live="polite"
-          className="no-print fixed bottom-5 right-5 z-40 flex max-w-md items-center gap-2.5 rounded-lg border border-[#E5E4DF] bg-white px-4 py-3 text-xs font-medium text-zinc-900 shadow-lg dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+          className="no-print fixed bottom-5 right-5 z-[11000] flex max-w-md items-center gap-2.5 rounded-lg border border-[#E5E4DF] bg-white px-4 py-3 text-xs font-medium text-zinc-900 shadow-lg dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
         >
           <CheckCircle2
             className={`h-4 w-4 shrink-0 ${
@@ -5940,10 +6271,12 @@ export default function App() {
                   savedClients={savedClients}
                   savedProjects={normalizeProjectDirectoryList([
                     ...savedProjects,
+                    ...projectsCache.map((p) => p.nombre),
                     ...history.map((r) => r.data.clientProject.proyecto),
                     ...remoteHistory.map((r) => r.data.clientProject.proyecto),
                     isProformaConfirmed ? proforma.clientProject.proyecto : '',
                   ])}
+                  projectRecords={projectsCache}
                   onRegisterProject={(name) =>
                     setSavedProjects(registerSavedProject(name))
                   }
@@ -6143,6 +6476,26 @@ export default function App() {
             onSyncSpecsAndTerminos={() => handleSyncAranTemplates(false)}
             onSaveTerminoTemplate={handleSaveTerminoTemplate}
             onSaveSpecTemplate={handleSaveSpecTemplate}
+            projects={projectsCache}
+            onProjectsChange={handleProjectsCacheChange}
+            onOpenProjectInControl={(projectId) => {
+              const token = Date.now() + Math.random();
+              setProformasNavContext(false);
+              setActiveToolModule('projects');
+              setActiveSection('tools');
+              setPendingToolsTarget({
+                token,
+                tool: 'projects',
+                projectFocus: {
+                  token,
+                  projectId,
+                  tab: 'semanas',
+                },
+              });
+            }}
+            initialTabRequest={pendingDatabaseTab}
+            onConsumeInitialTabRequest={() => setPendingDatabaseTab(null)}
+            onActiveBlockChange={setActiveDatabaseTab}
           />
         )}
 
@@ -6187,57 +6540,72 @@ export default function App() {
           />
         )}
 
-        {authState.isAuthenticated && activeSection === 'dashboard' && (
-          <DashboardView
-            records={history}
-            remoteRecords={remoteHistory}
-            themeMode={themeMode}
-            mainLogo={mainLogo}
-            translationOptions={translationOptions}
-            hasAppsScriptUrl={Boolean(cloudConfig.webhookUrl.trim())}
-            isSyncingSheet={isSyncingRemoteHistory}
-            savingFollowUpKey={savingFollowUpKey}
-            onSyncFromSheet={() => void handleSyncHistoryFromSheet(false)}
-            onGoToIntegration={() => {
-              setShowIntegrationTab(true);
-              saveIntegrationTabEnabled(true);
-              setActiveSection('integration');
-            }}
-            onUpdateFollowUp={handleUpdateProformaFollowUp}
-            onUpdateFollowUpBatch={handleUpdateProformaFollowUpBatch}
-            onFetchDrivePdfs={handleFetchDrivePdfs}
-            driveCatalog={driveCatalog}
-            isLoadingDriveCatalog={isLoadingDriveCatalog}
-            driveCatalogError={driveCatalogError}
-            onRefreshDriveCatalog={(forceRefresh) =>
-              void handleRefreshDriveCatalog(forceRefresh)
-            }
-            onLoadDriveSubfolder={handleLoadDriveSubfolder}
-            seguimientoFocusTarget={pendingSeguimientoFocus}
-            onConsumeSeguimientoFocus={() => setPendingSeguimientoFocus(null)}
-            onOpenRecord={handleOpenRecord}
-            onGoToHistory={() => setActiveSection('history')}
-            hasActiveProforma={isProformaConfirmed}
-            onGoToEditor={() => setActiveSection('editor')}
-          />
-        )}
-
-        {authState.isAuthenticated && activeSection === 'tools' && (
-          <ToolsHubView
-            proforma={proforma}
-            isProformaConfirmed={isProformaConfirmed}
-            history={history}
-            remoteHistory={remoteHistory}
-            companyDefaults={loadSavedCompanyDefaults()}
-            mainLogo={mainLogo}
-            defaultFooterLogos={
-              activeProformaFooterLogos.length > 0
-                ? activeProformaFooterLogos
-                : loadFooterLogos()
-            }
-            onNotify={showToast}
-          />
-        )}
+        {authState.isAuthenticated &&
+          (activeSection === 'tools' || activeSection === 'dashboard') && (
+            <ToolsHubView
+              proforma={proforma}
+              isProformaConfirmed={isProformaConfirmed}
+              history={history}
+              remoteHistory={remoteHistory}
+              companyDefaults={loadSavedCompanyDefaults()}
+              mainLogo={mainLogo}
+              defaultFooterLogos={
+                activeProformaFooterLogos.length > 0
+                  ? activeProformaFooterLogos
+                  : loadFooterLogos()
+              }
+              themeMode={themeMode}
+              translationOptions={translationOptions}
+              hasAppsScriptUrl={Boolean(cloudConfig.webhookUrl.trim())}
+              isSyncingSheet={isSyncingRemoteHistory}
+              savingFollowUpKey={savingFollowUpKey}
+              onSyncFromSheet={() => void handleSyncHistoryFromSheet(false)}
+              onGoToIntegration={() => {
+                setShowIntegrationTab(true);
+                saveIntegrationTabEnabled(true);
+                setActiveSection('integration');
+              }}
+              onUpdateFollowUp={handleUpdateProformaFollowUp}
+              onUpdateFollowUpBatch={handleUpdateProformaFollowUpBatch}
+              onFetchDrivePdfs={handleFetchDrivePdfs}
+              onGoToHistory={() => {
+                setProformasNavContext(true);
+                setActiveSection('history');
+              }}
+              onGoToDatabase={() => {
+                setProformasNavContext(false);
+                setActiveSection('clients');
+              }}
+              onGoToDatabaseProjects={() => {
+                setProformasNavContext(false);
+                setPendingDatabaseTab({
+                  tab: 'proyectos',
+                  token: Date.now() + Math.random(),
+                });
+                setActiveSection('clients');
+              }}
+              onGoToEditor={() => handleSelectSection('editor')}
+              projects={projectsCache}
+              onProjectsChange={handleProjectsCacheChange}
+              driveCatalog={driveCatalog}
+              isLoadingDriveCatalog={isLoadingDriveCatalog}
+              driveCatalogError={driveCatalogError}
+              onRefreshDriveCatalog={(forceRefresh) =>
+                void handleRefreshDriveCatalog(forceRefresh)
+              }
+              onLoadDriveSubfolder={handleLoadDriveSubfolder}
+              navigationTarget={pendingToolsTarget}
+              onConsumeNavigationTarget={() => setPendingToolsTarget(null)}
+              homeResetToken={homeResetToken}
+              onActiveToolChange={setActiveToolModule}
+              projectsSubViewRequest={pendingProjectsSubView}
+              onConsumeProjectsSubViewRequest={() =>
+                setPendingProjectsSubView(null)
+              }
+              onProjectsSubViewChange={setActiveProjectsSubView}
+              onNotify={showToast}
+            />
+          )}
       </main>
 
       {showNewQuoteConfirm && (
@@ -6245,7 +6613,7 @@ export default function App() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="new-quote-dialog-title"
-          className="no-print fixed inset-0 z-50 flex items-center justify-center bg-zinc-900/45 p-4 backdrop-blur-[1px] dark:bg-black/70"
+          className="no-print fixed inset-0 z-[120] flex items-center justify-center bg-zinc-900/45 p-4 backdrop-blur-[1px] dark:bg-black/70"
         >
           <div className="w-full max-w-md rounded-xl border border-[#E5E4DF] bg-white p-5 shadow-xl dark:border-zinc-700 dark:bg-zinc-900">
             <div className="flex items-start gap-3">
@@ -6298,7 +6666,7 @@ export default function App() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="load-draft-dialog-title"
-          className="no-print fixed inset-0 z-50 flex items-center justify-center bg-zinc-900/45 p-4 backdrop-blur-[1px] dark:bg-black/70"
+          className="no-print fixed inset-0 z-[120] flex items-center justify-center bg-zinc-900/45 p-4 backdrop-blur-[1px] dark:bg-black/70"
         >
           <div className="w-full max-w-md rounded-xl border border-[#E5E4DF] bg-white p-5 shadow-xl dark:border-zinc-700 dark:bg-zinc-900">
             <div className="flex items-start gap-3">
@@ -6357,7 +6725,7 @@ export default function App() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="send-sheet-dialog-title"
-          className="no-print fixed inset-0 z-50 flex items-center justify-center bg-zinc-900/45 p-4 backdrop-blur-[1px] dark:bg-black/70"
+          className="no-print fixed inset-0 z-[120] flex items-center justify-center bg-zinc-900/45 p-4 backdrop-blur-[1px] dark:bg-black/70"
         >
           <div className="w-full max-w-md rounded-xl border border-[#E5E4DF] bg-white p-5 shadow-xl dark:border-zinc-700 dark:bg-zinc-900">
             <div className="flex items-start gap-3">
@@ -6442,7 +6810,7 @@ export default function App() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="create-or-load-dialog-title"
-          className="no-print fixed inset-0 z-50 flex items-center justify-center bg-zinc-900/45 p-4 backdrop-blur-[1px] dark:bg-black/70"
+          className="no-print fixed inset-0 z-[120] flex items-center justify-center bg-zinc-900/45 p-4 backdrop-blur-[1px] dark:bg-black/70"
         >
           <div className="w-full max-w-md rounded-xl border border-[#E5E4DF] bg-white p-5 shadow-xl dark:border-zinc-700 dark:bg-zinc-900">
             <div className="flex items-start gap-3">
@@ -6513,7 +6881,7 @@ export default function App() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="close-quote-dialog-title"
-          className="no-print fixed inset-0 z-50 flex items-center justify-center bg-zinc-900/45 p-4 backdrop-blur-[1px] dark:bg-black/70"
+          className="no-print fixed inset-0 z-[120] flex items-center justify-center bg-zinc-900/45 p-4 backdrop-blur-[1px] dark:bg-black/70"
         >
           <div className="w-full max-w-lg rounded-xl border border-[#E5E4DF] bg-white p-5 shadow-xl dark:border-zinc-700 dark:bg-zinc-900">
             <div className="flex items-start gap-3">
@@ -6764,7 +7132,7 @@ export default function App() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="overwrite-sheet-dialog-title"
-            className="no-print fixed inset-0 z-50 flex items-center justify-center bg-zinc-900/50 p-4 backdrop-blur-[1px] dark:bg-black/75"
+            className="no-print fixed inset-0 z-[120] flex items-center justify-center bg-zinc-900/50 p-4 backdrop-blur-[1px] dark:bg-black/75"
           >
             <div
               className={`flex max-h-[92vh] w-full flex-col overflow-hidden rounded-xl border border-amber-300 bg-white shadow-2xl transition-all duration-150 dark:border-amber-800/80 dark:bg-zinc-900 ${
@@ -7041,7 +7409,7 @@ export default function App() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="delete-proforma-dialog-title"
-          className="no-print fixed inset-0 z-[60] flex items-center justify-center bg-zinc-900/50 p-4 backdrop-blur-[1px] dark:bg-black/75"
+          className="no-print fixed inset-0 z-[220] flex items-center justify-center bg-zinc-900/50 p-4 backdrop-blur-[1px] dark:bg-black/75"
         >
           <div className="w-full max-w-md rounded-xl border border-red-200 bg-white p-5 shadow-2xl dark:border-red-900/70 dark:bg-zinc-900">
             <div className="flex items-start gap-3">

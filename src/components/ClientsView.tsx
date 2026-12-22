@@ -7,6 +7,7 @@ import {
   Edit3,
   FilePlus2,
   FileText,
+  FolderKanban,
   Layers,
   Loader2,
   Mail,
@@ -32,6 +33,7 @@ import {
   AranSpecTemplate,
   ClientsImportConfig,
   ClientsImportStrategy,
+  ProjectRecord,
   SavedClient,
   TerminoTemplate,
 } from '../types/proforma';
@@ -43,6 +45,7 @@ import {
   fetchAndParseGoogleSheetClients,
   SpreadsheetSheetNotFoundError,
 } from '../utils/googleSheets';
+import { DatabaseProjectsPanel } from './DatabaseProjectsPanel';
 import { GoogleSheetShortcutButton } from './GoogleSheetShortcutButton';
 
 export type ClientDraftPayload = Omit<
@@ -69,7 +72,11 @@ export interface SaveSpecTemplateOptions {
   originalTitulo?: string;
 }
 
-type DatabaseSectionTab = 'clientes' | 'terminos' | 'especificaciones';
+export type DatabaseSectionTab =
+  | 'clientes'
+  | 'proyectos'
+  | 'terminos'
+  | 'especificaciones';
 
 interface ClientsViewProps {
   clients: SavedClient[];
@@ -119,6 +126,12 @@ interface ClientsViewProps {
     payload: { titulo: string; subtitulo: string; contenido: string },
     options: SaveSpecTemplateOptions
   ) => Promise<{ ok: boolean; message: string; savedId?: string }>;
+  projects?: ProjectRecord[];
+  onProjectsChange?: (next: ProjectRecord[]) => void;
+  onOpenProjectInControl?: (projectId: string) => void;
+  initialTabRequest?: { tab: DatabaseSectionTab; token: number } | null;
+  onConsumeInitialTabRequest?: () => void;
+  onActiveBlockChange?: (tab: DatabaseSectionTab) => void;
 }
 
 const EMPTY_FORM: ClientDraftPayload = {
@@ -167,12 +180,28 @@ export function ClientsView({
   onSyncSpecsAndTerminos,
   onSaveTerminoTemplate,
   onSaveSpecTemplate,
+  projects = [],
+  onProjectsChange,
+  onOpenProjectInControl,
+  initialTabRequest,
+  onConsumeInitialTabRequest,
+  onActiveBlockChange,
 }: ClientsViewProps) {
   const cardSurface =
     'rounded-xl border border-[#E3E1DA] bg-white shadow-[0_1px_3px_rgba(24,24,27,0.04)] dark:border-zinc-800 dark:bg-zinc-900 dark:shadow-none';
 
   const [activeBlock, setActiveBlock] =
     useState<DatabaseSectionTab>('clientes');
+
+  useEffect(() => {
+    if (!initialTabRequest) return;
+    setActiveBlock(initialTabRequest.tab);
+    onConsumeInitialTabRequest?.();
+  }, [initialTabRequest, onConsumeInitialTabRequest]);
+
+  useEffect(() => {
+    onActiveBlockChange?.(activeBlock);
+  }, [activeBlock, onActiveBlockChange]);
 
   // --- Estado de Clientes ---
   const [query, setQuery] = useState('');
@@ -701,6 +730,30 @@ export function ClientsView({
               }`}
             >
               {clients.length}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeBlock === 'proyectos'}
+            onClick={() => setActiveBlock('proyectos')}
+            className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+              activeBlock === 'proyectos'
+                ? 'bg-zinc-900 text-white shadow-sm dark:bg-zinc-100 dark:text-zinc-900'
+                : 'border border-[#DCDAD3] bg-white text-zinc-700 hover:bg-[#FAF9F6] hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800'
+            }`}
+          >
+            <FolderKanban className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Proyectos</span>
+            <span
+              className={`rounded px-1.5 py-0.5 text-[10px] tabular-nums ${
+                activeBlock === 'proyectos'
+                  ? 'bg-white/20 text-white dark:bg-zinc-900/15 dark:text-zinc-900'
+                  : 'bg-[#F1EFE9] text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400'
+              }`}
+            >
+              {projects.length}
             </span>
           </button>
 
@@ -1890,13 +1943,25 @@ export function ClientsView({
         </div>
       )}
 
+      {/* ==================================================================
+          BLOQUE: PROYECTOS (CONTROL_PROYECTOS)
+          ================================================================== */}
+      {activeBlock === 'proyectos' && (
+        <DatabaseProjectsPanel
+          projects={projects}
+          onProjectsChange={(next) => onProjectsChange?.(next)}
+          onNotify={(text, isError) => onNotify?.(text, isError)}
+          onOpenProjectInControl={onOpenProjectInControl}
+        />
+      )}
+
       {/* Modales de confirmación de Clientes */}
       {pendingEditConfirm && (
         <div
           role="dialog"
           aria-modal="true"
           aria-labelledby="client-edit-confirm-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-900/45 p-4 backdrop-blur-[1px] dark:bg-black/70"
+          className="fixed inset-0 z-[120] flex items-center justify-center bg-zinc-900/45 p-4 backdrop-blur-[1px] dark:bg-black/70"
         >
           <div className="w-full max-w-md rounded-xl border border-[#E5E4DF] bg-white p-5 shadow-xl dark:border-zinc-700 dark:bg-zinc-900">
             <div className="flex items-start gap-3">
@@ -2007,7 +2072,7 @@ export function ClientsView({
           role="dialog"
           aria-modal="true"
           aria-labelledby="client-delete-confirm-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-900/45 p-4 backdrop-blur-[1px] dark:bg-black/70"
+          className="fixed inset-0 z-[120] flex items-center justify-center bg-zinc-900/45 p-4 backdrop-blur-[1px] dark:bg-black/70"
         >
           <div className="w-full max-w-md rounded-xl border border-red-200 bg-white p-5 shadow-xl dark:border-red-900/70 dark:bg-zinc-900">
             <div className="flex items-start gap-3">

@@ -1445,7 +1445,7 @@ export function SeguimientoDetailModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="seguimiento-detail-title"
-      className="no-print fixed inset-0 z-50 flex items-center justify-center bg-zinc-900/55 p-2 sm:p-4 backdrop-blur-[1px] dark:bg-black/80"
+      className="no-print fixed inset-0 z-[120] flex items-center justify-center bg-zinc-900/55 p-2 sm:p-4 backdrop-blur-[1px] dark:bg-black/80"
     >
       <div className="flex h-[94vh] w-full max-w-[1440px] flex-col overflow-hidden rounded-xl border border-[#E5E4DF] bg-white shadow-2xl dark:border-zinc-700 dark:bg-zinc-900">
         {/* Encabezado principal del panel de detalle */}
@@ -4149,7 +4149,7 @@ export function SeguimientoDetailModal({
           role="dialog"
           aria-modal="true"
           aria-labelledby="drive-pdf-viewer-title"
-          className="fixed inset-0 z-[70] flex items-center justify-center bg-black/75 p-3 sm:p-6 backdrop-blur-[2px]"
+          className="fixed inset-0 z-[220] flex items-center justify-center bg-black/75 p-3 sm:p-6 backdrop-blur-[2px]"
         >
           <div className="flex h-[88vh] w-full max-w-5xl flex-col overflow-hidden rounded-xl border border-zinc-700 bg-white shadow-2xl dark:bg-zinc-900">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E4DF] bg-[#FAF9F6] px-4 py-3 dark:border-zinc-800 dark:bg-zinc-800">

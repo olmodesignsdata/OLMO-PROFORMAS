@@ -543,7 +543,7 @@ export function ContractsWorkspace({
             className="inline-flex items-center gap-1.5 rounded-md border border-[#DCDAD3] bg-[#FAF9F6] px-2.5 py-1.5 text-xs font-semibold text-zinc-700 transition-colors hover:bg-zinc-100 cursor-pointer dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
           >
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Herramientas</span>
+            <span>Inicio</span>
           </button>
 
           <span className="text-zinc-300 dark:text-zinc-700">/</span>
@@ -2137,7 +2137,7 @@ export function ContractsWorkspace({
           role="dialog"
           aria-modal="true"
           aria-labelledby="import-proforma-contract-title"
-          className="no-print fixed inset-0 z-50 flex items-center justify-center bg-zinc-900/50 p-4 backdrop-blur-[1px] dark:bg-black/75"
+          className="no-print fixed inset-0 z-[120] flex items-center justify-center bg-zinc-900/50 p-4 backdrop-blur-[1px] dark:bg-black/75"
         >
           <div className="flex max-h-[85vh] w-full max-w-2xl flex-col rounded-xl border border-[#DCDAD3] bg-white shadow-xl dark:border-zinc-700 dark:bg-zinc-900">
             <div className="flex items-center justify-between border-b border-[#E5E4DF] px-5 py-3.5 dark:border-zinc-800">
@@ -2230,7 +2230,7 @@ export function ContractsWorkspace({
           role="dialog"
           aria-modal="true"
           aria-labelledby="contracts-history-title"
-          className="no-print fixed inset-0 z-50 flex items-center justify-center bg-zinc-900/50 p-4 backdrop-blur-[1px] dark:bg-black/75"
+          className="no-print fixed inset-0 z-[120] flex items-center justify-center bg-zinc-900/50 p-4 backdrop-blur-[1px] dark:bg-black/75"
         >
           <div className="flex max-h-[85vh] w-full max-w-2xl flex-col rounded-xl border border-[#DCDAD3] bg-white shadow-xl dark:border-zinc-700 dark:bg-zinc-900">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E4DF] px-5 py-3.5 dark:border-zinc-800">
@@ -2397,7 +2397,7 @@ export function ContractsWorkspace({
           role="dialog"
           aria-modal="true"
           aria-labelledby="contracts-connection-title"
-          className="no-print fixed inset-0 z-[60] flex items-center justify-center bg-zinc-900/55 p-4 backdrop-blur-[1px] dark:bg-black/75"
+          className="no-print fixed inset-0 z-[200] flex items-center justify-center bg-zinc-900/55 p-4 backdrop-blur-[1px] dark:bg-black/75"
         >
           <div className="flex max-h-[88vh] w-full max-w-xl flex-col rounded-xl border border-[#DCDAD3] bg-white shadow-xl dark:border-zinc-700 dark:bg-zinc-900">
             <div className="flex items-center justify-between border-b border-[#E5E4DF] px-5 py-3.5 dark:border-zinc-800">
@@ -2502,7 +2502,7 @@ export function ContractsWorkspace({
           role="dialog"
           aria-modal="true"
           aria-labelledby="delete-contract-dialog-title"
-          className="no-print fixed inset-0 z-[70] flex items-center justify-center bg-zinc-900/60 p-4 backdrop-blur-[1px] dark:bg-black/75"
+          className="no-print fixed inset-0 z-[220] flex items-center justify-center bg-zinc-900/60 p-4 backdrop-blur-[1px] dark:bg-black/75"
         >
           <div className="w-full max-w-md rounded-xl border border-[#DCDAD3] bg-white p-5 shadow-xl dark:border-zinc-700 dark:bg-zinc-900">
             <h2

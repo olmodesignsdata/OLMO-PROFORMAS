@@ -177,7 +177,7 @@ export function ImportFromSheetModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="import-sheet-modal-title"
-      className="no-print fixed inset-0 z-50 flex items-center justify-center bg-zinc-900/50 p-4 backdrop-blur-[1px] dark:bg-black/75"
+      className="no-print fixed inset-0 z-[120] flex items-center justify-center bg-zinc-900/50 p-4 backdrop-blur-[1px] dark:bg-black/75"
     >
       <div
         className={`flex max-h-[90vh] w-full flex-col overflow-hidden rounded-xl border border-[#E5E4DF] bg-white shadow-2xl transition-all duration-150 dark:border-zinc-700 dark:bg-zinc-900 ${

@@ -155,4 +155,58 @@
     break-inside: avoid;
     page-break-inside: avoid;
   }
+
+  /* Impresión dedicada para Cronograma Anual (general o por proyecto) */
+  @page olmo-schedule-landscape {
+    size: letter landscape;
+    margin: 8mm;
+  }
+
+  body.olmo-printing-schedule {
+    background: #ffffff !important;
+    color: #18181b !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  body.olmo-printing-schedule #app-topbar-header,
+  body.olmo-printing-schedule .schedule-no-print {
+    display: none !important;
+  }
+
+  body.olmo-printing-schedule .olmo-schedule-print-root,
+  body.olmo-printing-schedule .olmo-schedule-print-root * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  body.olmo-printing-schedule .olmo-schedule-print-root {
+    page: olmo-schedule-landscape;
+    display: block !important;
+    position: fixed !important;
+    inset: 0 !important;
+    z-index: 99999 !important;
+    background: #ffffff !important;
+    color: #18181b !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    overflow: visible !important;
+  }
+
+  body.olmo-printing-schedule .olmo-schedule-print-row {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  body.olmo-printing-schedule .olmo-schedule-print-month {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+}
+
+/* En pantalla ocultar el lienzo exclusivo de impresión */
+@media screen {
+  .olmo-schedule-print-only {
+    display: none !important;
+  }
 }
