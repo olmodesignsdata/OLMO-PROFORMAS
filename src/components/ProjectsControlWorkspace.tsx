@@ -1,6 +1,5 @@
 import {
   AlertTriangle,
-  ArrowLeft,
   BellOff,
   BellRing,
   CalendarRange,
@@ -10,7 +9,6 @@ import {
   Edit3,
   FileText,
   FolderKanban,
-  GanttChartSquare,
   Link2,
   MapPin,
   RefreshCw,
@@ -69,7 +67,7 @@ function normalizeText(value: string): string {
 }
 
 export interface ProjectsControlWorkspaceProps {
-  onBackToHub: () => void;
+  onBackToHub?: () => void;
   onGoToDatabaseProjects?: () => void;
   projects: ProjectRecord[];
   onProjectsChange: (next: ProjectRecord[]) => void;
@@ -92,7 +90,6 @@ export interface ProjectsControlWorkspaceProps {
 }
 
 export function ProjectsControlWorkspace({
-  onBackToHub,
   onGoToDatabaseProjects,
   projects,
   onProjectsChange,
@@ -114,7 +111,12 @@ export function ProjectsControlWorkspace({
   );
   const [subView, setSubView] = useState<ProjectsSubView>('db');
 
+  const didEmitInitialSubViewRef = useRef(false);
   useEffect(() => {
+    if (!didEmitInitialSubViewRef.current) {
+      didEmitInitialSubViewRef.current = true;
+      return;
+    }
     onSubViewChange?.(subView);
   }, [subView, onSubViewChange]);
   const [scheduleYear, setScheduleYear] = useState<number>(DEFAULT_SCHEDULE_YEAR);
@@ -792,14 +794,6 @@ export function ProjectsControlWorkspace({
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="space-y-1">
             <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={onBackToHub}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#DCDAD3] bg-[#FAF9F6] px-2.5 py-1 text-[11px] font-semibold text-zinc-700 transition-colors hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
-              >
-                <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Inicio</span>
-              </button>
               <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#8C5A32] dark:text-[#D59B69]">
                 <FolderKanban className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Control de Proyectos</span>
@@ -840,73 +834,9 @@ export function ProjectsControlWorkspace({
           </div>
         </div>
 
-        {/* Sub-view navigation + quick metrics */}
-        <div className="mt-4 flex flex-col gap-3 border-t border-[#ECEAE3] pt-4 sm:flex-row sm:items-center sm:justify-between dark:border-zinc-800">
-          <div className="inline-flex flex-wrap gap-0.5 rounded-lg border border-[#DCDAD3] bg-[#FAF9F6] p-1 dark:border-zinc-700 dark:bg-zinc-800">
-            <button
-              type="button"
-              onClick={() => {
-                setSubView('db');
-                void handleFetchProjects(true, true);
-              }}
-              className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-                subView === 'db'
-                  ? 'bg-white text-zinc-900 shadow-2xs dark:bg-zinc-900 dark:text-zinc-100'
-                  : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
-              }`}
-            >
-              <Database className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Base de Datos</span>
-              <span className="ml-0.5 text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
-                {projects.length}
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setSubView('timeline');
-                void handleFetchProjects(true, true);
-              }}
-              className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-                subView === 'timeline'
-                  ? 'bg-white text-zinc-900 shadow-2xs dark:bg-zinc-900 dark:text-zinc-100'
-                  : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
-              }`}
-            >
-              <GanttChartSquare className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Cronograma Anual (52 Semanas)</span>
-              {totalWonCount > 0 && (
-                <span className="ml-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
-                  {totalWonCount}
-                </span>
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={() => setSubView('reminders')}
-              className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-                subView === 'reminders'
-                  ? 'bg-white text-zinc-900 shadow-2xs dark:bg-zinc-900 dark:text-zinc-100'
-                  : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
-              }`}
-            >
-              <BellRing className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Recordatorios</span>
-              {pendingRemindersCount > 0 && (
-                <span
-                  className={`ml-0.5 text-[11px] font-semibold ${
-                    overdueRemindersCount > 0
-                      ? 'text-rose-600 dark:text-rose-400'
-                      : 'text-[#8C5A32] dark:text-[#D59B69]'
-                  }`}
-                >
-                  {pendingRemindersCount}
-                </span>
-              )}
-            </button>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-4 text-[11px] text-zinc-500 dark:text-zinc-400">
+        {/* Quick metrics (sub-navigation lives exclusively in TopBar Fila 2) */}
+        <div className="mt-4 flex flex-wrap items-center gap-4 border-t border-[#ECEAE3] pt-3 text-[11px] text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
+          <div className="flex flex-wrap items-center gap-4">
             <span>
               Activos: <strong className="text-zinc-900 dark:text-zinc-100">{projects.length}</strong>
             </span>
@@ -937,7 +867,7 @@ export function ProjectsControlWorkspace({
         </div>
       </section>
 
-      {/* Search & Filter bar for DB & Cronograma Anual */}
+      {/* Search & Filter bar for Proyectos & Cronograma */}
       {subView !== 'reminders' && (
         <div className="flex flex-col gap-3 rounded-xl border border-[#E3E1DA] bg-white p-4 shadow-2xs sm:flex-row sm:items-center sm:justify-between dark:border-zinc-800 dark:bg-zinc-900">
           <div className="relative flex-1 max-w-md">
@@ -1702,7 +1632,7 @@ export function ProjectsControlWorkspace({
                       <strong className="text-zinc-900 dark:text-zinc-100">
                         {cronogramaToggleTarget.project.nombre}
                       </strong>{' '}
-                      en el <strong>Cronograma Anual</strong> para planificar y
+                      en el <strong>Cronograma</strong> para planificar y
                       visualizar sus etapas de ejecución.
                     </>
                   ) : (
@@ -1711,7 +1641,7 @@ export function ProjectsControlWorkspace({
                       <strong className="text-zinc-900 dark:text-zinc-100">
                         {cronogramaToggleTarget.project.nombre}
                       </strong>
-                      , dejará de mostrarse en el <strong>Cronograma Anual</strong>.
+                      , dejará de mostrarse en el <strong>Cronograma</strong>.
                       Sus lotes y seguimiento seguirán guardados por seguridad, pero
                       confirma que no fue un clic accidental.
                     </>

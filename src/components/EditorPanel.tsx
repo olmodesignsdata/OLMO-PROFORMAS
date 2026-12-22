@@ -2721,12 +2721,11 @@ export function EditorPanel({
                   <button
                     type="button"
                     onClick={onGoToClientsDirectory}
-                    className="inline-flex items-center gap-1 text-[11px] font-medium text-[#8C5A32] hover:underline dark:text-amber-400 cursor-pointer"
+                    title="Abrir Base de Datos para editar clientes o proyectos"
+                    className="inline-flex items-center gap-1.5 rounded-md border border-[#D9C7B5] bg-[#FAF6F1] px-2.5 py-1 text-[11px] font-semibold text-[#8C5A32] transition-colors hover:bg-[#F3EBE1] dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-300 dark:hover:bg-amber-950/70 cursor-pointer"
                   >
-                    <Users className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>
-                      Base de Datos ({savedClients.length})
-                    </span>
+                    <Users className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>Ir a editor de Base de Datos</span>
                   </button>
                   {renderClearSectionButton(
                     'cliente',

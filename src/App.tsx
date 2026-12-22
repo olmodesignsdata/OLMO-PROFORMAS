@@ -1,6 +1,5 @@
 import {
   AlertTriangle,
-  CheckCircle2,
   CloudUpload,
   FileJson,
   FilePlus2,
@@ -52,7 +51,7 @@ import {
 import { ProformaPreview } from './components/ProformaPreview';
 import { ProjectsSubView } from './components/ProjectsControlWorkspace';
 import { ActiveToolModule, ToolsHubView } from './components/ToolsHubView';
-import { SecondaryNavItem, TopBar } from './components/TopBar';
+import { NavReturnOrigin, SecondaryNavItem, TopBar } from './components/TopBar';
 import {
   createEmptyProductLine,
   createInitialProforma,
@@ -594,6 +593,82 @@ function insertDriveFileIntoFolderNode(
   };
 }
 
+const STORAGE_KEY_SESSION_NAV = 'olmo_app_session_nav_v1';
+
+interface SessionNavMemory {
+  lastProformasSection: 'history' | 'editor' | 'preview';
+  lastDatabaseTab: DatabaseSectionTab;
+  lastProjectsSubView: ProjectsSubView;
+  lastStatsViewMode: 'table' | 'kanban';
+}
+
+const DEFAULT_SESSION_NAV: SessionNavMemory = {
+  lastProformasSection: 'history',
+  lastDatabaseTab: 'clientes',
+  lastProjectsSubView: 'db',
+  lastStatsViewMode: 'table',
+};
+
+function loadSessionNavMemory(): SessionNavMemory {
+  try {
+    const raw = window.sessionStorage.getItem(STORAGE_KEY_SESSION_NAV);
+    if (!raw) return DEFAULT_SESSION_NAV;
+    const parsed = JSON.parse(raw) as Partial<SessionNavMemory>;
+    const lastProformasSection: 'history' | 'editor' | 'preview' =
+      parsed.lastProformasSection === 'editor' ||
+      parsed.lastProformasSection === 'preview' ||
+      parsed.lastProformasSection === 'history'
+        ? parsed.lastProformasSection
+        : 'history';
+    const lastDatabaseTab: DatabaseSectionTab =
+      parsed.lastDatabaseTab === 'clientes' ||
+      parsed.lastDatabaseTab === 'proyectos' ||
+      parsed.lastDatabaseTab === 'terminos' ||
+      parsed.lastDatabaseTab === 'especificaciones'
+        ? parsed.lastDatabaseTab
+        : 'clientes';
+    const lastProjectsSubView: ProjectsSubView =
+      parsed.lastProjectsSubView === 'db' ||
+      parsed.lastProjectsSubView === 'timeline' ||
+      parsed.lastProjectsSubView === 'reminders'
+        ? parsed.lastProjectsSubView
+        : 'db';
+    const lastStatsViewMode: 'table' | 'kanban' =
+      parsed.lastStatsViewMode === 'kanban' ||
+      parsed.lastStatsViewMode === 'table'
+        ? parsed.lastStatsViewMode
+        : 'table';
+    return {
+      lastProformasSection,
+      lastDatabaseTab,
+      lastProjectsSubView,
+      lastStatsViewMode,
+    };
+  } catch {
+    return DEFAULT_SESSION_NAV;
+  }
+}
+
+function saveSessionNavMemory(next: SessionNavMemory): void {
+  try {
+    window.sessionStorage.setItem(
+      STORAGE_KEY_SESSION_NAV,
+      JSON.stringify(next)
+    );
+  } catch {
+    // ignore storage errors
+  }
+}
+
+interface ReturnOriginSnapshot {
+  label: string;
+  section: AppSection;
+  toolModule: ActiveToolModule;
+  proformasContext: boolean;
+  databaseTab: DatabaseSectionTab;
+  projectsSubView: ProjectsSubView;
+}
+
 export default function App() {
   const [nextConsecutivo, setNextConsecutivoState] = useState<number>(() => {
     const computed = computeNextConsecutivoFromRecords(
@@ -807,13 +882,49 @@ export default function App() {
   const [pendingToolsTarget, setPendingToolsTarget] =
     useState<ToolsNavigationTarget | null>(null);
   const [homeResetToken, setHomeResetToken] = useState(0);
+  const [sessionNav, setSessionNav] = useState<SessionNavMemory>(() =>
+    loadSessionNavMemory()
+  );
+  const sessionNavRef = useRef<SessionNavMemory>(sessionNav);
+  sessionNavRef.current = sessionNav;
+  const updateSessionNav = useCallback(
+    (patch: Partial<SessionNavMemory>) => {
+      setSessionNav((prev) => {
+        const next: SessionNavMemory = { ...prev, ...patch };
+        if (
+          next.lastProformasSection === prev.lastProformasSection &&
+          next.lastDatabaseTab === prev.lastDatabaseTab &&
+          next.lastProjectsSubView === prev.lastProjectsSubView &&
+          next.lastStatsViewMode === prev.lastStatsViewMode
+        ) {
+          return prev;
+        }
+        sessionNavRef.current = next;
+        saveSessionNavMemory(next);
+        return next;
+      });
+    },
+    []
+  );
+  useEffect(() => {
+    if (
+      activeSection === 'history' ||
+      activeSection === 'editor' ||
+      activeSection === 'preview'
+    ) {
+      updateSessionNav({ lastProformasSection: activeSection });
+    }
+  }, [activeSection, updateSessionNav]);
   const [activeToolModule, setActiveToolModule] =
     useState<ActiveToolModule>('hub');
+  const prevToolModuleRef = useRef<ActiveToolModule>('hub');
+  const skipNextProjectsRestoreRef = useRef(false);
   const [proformasNavContext, setProformasNavContext] = useState(false);
-  const [activeDatabaseTab, setActiveDatabaseTab] =
-    useState<DatabaseSectionTab>('clientes');
+  const [activeDatabaseTab, setActiveDatabaseTab] = useState<DatabaseSectionTab>(
+    () => loadSessionNavMemory().lastDatabaseTab
+  );
   const [activeProjectsSubView, setActiveProjectsSubView] =
-    useState<ProjectsSubView>('db');
+    useState<ProjectsSubView>(() => loadSessionNavMemory().lastProjectsSubView);
   const [pendingProjectsSubView, setPendingProjectsSubView] = useState<{
     token: number;
     view: ProjectsSubView;
@@ -822,6 +933,50 @@ export default function App() {
     tab: DatabaseSectionTab;
     token: number;
   } | null>(null);
+  const [returnOriginState, setReturnOriginState] =
+    useState<ReturnOriginSnapshot | null>(null);
+
+  const handleDatabaseTabChange = useCallback(
+    (tab: DatabaseSectionTab) => {
+      setActiveDatabaseTab(tab);
+      updateSessionNav({ lastDatabaseTab: tab });
+    },
+    [updateSessionNav]
+  );
+
+  const handleProjectsSubViewChange = useCallback(
+    (view: ProjectsSubView) => {
+      setActiveProjectsSubView(view);
+      updateSessionNav({ lastProjectsSubView: view });
+    },
+    [updateSessionNav]
+  );
+
+  const handleStatsViewModeChange = useCallback(
+    (mode: 'table' | 'kanban') => {
+      updateSessionNav({ lastStatsViewMode: mode });
+    },
+    [updateSessionNav]
+  );
+
+  const handleActiveToolChange = useCallback(
+    (tool: ActiveToolModule) => {
+      const prev = prevToolModuleRef.current;
+      prevToolModuleRef.current = tool;
+      setActiveToolModule(tool);
+      if (tool === 'projects' && prev === 'hub') {
+        if (skipNextProjectsRestoreRef.current) {
+          skipNextProjectsRestoreRef.current = false;
+        } else {
+          setPendingProjectsSubView({
+            token: Date.now() + Math.random(),
+            view: sessionNavRef.current.lastProjectsSubView,
+          });
+        }
+      }
+    },
+    []
+  );
   const handleProjectsCacheChange = useCallback((next: ProjectRecord[]) => {
     const sorted = replaceSavedProjectsCache(next);
     setProjectsCache(sorted);
@@ -1260,7 +1415,8 @@ export default function App() {
     authState.isAuthenticated &&
     activeSection !== 'integration' &&
     activeSection !== 'tools' &&
-    activeSection !== 'auth';
+    activeSection !== 'auth' &&
+    activeSection !== 'clients';
 
   useEffect(() => {
     const headerEl = document.getElementById('app-topbar-header');
@@ -1332,6 +1488,13 @@ export default function App() {
         );
         targetSection = 'history';
       }
+      if (
+        targetSection === 'history' ||
+        targetSection === 'editor' ||
+        targetSection === 'preview'
+      ) {
+        updateSessionNav({ lastProformasSection: targetSection });
+      }
       setActiveSection(targetSection);
       if (
         (targetSection === 'tools' || targetSection === 'history') &&
@@ -1342,7 +1505,87 @@ export default function App() {
         void syncHistoryFromSheetRef.current?.(true);
       }
     },
-    [showToast]
+    [showToast, updateSessionNav]
+  );
+
+  const captureCurrentReturnOrigin = useCallback((): ReturnOriginSnapshot => {
+    let label = 'Inicio';
+    if (activeSection === 'tools' || activeSection === 'dashboard') {
+      if (activeToolModule === 'projects') label = 'Control de Proyectos';
+      else if (activeToolModule === 'contracts') label = 'Contratos';
+      else if (activeToolModule === 'stats') label = 'Estadísticas';
+      else label = 'Inicio';
+    } else if (activeSection === 'history') {
+      label = 'Proformas';
+    } else if (activeSection === 'editor') {
+      label = 'Editor';
+    } else if (activeSection === 'preview') {
+      label = 'Vista Previa';
+    } else if (activeSection === 'clients') {
+      label = 'Base de Datos';
+    } else if (activeSection === 'integration') {
+      label = 'Integración';
+    }
+    return {
+      label,
+      section: activeSection,
+      toolModule: activeToolModule,
+      proformasContext: proformasNavContext,
+      databaseTab: activeDatabaseTab,
+      projectsSubView: activeProjectsSubView,
+    };
+  }, [
+    activeSection,
+    activeToolModule,
+    proformasNavContext,
+    activeDatabaseTab,
+    activeProjectsSubView,
+  ]);
+
+  const handleReturnToOrigin = useCallback(() => {
+    if (!returnOriginState) return;
+    const snap = returnOriginState;
+    setReturnOriginState(null);
+    setProformasNavContext(snap.proformasContext);
+    if (snap.section === 'tools' || snap.section === 'dashboard') {
+      setActiveSection('tools');
+      if (snap.toolModule === 'hub') {
+        setActiveToolModule('hub');
+        setHomeResetToken((n) => n + 1);
+      } else {
+        skipNextProjectsRestoreRef.current = true;
+        setActiveToolModule(snap.toolModule);
+        setPendingToolsTarget({
+          token: Date.now() + Math.random(),
+          tool: snap.toolModule,
+        });
+        if (snap.toolModule === 'projects') {
+          setPendingProjectsSubView({
+            token: Date.now() + Math.random(),
+            view: snap.projectsSubView,
+          });
+        }
+      }
+      return;
+    }
+    if (snap.section === 'clients') {
+      setPendingDatabaseTab({
+        tab: snap.databaseTab,
+        token: Date.now() + Math.random(),
+      });
+    }
+    setActiveSection(snap.section);
+  }, [returnOriginState]);
+
+  const topBarReturnOrigin = useMemo<NavReturnOrigin | null>(
+    () =>
+      returnOriginState
+        ? {
+            label: returnOriginState.label,
+            onReturn: handleReturnToOrigin,
+          }
+        : null,
+    [returnOriginState, handleReturnToOrigin]
   );
 
   const handleGoHome = useCallback(() => {
@@ -1350,6 +1593,7 @@ export default function App() {
       setActiveSection('auth');
       return;
     }
+    setReturnOriginState(null);
     setProformasNavContext(false);
     setActiveToolModule('hub');
     setHomeResetToken((n) => n + 1);
@@ -1361,6 +1605,7 @@ export default function App() {
       const nextAuth = saveAuthLogin(rememberOnDevice);
       setAuthState(nextAuth);
       latestIsAuthenticatedRef.current = true;
+      setReturnOriginState(null);
       setProformasNavContext(false);
       setActiveToolModule('hub');
       setHomeResetToken((n) => n + 1);
@@ -5286,8 +5531,13 @@ export default function App() {
 
   const handleActivateNotification = useCallback(
     (notif: AppNotification) => {
+      const origin = captureCurrentReturnOrigin();
       if (notif.targetProjectId) {
         const focusToken = Date.now() + Math.random();
+        if (origin.label !== 'Control de Proyectos') {
+          setReturnOriginState(origin);
+        }
+        skipNextProjectsRestoreRef.current = true;
         setProformasNavContext(false);
         setActiveToolModule('projects');
         setActiveSection('tools');
@@ -5307,6 +5557,9 @@ export default function App() {
         return;
       }
       if (notif.targetRecordKey) {
+        if (origin.label !== 'Estadísticas') {
+          setReturnOriginState(origin);
+        }
         setProformasNavContext(false);
         setActiveToolModule('stats');
         setActiveSection('tools');
@@ -5317,10 +5570,11 @@ export default function App() {
         return;
       }
       if (notif.actionSection) {
+        setReturnOriginState(origin);
         handleSelectSection(notif.actionSection);
       }
     },
-    [handleSelectSection]
+    [captureCurrentReturnOrigin, handleSelectSection]
   );
 
   const isHomeActive =
@@ -5345,7 +5599,8 @@ export default function App() {
           items: [
             {
               id: 'proj-db',
-              label: 'BASE DE DATOS',
+              label: 'PROYECTOS',
+              count: projectsCache.length,
               isActive: activeProjectsSubView === 'db',
               onClick: () =>
                 setPendingProjectsSubView({
@@ -5355,7 +5610,11 @@ export default function App() {
             },
             {
               id: 'proj-timeline',
-              label: 'CRONOGRAMA ANUAL',
+              label: 'CRONOGRAMA',
+              count: projectsCache.filter(
+                (p) =>
+                  (p.seguimiento.estadoVenta ?? 'Sin asignar') === 'Venta ganada'
+              ).length,
               isActive: activeProjectsSubView === 'timeline',
               onClick: () =>
                 setPendingProjectsSubView({
@@ -5366,6 +5625,14 @@ export default function App() {
             {
               id: 'proj-reminders',
               label: 'RECORDATORIOS',
+              count: projectsCache.reduce(
+                (acc, p) =>
+                  acc +
+                  (p.seguimiento.reminders ?? []).filter(
+                    (r) => !r.completed
+                  ).length,
+                0
+              ),
               isActive: activeProjectsSubView === 'reminders',
               onClick: () =>
                 setPendingProjectsSubView({
@@ -5435,12 +5702,6 @@ export default function App() {
             onClick: () => handleSelectSection('history'),
           },
           {
-            id: 'clients',
-            label: 'BASE DE DATOS',
-            isActive: activeSection === 'clients',
-            onClick: () => handleSelectSection('clients'),
-          },
-          {
             id: 'editor',
             label: 'EDITOR',
             isActive: activeSection === 'editor',
@@ -5460,16 +5721,6 @@ export default function App() {
               : 'Selecciona o crea una proforma primero para abrir Vista Previa',
             onClick: () => handleSelectSection('preview'),
           },
-          ...(showIntegrationTab
-            ? [
-                {
-                  id: 'integration',
-                  label: 'INTEGRACIÓN',
-                  isActive: false,
-                  onClick: () => handleSelectSection('integration'),
-                },
-              ]
-            : []),
         ],
       };
     }
@@ -5481,6 +5732,7 @@ export default function App() {
           {
             id: 'db-clientes',
             label: 'CLIENTES',
+            count: savedClients.length,
             isActive: activeDatabaseTab === 'clientes',
             onClick: () =>
               setPendingDatabaseTab({
@@ -5491,6 +5743,7 @@ export default function App() {
           {
             id: 'db-proyectos',
             label: 'PROYECTOS',
+            count: projectsCache.length,
             isActive: activeDatabaseTab === 'proyectos',
             onClick: () =>
               setPendingDatabaseTab({
@@ -5501,6 +5754,7 @@ export default function App() {
           {
             id: 'db-terminos',
             label: 'TÉRMINOS Y CONDICIONES',
+            count: terminosTemplates.length,
             isActive: activeDatabaseTab === 'terminos',
             onClick: () =>
               setPendingDatabaseTab({
@@ -5511,6 +5765,7 @@ export default function App() {
           {
             id: 'db-especificaciones',
             label: 'ESPECIFICACIONES TÉCNICAS',
+            count: aranTemplates.length,
             isActive: activeDatabaseTab === 'especificaciones',
             onClick: () =>
               setPendingDatabaseTab({
@@ -5533,6 +5788,10 @@ export default function App() {
     isProformaConfirmed,
     showIntegrationTab,
     handleSelectSection,
+    savedClients.length,
+    projectsCache,
+    terminosTemplates.length,
+    aranTemplates.length,
   ]);
 
   const appNotifications = useMemo<AppNotification[]>(() => {
@@ -5918,6 +6177,8 @@ export default function App() {
         isHomeActive={isHomeActive}
         secondaryNavItems={secondaryNavConfig.items}
         secondaryNavAriaLabel={secondaryNavConfig.ariaLabel}
+        returnOrigin={topBarReturnOrigin}
+        toast={toast}
         onDownloadPDF={() => void handleDownloadPDF()}
         onSendToSheet={() => void handleSendProformaToSheet()}
         onImportDraftFile={(file) => void handleImportDraftFile(file)}
@@ -5958,23 +6219,6 @@ export default function App() {
         isAuthenticated={authState.isAuthenticated}
         onLogoutLock={handleLogoutLock}
       />
-
-      {/* Notificación flotante sobria */}
-      {toast && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="no-print fixed bottom-5 right-5 z-[11000] flex max-w-md items-center gap-2.5 rounded-lg border border-[#E5E4DF] bg-white px-4 py-3 text-xs font-medium text-zinc-900 shadow-lg dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
-        >
-          <CheckCircle2
-            className={`h-4 w-4 shrink-0 ${
-              toast.isError ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-700 dark:text-emerald-400'
-            }`}
-            aria-hidden="true"
-          />
-          <span>{toast.text}</span>
-        </div>
-      )}
 
       <main className="mx-auto max-w-[1440px] px-4 py-5 sm:px-6">
         {/* Desglose superior sticky siempre visible en todas las pestañas excepto ACCESO e INTEGRACIÓN */}
@@ -6298,7 +6542,15 @@ export default function App() {
                   onSaveProductTemplate={handleSaveProductTemplate}
                   onDeleteProductTemplate={handleDeleteProductTemplate}
                   onSaveClientToDirectory={handleSaveClientFromEditor}
-                  onGoToClientsDirectory={() => setActiveSection('clients')}
+                  onGoToClientsDirectory={() => {
+                    setReturnOriginState(captureCurrentReturnOrigin());
+                    setProformasNavContext(false);
+                    setPendingDatabaseTab({
+                      tab: sessionNavRef.current.lastDatabaseTab,
+                      token: Date.now() + Math.random(),
+                    });
+                    setActiveSection('clients');
+                  }}
                   aranTemplates={aranTemplates}
                   terminosTemplates={terminosTemplates}
                   specsSheetUrl={sheetShortcutUrls.specsSheetUrl}
@@ -6307,7 +6559,10 @@ export default function App() {
                   aranLastMessage={cloudConfig.aranLastMessage}
                   isSyncingAran={isSyncingAran}
                   onSyncAranTemplates={() => void handleSyncAranTemplates(false)}
-                  onGoToIntegration={() => setActiveSection('integration')}
+                  onGoToIntegration={() => {
+                    setReturnOriginState(captureCurrentReturnOrigin());
+                    setActiveSection('integration');
+                  }}
                   isSplitScrollContainer={layoutMode === 'split'}
                   layoutMode={layoutMode}
                   onChangeLayoutMode={setLayoutMode}
@@ -6480,6 +6735,8 @@ export default function App() {
             onProjectsChange={handleProjectsCacheChange}
             onOpenProjectInControl={(projectId) => {
               const token = Date.now() + Math.random();
+              setReturnOriginState(captureCurrentReturnOrigin());
+              skipNextProjectsRestoreRef.current = true;
               setProformasNavContext(false);
               setActiveToolModule('projects');
               setActiveSection('tools');
@@ -6495,7 +6752,7 @@ export default function App() {
             }}
             initialTabRequest={pendingDatabaseTab}
             onConsumeInitialTabRequest={() => setPendingDatabaseTab(null)}
-            onActiveBlockChange={setActiveDatabaseTab}
+            onActiveBlockChange={handleDatabaseTabChange}
           />
         )}
 
@@ -6510,6 +6767,7 @@ export default function App() {
             sheetSyncFeedback={remoteHistoryFeedback}
             onSyncFromSheet={() => void handleSyncHistoryFromSheet(false)}
             onGoToIntegration={() => {
+              setReturnOriginState(captureCurrentReturnOrigin());
               setShowIntegrationTab(true);
               saveIntegrationTabEnabled(true);
               setActiveSection('integration');
@@ -6561,6 +6819,7 @@ export default function App() {
               savingFollowUpKey={savingFollowUpKey}
               onSyncFromSheet={() => void handleSyncHistoryFromSheet(false)}
               onGoToIntegration={() => {
+                setReturnOriginState(captureCurrentReturnOrigin());
                 setShowIntegrationTab(true);
                 saveIntegrationTabEnabled(true);
                 setActiveSection('integration');
@@ -6570,13 +6829,24 @@ export default function App() {
               onFetchDrivePdfs={handleFetchDrivePdfs}
               onGoToHistory={() => {
                 setProformasNavContext(true);
-                setActiveSection('history');
+                const last = sessionNavRef.current.lastProformasSection;
+                const safeTarget =
+                  !latestIsProformaConfirmedRef.current &&
+                  (last === 'editor' || last === 'preview')
+                    ? 'history'
+                    : last;
+                setActiveSection(safeTarget);
               }}
               onGoToDatabase={() => {
                 setProformasNavContext(false);
+                setPendingDatabaseTab({
+                  tab: sessionNavRef.current.lastDatabaseTab,
+                  token: Date.now() + Math.random(),
+                });
                 setActiveSection('clients');
               }}
               onGoToDatabaseProjects={() => {
+                setReturnOriginState(captureCurrentReturnOrigin());
                 setProformasNavContext(false);
                 setPendingDatabaseTab({
                   tab: 'proyectos',
@@ -6584,7 +6854,10 @@ export default function App() {
                 });
                 setActiveSection('clients');
               }}
-              onGoToEditor={() => handleSelectSection('editor')}
+              onGoToEditor={() => {
+                setReturnOriginState(captureCurrentReturnOrigin());
+                handleSelectSection('editor');
+              }}
               projects={projectsCache}
               onProjectsChange={handleProjectsCacheChange}
               driveCatalog={driveCatalog}
@@ -6597,12 +6870,14 @@ export default function App() {
               navigationTarget={pendingToolsTarget}
               onConsumeNavigationTarget={() => setPendingToolsTarget(null)}
               homeResetToken={homeResetToken}
-              onActiveToolChange={setActiveToolModule}
+              onActiveToolChange={handleActiveToolChange}
               projectsSubViewRequest={pendingProjectsSubView}
               onConsumeProjectsSubViewRequest={() =>
                 setPendingProjectsSubView(null)
               }
-              onProjectsSubViewChange={setActiveProjectsSubView}
+              onProjectsSubViewChange={handleProjectsSubViewChange}
+              initialStatsViewMode={sessionNav.lastStatsViewMode}
+              onStatsViewModeChange={handleStatsViewModeChange}
               onNotify={showToast}
             />
           )}

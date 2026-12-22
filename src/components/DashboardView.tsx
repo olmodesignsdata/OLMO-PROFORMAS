@@ -1,5 +1,4 @@
 import {
-  ArrowLeft,
   BarChart2,
   BarChart3,
   ChevronDown,
@@ -92,6 +91,8 @@ interface DashboardViewProps {
   hasActiveProforma?: boolean;
   onGoToEditor: () => void;
   onBackToHub?: () => void;
+  initialStatsViewMode?: 'table' | 'kanban';
+  onStatsViewModeChange?: (mode: 'table' | 'kanban') => void;
 }
 
 const MONTH_NAMES_SHORT_ES = [
@@ -243,7 +244,8 @@ export function DashboardView({
   onGoToHistory,
   hasActiveProforma = false,
   onGoToEditor,
-  onBackToHub,
+  initialStatsViewMode,
+  onStatsViewModeChange,
 }: DashboardViewProps) {
   const cardSurface =
     'rounded-xl border border-[#E3E1DA] bg-white shadow-[0_1px_3px_rgba(24,24,27,0.04)] dark:border-zinc-800 dark:bg-zinc-900 dark:shadow-none';
@@ -762,16 +764,6 @@ export function DashboardView({
     <div className="w-full space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-1.5">
-          {onBackToHub && (
-            <button
-              type="button"
-              onClick={onBackToHub}
-              className="inline-flex items-center gap-1.5 rounded-md border border-[#DCDAD3] bg-white px-2.5 py-1 text-xs font-semibold text-zinc-700 transition-colors hover:bg-zinc-100 cursor-pointer dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Volver a Inicio</span>
-            </button>
-          )}
           <h1 className="font-display text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
             Estadísticas y Control de Proformas
           </h1>
@@ -1614,6 +1606,8 @@ export function DashboardView({
         onSyncFromSheet={onSyncFromSheet}
         onGoToIntegration={onGoToIntegration}
         onUpdateFollowUp={onUpdateFollowUp}
+        initialViewMode={initialStatsViewMode}
+        onViewModeChange={onStatsViewModeChange}
       />
     </div>
   );

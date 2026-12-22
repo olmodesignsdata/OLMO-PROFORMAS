@@ -1,8 +1,10 @@
 import {
   AlertTriangle,
+  ArrowLeft,
   Bell,
   BellOff,
   Check,
+  CheckCircle2,
   ChevronDown,
   ChevronRight,
   Clock,
@@ -34,15 +36,22 @@ import {
   ThemeMode,
 } from '../types/proforma';
 import { getConnectionButtonClasses } from '../utils/connectionStyles';
+import { OlmoAppBrand } from './OlmoAppBrand';
 import { PdfIcon } from './PdfIcon';
 
 export interface SecondaryNavItem {
   id: string;
   label: string;
+  count?: number;
   isActive: boolean;
   isLocked?: boolean;
   title?: string;
   onClick: () => void;
+}
+
+export interface NavReturnOrigin {
+  label: string;
+  onReturn: () => void;
 }
 
 interface TopBarProps {
@@ -52,6 +61,8 @@ interface TopBarProps {
   isHomeActive?: boolean;
   secondaryNavItems?: SecondaryNavItem[];
   secondaryNavAriaLabel?: string;
+  returnOrigin?: NavReturnOrigin | null;
+  toast?: { text: string; isError?: boolean } | null;
   onDownloadPDF: () => void;
   onSendToSheet: () => void;
   onImportDraftFile: (file: File) => void;
@@ -91,6 +102,8 @@ export function TopBar({
   isHomeActive,
   secondaryNavItems = [],
   secondaryNavAriaLabel = 'Navegación de módulo',
+  returnOrigin = null,
+  toast = null,
   onDownloadPDF,
   onSendToSheet,
   onImportDraftFile,
@@ -226,6 +239,7 @@ export function TopBar({
   };
 
   return (
+    <>
     <header
       id="app-topbar-header"
       className="no-print sticky top-0 z-30 border-b border-[#E3E1DA] bg-white/95 shadow-[0_1px_2px_rgba(24,24,27,0.03)] backdrop-blur-md transition-colors duration-150 dark:border-zinc-800 dark:bg-zinc-900/95 dark:shadow-none"
@@ -236,16 +250,17 @@ export function TopBar({
           <button
             type="button"
             disabled={!isAuthenticated}
+            aria-label="OLMO APP"
             onClick={() => {
               if (!isAuthenticated) return;
               if (onGoHome) onGoHome();
               else onSelectSection('tools');
             }}
-            className={`font-display text-base sm:text-[18px] font-bold tracking-tight text-zinc-900 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8C5A32] dark:text-zinc-100 ${
+            className={`inline-flex items-center rounded-md py-0.5 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8C5A32] ${
               isAuthenticated ? 'cursor-pointer' : 'cursor-default'
             }`}
           >
-            OLMO APP
+            <OlmoAppBrand size="sm" />
           </button>
 
           {isAuthenticated && (
@@ -276,9 +291,22 @@ export function TopBar({
           )}
         </div>
 
-        {/* Zona derecha: Campana de notificaciones + Deshacer/Rehacer + Menú Archivo + Bloquear (solo autenticado) */}
+        {/* Zona derecha: Volver a origen + Campana de notificaciones + Deshacer/Rehacer + Menú Archivo + Bloquear (solo autenticado) */}
         {isAuthenticated && (
         <div className="flex items-center gap-2 shrink-0">
+          {/* Enlace contextual de retorno justo a la izquierda de la campanita */}
+          {returnOrigin && (
+            <button
+              type="button"
+              onClick={returnOrigin.onReturn}
+              title={`Regresar a ${returnOrigin.label}`}
+              className="inline-flex items-center gap-1 rounded-lg border border-[#D9C7B5] bg-[#FAF6F1] px-2.5 py-1.5 text-xs font-semibold text-[#8C5A32] whitespace-nowrap shrink-0 transition-colors hover:bg-[#F3EBE1] dark:border-amber-800/70 dark:bg-amber-950/50 dark:text-amber-300 dark:hover:bg-amber-950/80 cursor-pointer"
+            >
+              <ArrowLeft className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>Volver a {returnOrigin.label}</span>
+            </button>
+          )}
+
           {/* Campana de notificaciones persistentes */}
           <div ref={notifPanelRef} className="relative">
             <button
@@ -1092,6 +1120,17 @@ export function TopBar({
                   <Lock className="h-3 w-3 shrink-0 opacity-75" aria-hidden="true" />
                 )}
                 <span>{item.label}</span>
+                {typeof item.count === 'number' && (
+                  <span
+                    className={`rounded px-1.5 py-0.5 text-[10px] font-semibold tabular-nums leading-none ${
+                      item.isActive
+                        ? 'bg-[#F1EFE9] text-zinc-700 dark:bg-zinc-700 dark:text-zinc-200'
+                        : 'bg-zinc-200/70 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400'
+                    }`}
+                  >
+                    {item.count}
+                  </span>
+                )}
                 {item.isActive && (
                   <span
                     aria-hidden="true"
@@ -1104,100 +1143,124 @@ export function TopBar({
         </div>
       )}
 
-      {/* Barra superior persistente de notificaciones activas */}
-      {isAuthenticated && notificationsEnabled && featuredNotification && (
-        <div
-          role="region"
-          aria-label="Notificación persistente"
-          className={`border-t px-4 py-1.5 text-xs sm:px-6 ${
-            featuredNotification.kind === 'error'
-              ? 'border-red-200 bg-red-50/90 text-red-900 dark:border-red-900/70 dark:bg-red-950/60 dark:text-red-200'
-              : featuredNotification.kind === 'warning'
-                ? 'border-amber-200 bg-amber-50/90 text-amber-900 dark:border-amber-900/70 dark:bg-amber-950/60 dark:text-amber-200'
-                : 'border-[#E5E4DF] bg-[#FAF6F1] text-zinc-800 dark:border-zinc-800 dark:bg-zinc-800/80 dark:text-zinc-200'
-          }`}
-        >
-          <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-2">
-            <div className="flex min-w-0 flex-1 items-center gap-2">
-              {featuredNotification.kind === 'info' ||
-              featuredNotification.kind === 'reminder' ? (
-                <Info className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              ) : (
-                <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              )}
-              {featuredNotification.targetRecordKey && onActivateNotification ? (
-                <button
-                  type="button"
-                  onClick={() => onActivateNotification(featuredNotification)}
-                  className="truncate text-left hover:underline cursor-pointer"
-                >
-                  <strong className="font-semibold">
-                    {featuredNotification.title}:
-                  </strong>{' '}
-                  {featuredNotification.message}
-                </button>
-              ) : (
-                <span className="truncate">
-                  <strong className="font-semibold">
-                    {featuredNotification.title}:
-                  </strong>{' '}
-                  {featuredNotification.message}
-                </span>
-              )}
-              {featuredNotification.actionSection &&
-                featuredNotification.actionLabel && (
+    </header>
+
+    {/* Notificaciones y toasts anclados siempre en la parte inferior de la pantalla */}
+    {(toast || (isAuthenticated && notificationsEnabled && featuredNotification)) && (
+      <div className="no-print pointer-events-none fixed bottom-4 left-4 right-4 z-[11000] flex flex-col items-end gap-2 sm:left-auto sm:right-5">
+        {toast && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="pointer-events-auto flex max-w-md items-center gap-2.5 rounded-lg border border-[#E5E4DF] bg-white px-4 py-3 text-xs font-medium text-zinc-900 shadow-xl dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+          >
+            <CheckCircle2
+              className={`h-4 w-4 shrink-0 ${
+                toast.isError
+                  ? 'text-amber-600 dark:text-amber-400'
+                  : 'text-emerald-700 dark:text-emerald-400'
+              }`}
+              aria-hidden="true"
+            />
+            <span>{toast.text}</span>
+          </div>
+        )}
+
+        {isAuthenticated && notificationsEnabled && featuredNotification && (
+          <div
+            role="region"
+            aria-label="Notificación persistente"
+            className={`pointer-events-auto w-full max-w-xl rounded-xl border px-3.5 py-2.5 text-xs shadow-xl backdrop-blur-md ${
+              featuredNotification.kind === 'error'
+                ? 'border-red-200 bg-red-50/95 text-red-900 dark:border-red-900/70 dark:bg-red-950/90 dark:text-red-200'
+                : featuredNotification.kind === 'warning'
+                  ? 'border-amber-200 bg-amber-50/95 text-amber-900 dark:border-amber-900/70 dark:bg-amber-950/90 dark:text-amber-200'
+                  : 'border-[#E5E4DF] bg-white/95 text-zinc-800 dark:border-zinc-700 dark:bg-zinc-900/95 dark:text-zinc-200'
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex min-w-0 flex-1 items-center gap-2">
+                {featuredNotification.kind === 'info' ||
+                featuredNotification.kind === 'reminder' ? (
+                  <Info className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                ) : (
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                )}
+                {featuredNotification.targetRecordKey && onActivateNotification ? (
                   <button
                     type="button"
-                    onClick={() => {
-                      if (onActivateNotification) {
-                        onActivateNotification(featuredNotification);
-                      } else {
-                        onSelectSection(featuredNotification.actionSection!);
-                      }
-                    }}
-                    className="shrink-0 font-semibold underline hover:opacity-80 cursor-pointer"
+                    onClick={() => onActivateNotification(featuredNotification)}
+                    className="truncate text-left hover:underline cursor-pointer"
                   >
-                    {featuredNotification.actionLabel}
+                    <strong className="font-semibold">
+                      {featuredNotification.title}:
+                    </strong>{' '}
+                    {featuredNotification.message}
+                  </button>
+                ) : (
+                  <span className="truncate">
+                    <strong className="font-semibold">
+                      {featuredNotification.title}:
+                    </strong>{' '}
+                    {featuredNotification.message}
+                  </span>
+                )}
+                {featuredNotification.actionSection &&
+                  featuredNotification.actionLabel && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (onActivateNotification) {
+                          onActivateNotification(featuredNotification);
+                        } else {
+                          onSelectSection(featuredNotification.actionSection!);
+                        }
+                      }}
+                      className="shrink-0 font-semibold underline hover:opacity-80 cursor-pointer"
+                    >
+                      {featuredNotification.actionLabel}
+                    </button>
+                  )}
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                {notifications.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowNotifPanel(true)}
+                    className="rounded px-2 py-0.5 text-[11px] font-semibold underline hover:opacity-80 cursor-pointer tabular-nums"
+                  >
+                    Ver todos ({notifications.length})
                   </button>
                 )}
-            </div>
-
-            <div className="flex items-center gap-2 shrink-0">
-              {notifications.length > 1 && (
+                {!featuredNotification.read && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onMarkNotificationRead(featuredNotification.id)
+                    }
+                    className="inline-flex items-center gap-1 rounded border border-current/25 bg-white/70 px-2 py-0.5 text-[11px] font-medium hover:bg-white dark:bg-zinc-900/60 dark:hover:bg-zinc-900 cursor-pointer"
+                  >
+                    <Check className="h-3 w-3" aria-hidden="true" />
+                    <span>Leída</span>
+                  </button>
+                )}
                 <button
                   type="button"
-                  onClick={() => setShowNotifPanel(true)}
-                  className="rounded px-2 py-0.5 text-[11px] font-semibold underline hover:opacity-80 cursor-pointer tabular-nums"
+                  onClick={() => onDismissNotification(featuredNotification.id)}
+                  title="Descartar aviso"
+                  aria-label="Descartar notificación actual"
+                  className="inline-flex items-center gap-1 rounded border border-current/25 bg-white/70 px-2 py-0.5 text-[11px] font-medium hover:bg-white dark:bg-zinc-900/60 dark:hover:bg-zinc-900 cursor-pointer"
                 >
-                  Ver todos ({notifications.length})
+                  <X className="h-3 w-3" aria-hidden="true" />
+                  <span>Descartar</span>
                 </button>
-              )}
-              {!featuredNotification.read && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    onMarkNotificationRead(featuredNotification.id)
-                  }
-                  className="inline-flex items-center gap-1 rounded border border-current/25 bg-white/60 px-2 py-0.5 text-[11px] font-medium hover:bg-white dark:bg-zinc-900/50 dark:hover:bg-zinc-900 cursor-pointer"
-                >
-                  <Check className="h-3 w-3" aria-hidden="true" />
-                  <span>Leída</span>
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => onDismissNotification(featuredNotification.id)}
-                title="Descartar aviso"
-                aria-label="Descartar notificación actual"
-                className="inline-flex items-center gap-1 rounded border border-current/25 bg-white/60 px-2 py-0.5 text-[11px] font-medium hover:bg-white dark:bg-zinc-900/50 dark:hover:bg-zinc-900 cursor-pointer"
-              >
-                <X className="h-3 w-3" aria-hidden="true" />
-                <span>Descartar</span>
-              </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
-    </header>
+        )}
+      </div>
+    )}
+    </>
   );
 }

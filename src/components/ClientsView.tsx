@@ -7,7 +7,6 @@ import {
   Edit3,
   FilePlus2,
   FileText,
-  FolderKanban,
   Layers,
   Loader2,
   Mail,
@@ -23,7 +22,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import {
   DEFAULT_CLIENTS_SHEET_URL,
   DEFAULT_SPECS_SHEET_URL,
@@ -199,7 +198,12 @@ export function ClientsView({
     onConsumeInitialTabRequest?.();
   }, [initialTabRequest, onConsumeInitialTabRequest]);
 
+  const didEmitInitialBlockRef = useRef(false);
   useEffect(() => {
+    if (!didEmitInitialBlockRef.current) {
+      didEmitInitialBlockRef.current = true;
+      return;
+    }
     onActiveBlockChange?.(activeBlock);
   }, [activeBlock, onActiveBlockChange]);
 
@@ -691,122 +695,6 @@ export function ClientsView({
 
   return (
     <div className="w-full space-y-6">
-      {/* Encabezado principal + selector de los 3 bloques de Base de Datos */}
-      <div className="space-y-4">
-        <div>
-          <h1 className="font-display text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
-            Base de Datos
-          </h1>
-          <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
-            Gestor centralizado para consultar, crear y editar registros de
-            Clientes, Términos y Condiciones, y Especificaciones Técnicas
-            Generales y Acabados de Productos.
-          </p>
-        </div>
-
-        <div
-          role="tablist"
-          aria-label="Bloques de Base de Datos"
-          className="flex flex-wrap items-center gap-2 border-b border-[#E3E1DA] pb-3 dark:border-zinc-800"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeBlock === 'clientes'}
-            onClick={() => setActiveBlock('clientes')}
-            className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition-colors cursor-pointer ${
-              activeBlock === 'clientes'
-                ? 'bg-zinc-900 text-white shadow-sm dark:bg-zinc-100 dark:text-zinc-900'
-                : 'border border-[#DCDAD3] bg-white text-zinc-700 hover:bg-[#FAF9F6] hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800'
-            }`}
-          >
-            <Users className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Clientes</span>
-            <span
-              className={`rounded px-1.5 py-0.5 text-[10px] tabular-nums ${
-                activeBlock === 'clientes'
-                  ? 'bg-white/20 text-white dark:bg-zinc-900/15 dark:text-zinc-900'
-                  : 'bg-[#F1EFE9] text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400'
-              }`}
-            >
-              {clients.length}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeBlock === 'proyectos'}
-            onClick={() => setActiveBlock('proyectos')}
-            className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition-colors cursor-pointer ${
-              activeBlock === 'proyectos'
-                ? 'bg-zinc-900 text-white shadow-sm dark:bg-zinc-100 dark:text-zinc-900'
-                : 'border border-[#DCDAD3] bg-white text-zinc-700 hover:bg-[#FAF9F6] hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800'
-            }`}
-          >
-            <FolderKanban className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Proyectos</span>
-            <span
-              className={`rounded px-1.5 py-0.5 text-[10px] tabular-nums ${
-                activeBlock === 'proyectos'
-                  ? 'bg-white/20 text-white dark:bg-zinc-900/15 dark:text-zinc-900'
-                  : 'bg-[#F1EFE9] text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400'
-              }`}
-            >
-              {projects.length}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeBlock === 'terminos'}
-            onClick={() => setActiveBlock('terminos')}
-            className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition-colors cursor-pointer ${
-              activeBlock === 'terminos'
-                ? 'bg-zinc-900 text-white shadow-sm dark:bg-zinc-100 dark:text-zinc-900'
-                : 'border border-[#DCDAD3] bg-white text-zinc-700 hover:bg-[#FAF9F6] hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800'
-            }`}
-          >
-            <FileText className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Términos y Condiciones</span>
-            <span
-              className={`rounded px-1.5 py-0.5 text-[10px] tabular-nums ${
-                activeBlock === 'terminos'
-                  ? 'bg-white/20 text-white dark:bg-zinc-900/15 dark:text-zinc-900'
-                  : 'bg-[#F1EFE9] text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400'
-              }`}
-            >
-              {terminosTemplates.length}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeBlock === 'especificaciones'}
-            onClick={() => setActiveBlock('especificaciones')}
-            className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition-colors cursor-pointer ${
-              activeBlock === 'especificaciones'
-                ? 'bg-zinc-900 text-white shadow-sm dark:bg-zinc-100 dark:text-zinc-900'
-                : 'border border-[#DCDAD3] bg-white text-zinc-700 hover:bg-[#FAF9F6] hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800'
-            }`}
-          >
-            <Layers className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Especificaciones Técnicas y Acabados</span>
-            <span
-              className={`rounded px-1.5 py-0.5 text-[10px] tabular-nums ${
-                activeBlock === 'especificaciones'
-                  ? 'bg-white/20 text-white dark:bg-zinc-900/15 dark:text-zinc-900'
-                  : 'bg-[#F1EFE9] text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400'
-              }`}
-            >
-              {aranTemplates.length}
-            </span>
-          </button>
-        </div>
-      </div>
-
       {/* ==================================================================
           BLOQUE 1: CLIENTES
           ================================================================== */}

@@ -1,6 +1,5 @@
 import {
   ArrowDown,
-  ArrowLeft,
   ArrowUp,
   Columns2,
   Copy,
@@ -79,7 +78,7 @@ import { mergeProformaHistoryRecords } from './HistoryView';
 import { PdfIcon } from './PdfIcon';
 
 export interface ContractsWorkspaceProps {
-  onBackToHub: () => void;
+  onBackToHub?: () => void;
   proforma: ProformaData;
   isProformaConfirmed: boolean;
   history: SavedProformaRecord[];
@@ -101,7 +100,6 @@ const SECTION_TABS: Array<{ id: ContractEditorSectionId; label: string }> = [
 ];
 
 export function ContractsWorkspace({
-  onBackToHub,
   proforma,
   isProformaConfirmed,
   history,
@@ -537,17 +535,6 @@ export function ContractsWorkspace({
       {/* Barra superior contextual de Contratos */}
       <div className="no-print flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E3E1DA] bg-white px-4 py-3 shadow-2xs dark:border-zinc-800 dark:bg-zinc-900">
         <div className="flex flex-wrap items-center gap-2.5 min-w-0">
-          <button
-            type="button"
-            onClick={onBackToHub}
-            className="inline-flex items-center gap-1.5 rounded-md border border-[#DCDAD3] bg-[#FAF9F6] px-2.5 py-1.5 text-xs font-semibold text-zinc-700 transition-colors hover:bg-zinc-100 cursor-pointer dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Inicio</span>
-          </button>
-
-          <span className="text-zinc-300 dark:text-zinc-700">/</span>
-
           <div className="flex items-center gap-2 min-w-0">
             <FileText
               className="h-4 w-4 shrink-0 text-[#8C5A32] dark:text-[#D59B69]"

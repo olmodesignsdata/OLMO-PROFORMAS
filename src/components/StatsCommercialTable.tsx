@@ -69,6 +69,8 @@ interface StatsCommercialTableProps {
     record: SavedProformaRecord,
     nextFollowUp: ProformaFollowUpData
   ) => Promise<void>;
+  initialViewMode?: 'table' | 'kanban';
+  onViewModeChange?: (mode: 'table' | 'kanban') => void;
 }
 
 export function StatsCommercialTable({
@@ -80,8 +82,16 @@ export function StatsCommercialTable({
   onSyncFromSheet,
   onGoToIntegration,
   onUpdateFollowUp,
+  initialViewMode = 'table',
+  onViewModeChange,
 }: StatsCommercialTableProps) {
-  const [viewMode, setViewMode] = useState<'table' | 'kanban'>('kanban');
+  const [viewMode, setViewModeState] = useState<'table' | 'kanban'>(
+    initialViewMode
+  );
+  const setViewMode = (next: 'table' | 'kanban') => {
+    setViewModeState(next);
+    onViewModeChange?.(next);
+  };
   const [draggedKanbanKey, setDraggedKanbanKey] = useState<string | null>(null);
   const [dragOverStage, setDragOverStage] =
     useState<ProformaPipelineStage | null>(null);
@@ -232,25 +242,12 @@ export function StatsCommercialTable({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {/* Selector Tabla / Tablero Kanban */}
+          {/* Selector Tabla / Kanban */}
           <div
             role="group"
             aria-label="Cambiar vista de proformas"
             className="inline-flex items-center rounded-md border border-[#DCDAD3] bg-white p-0.5 dark:border-zinc-700 dark:bg-zinc-900"
           >
-            <button
-              type="button"
-              onClick={() => setViewMode('kanban')}
-              aria-pressed={viewMode === 'kanban'}
-              className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer ${
-                viewMode === 'kanban'
-                  ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
-                  : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
-              }`}
-            >
-              <Kanban className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Tablero Kanban</span>
-            </button>
             <button
               type="button"
               onClick={() => setViewMode('table')}
@@ -263,6 +260,19 @@ export function StatsCommercialTable({
             >
               <Table2 className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Tabla</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('kanban')}
+              aria-pressed={viewMode === 'kanban'}
+              className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer ${
+                viewMode === 'kanban'
+                  ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
+                  : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
+              }`}
+            >
+              <Kanban className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Kanban</span>
             </button>
           </div>
           {!hasAppsScriptUrl && (

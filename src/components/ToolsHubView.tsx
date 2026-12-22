@@ -24,6 +24,7 @@ import { DriveCatalogTipo, DrivePdfCatalogResult } from '../utils/cloudSync';
 import { ContractsWorkspace } from './ContractsWorkspace';
 import { DashboardView } from './DashboardView';
 import { mergeProformaHistoryRecords } from './HistoryView';
+import { OlmoAppBrand } from './OlmoAppBrand';
 import {
   ProjectsControlWorkspace,
   ProjectsSubView,
@@ -80,6 +81,8 @@ export interface ToolsHubViewProps {
   projectsSubViewRequest?: { token: number; view: ProjectsSubView } | null;
   onConsumeProjectsSubViewRequest?: () => void;
   onProjectsSubViewChange?: (view: ProjectsSubView) => void;
+  initialStatsViewMode?: 'table' | 'kanban';
+  onStatsViewModeChange?: (mode: 'table' | 'kanban') => void;
   onNotify: (text: string, isError?: boolean) => void;
 }
 
@@ -174,6 +177,8 @@ export function ToolsHubView(props: ToolsHubViewProps) {
         hasActiveProforma={props.isProformaConfirmed}
         onGoToEditor={props.onGoToEditor}
         onBackToHub={() => setActiveTool('hub')}
+        initialStatsViewMode={props.initialStatsViewMode}
+        onStatsViewModeChange={props.onStatsViewModeChange}
       />
     );
   }
@@ -187,9 +192,9 @@ export function ToolsHubView(props: ToolsHubViewProps) {
       meta: `${props.projects.length} proyecto${props.projects.length === 1 ? '' : 's'}`,
       onClick: props.onGoToDatabase,
       cardClass:
-        'bg-[#E8F1FC] border-[#CFE0F7] hover:border-blue-400 dark:bg-blue-950/35 dark:border-blue-900/60 dark:hover:border-blue-500/70',
+        'bg-[#F5F8FD] border-[#E3ECF8] hover:border-blue-300/80 dark:bg-blue-950/20 dark:border-blue-900/40 dark:hover:border-blue-500/50',
       iconColor: 'text-blue-700 dark:text-blue-300',
-      accentText: 'text-blue-800 dark:text-blue-300',
+      accentText: 'text-blue-700/85 dark:text-blue-300',
       Icon: Database,
     },
     {
@@ -200,9 +205,9 @@ export function ToolsHubView(props: ToolsHubViewProps) {
       meta: `${allProformas.length} proforma${allProformas.length === 1 ? '' : 's'}`,
       onClick: props.onGoToHistory,
       cardClass:
-        'bg-[#E7F6F0] border-[#C7E8DA] hover:border-emerald-400 dark:bg-emerald-950/35 dark:border-emerald-900/60 dark:hover:border-emerald-500/70',
+        'bg-[#F3FAF7] border-[#DEEEE7] hover:border-emerald-300/80 dark:bg-emerald-950/20 dark:border-emerald-900/40 dark:hover:border-emerald-500/50',
       iconColor: 'text-emerald-700 dark:text-emerald-300',
-      accentText: 'text-emerald-800 dark:text-emerald-300',
+      accentText: 'text-emerald-700/85 dark:text-emerald-300',
       Icon: FileText,
     },
     {
@@ -213,9 +218,9 @@ export function ToolsHubView(props: ToolsHubViewProps) {
       meta: 'Hoja CONTRATOS',
       onClick: () => setActiveTool('contracts'),
       cardClass:
-        'bg-[#EFEBF9] border-[#DCD2F2] hover:border-violet-400 dark:bg-violet-950/35 dark:border-violet-900/60 dark:hover:border-violet-500/70',
+        'bg-[#F7F5FC] border-[#E8E2F5] hover:border-violet-300/80 dark:bg-violet-950/20 dark:border-violet-900/40 dark:hover:border-violet-500/50',
       iconColor: 'text-violet-700 dark:text-violet-300',
-      accentText: 'text-violet-800 dark:text-violet-300',
+      accentText: 'text-violet-700/85 dark:text-violet-300',
       Icon: FileSignature,
     },
     {
@@ -226,9 +231,9 @@ export function ToolsHubView(props: ToolsHubViewProps) {
       meta: `${props.projects.filter((p) => (p.seguimiento.estadoVenta ?? 'Sin asignar') === 'Venta ganada').length} en cronograma`,
       onClick: () => setActiveTool('projects'),
       cardClass:
-        'bg-[#FDEEE4] border-[#F5D6C1] hover:border-orange-400 dark:bg-orange-950/35 dark:border-orange-900/60 dark:hover:border-orange-500/70',
+        'bg-[#FDF7F2] border-[#F3E5D8] hover:border-orange-300/80 dark:bg-orange-950/20 dark:border-orange-900/40 dark:hover:border-orange-500/50',
       iconColor: 'text-orange-700 dark:text-orange-300',
-      accentText: 'text-orange-800 dark:text-orange-300',
+      accentText: 'text-orange-700/85 dark:text-orange-300',
       Icon: FolderKanban,
     },
     {
@@ -239,9 +244,9 @@ export function ToolsHubView(props: ToolsHubViewProps) {
       meta: 'Tablero y métricas',
       onClick: () => setActiveTool('stats'),
       cardClass:
-        'bg-[#F9ECF2] border-[#EED1DE] hover:border-rose-400 dark:bg-rose-950/35 dark:border-rose-900/60 dark:hover:border-rose-500/70',
+        'bg-[#FCF5F8] border-[#EFE0E7] hover:border-rose-300/80 dark:bg-rose-950/20 dark:border-rose-900/40 dark:hover:border-rose-500/50',
       iconColor: 'text-rose-700 dark:text-rose-300',
-      accentText: 'text-rose-800 dark:text-rose-300',
+      accentText: 'text-rose-700/85 dark:text-rose-300',
       Icon: BarChart3,
     },
   ];
@@ -254,11 +259,11 @@ export function ToolsHubView(props: ToolsHubViewProps) {
             <Home className="h-3.5 w-3.5 text-[#8C5A32] dark:text-[#D59B69]" aria-hidden="true" />
             <span>Inicio</span>
           </div>
-          <h1 className="font-display text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
-            OLMO APP
+          <h1 className="flex items-center">
+            <OlmoAppBrand size="lg" />
           </h1>
           <p className="max-w-2xl text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
-            Selecciona un módulo para continuar. Puedes volver aquí en cualquier momento desde el icono de Casa en la barra superior.
+            Selecciona un módulo para continuar. Puedes volver aquí en cualquier momento desde el botón <strong className="font-semibold text-zinc-800 dark:text-zinc-200">INICIO</strong> en la barra superior.
           </p>
         </div>
 
@@ -286,8 +291,8 @@ export function ToolsHubView(props: ToolsHubViewProps) {
                 <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
                   <Icon
                     aria-hidden="true"
-                    strokeWidth={1.25}
-                    className={`h-32 w-32 opacity-[0.14] transition-transform duration-300 group-hover:scale-110 group-hover:opacity-[0.20] dark:opacity-[0.16] dark:group-hover:opacity-[0.22] ${iconColor}`}
+                    strokeWidth={1.15}
+                    className={`h-32 w-32 opacity-[0.075] transition-transform duration-300 group-hover:scale-110 group-hover:opacity-[0.11] dark:opacity-[0.09] dark:group-hover:opacity-[0.14] ${iconColor}`}
                   />
                 </div>
 
