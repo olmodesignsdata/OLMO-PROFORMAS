@@ -71,6 +71,7 @@ import {
   saveContractToHistory,
   saveContractsSyncConfig,
 } from '../utils/storage';
+import { logSecurityBitacora } from '../utils/securityApi';
 import { BlockingLoadingOverlay } from './BlockingLoadingOverlay';
 import { ContractEditorSectionId, ContractPreview } from './ContractPreview';
 import { GoogleSheetShortcutButton } from './GoogleSheetShortcutButton';
@@ -331,6 +332,20 @@ export function ContractsWorkspace({
         lastSyncedAt: new Date().toISOString(),
       });
       setContractsSyncConfig(updatedCfg);
+      const isExisting = savedContracts.some(
+        (r) =>
+          r.codigoContrato.trim().toLowerCase() ===
+          (contract.codigoContrato || '').trim().toLowerCase()
+      );
+      if (!res.bitacoraLogged) {
+        void logSecurityBitacora({
+          action: isExisting ? 'sobrescribir' : 'crear',
+          targetType: 'contrato',
+          targetId: contract.codigoContrato || contract.id,
+          targetLabel: `Contrato ${contract.codigoContrato || contract.id}`,
+          detail: contract.clienteNombre || contract.proyectoNombre || undefined,
+        });
+      }
       onNotify(res.message);
     } finally {
       setBlockingLoadingMessage('');
@@ -370,6 +385,13 @@ export function ContractsWorkspace({
     setSavedContracts(nextList);
     setContract(cloned);
     setShowHistoryModal(false);
+    void logSecurityBitacora({
+      action: 'duplicar',
+      targetType: 'contrato',
+      targetId: nextCode,
+      targetLabel: `Contrato ${nextCode}`,
+      detail: `Duplicado desde ${rec.codigoContrato}`,
+    });
     onNotify(
       `Contrato duplicado localmente como ${nextCode}. Pulsa "Guardar contrato" para subirlo a CONTRATOS.`
     );
@@ -399,6 +421,15 @@ export function ContractsWorkspace({
         )
       );
       setPendingDeleteRecord(null);
+      if (!res.bitacoraLogged) {
+        void logSecurityBitacora({
+          action: 'eliminar',
+          targetType: 'contrato',
+          targetId: rec.codigoContrato || rec.id,
+          targetLabel: `Contrato ${rec.codigoContrato || rec.id}`,
+          detail: rec.clienteNombre || rec.proyectoNombre || undefined,
+        });
+      }
       onNotify(res.message);
     } finally {
       setBlockingLoadingMessage('');

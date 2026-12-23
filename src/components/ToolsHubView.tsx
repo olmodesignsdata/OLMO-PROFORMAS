@@ -262,7 +262,7 @@ export function ToolsHubView(props: ToolsHubViewProps) {
           <h1 className="flex items-center">
             <OlmoAppBrand size="lg" />
           </h1>
-          <p className="max-w-2xl text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
+          <p className="w-full max-w-none text-xs leading-snug text-zinc-600 dark:text-zinc-400">
             Selecciona un módulo para continuar. Puedes volver aquí en cualquier momento desde el botón <strong className="font-semibold text-zinc-800 dark:text-zinc-200">INICIO</strong> en la barra superior.
           </p>
         </div>

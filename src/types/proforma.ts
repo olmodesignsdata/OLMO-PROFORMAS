@@ -222,6 +222,66 @@ export interface ProformaFollowUpData {
   updatedAt?: string;
 }
 
+export type TeamMemberRole = 'admin' | 'member';
+export type TeamMemberStatus = 'activo' | 'pendiente' | 'inactivo';
+
+export interface AuthUserSession {
+  email: string;
+  nombre: string;
+  role: TeamMemberRole;
+  status: TeamMemberStatus;
+  token?: string;
+}
+
+export interface TeamMember {
+  id: string;
+  nombre: string;
+  correo: string;
+  role: TeamMemberRole;
+  active: boolean;
+  status?: TeamMemberStatus;
+  passwordResetPending?: boolean;
+  lastResetRequestedAt?: string;
+  updatedAt: string;
+}
+
+export type ProformaAuditAction =
+  | 'crear'
+  | 'editar'
+  | 'duplicar'
+  | 'sobrescribir'
+  | 'eliminar'
+  | 'admin_usuario'
+  | 'reset_password';
+
+export interface ProformaActivityEntry {
+  actor: string;
+  action: Exclude<ProformaAuditAction, 'admin_usuario' | 'reset_password'>;
+  at: string;
+  detail?: string;
+}
+
+export interface ProformaTraceability {
+  creadoPor?: string;
+  trabajadoPor?: string;
+  actualizadoEn?: string;
+  participantes?: string[];
+  historial?: ProformaActivityEntry[];
+}
+
+export interface BitacoraAuditEntry {
+  id: string;
+  action: ProformaAuditAction;
+  actor: string;
+  actorEmail?: string;
+  targetType: 'proforma' | 'contrato' | 'proyecto' | 'usuario';
+  targetId: string;
+  targetLabel: string;
+  timestamp: string;
+  detail?: string;
+  syncedToBackend?: boolean;
+}
+
 export interface ProformaData {
   id: string;
   consecutivo: number;
@@ -245,6 +305,10 @@ export interface ProformaData {
   signatures: SignatureInfo;
   notasFinales: string;
   seguimiento?: ProformaFollowUpData;
+  trazabilidad?: ProformaTraceability;
+  ultimoEditor?: string;
+  ultimoEditorCorreo?: string;
+  ultimaEdicion?: string;
   updatedAt: string;
 }
 
@@ -272,6 +336,10 @@ export interface SavedProformaRecord {
   total: number;
   source?: 'local' | 'sheet' | 'both';
   rawDatosJson?: string;
+  rawDatosCompletosJson?: string;
+  ultimoEditor?: string;
+  ultimoEditorCorreo?: string;
+  ultimaEdicion?: string;
   syncedToSheet?: boolean;
   unsyncedLocal?: boolean;
 }

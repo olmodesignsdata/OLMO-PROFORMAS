@@ -63,6 +63,7 @@ import {
   DEFAULT_SCHEDULE_YEAR,
   rebuildWeeklyEntriesFromBatches,
 } from '../utils/projectsCloudSync';
+import { getActiveTeamMemberNames } from '../utils/teamAccess';
 import { ProjectAnnualCalendar } from './ProjectAnnualCalendar';
 import {
   compactOperationalSectionsForStorage,
@@ -133,7 +134,7 @@ export interface ProjectDetailModalProps {
     project: ProjectRecord,
     nextFollowUp: ProjectFollowUpData,
     nextLinkedProformas?: ProjectLinkedProformaRef[],
-    options?: { explicitClear?: boolean }
+    options?: { explicitClear?: boolean; clearSchedule?: boolean }
   ) => Promise<boolean>;
   onEditBasicInfo: (project: ProjectRecord) => void;
   onNotify?: (text: string, isError?: boolean) => void;
@@ -378,7 +379,7 @@ export function ProjectDetailModal({
   const updateFollowUp = async (
     mutator: (curr: ProjectFollowUpData) => ProjectFollowUpData,
     nextLinked?: ProjectLinkedProformaRef[],
-    options?: { explicitClear?: boolean }
+    options?: { explicitClear?: boolean; clearSchedule?: boolean }
   ): Promise<boolean> => {
     const next = mutator(seg);
     return onSaveProjectFollowUp(
@@ -440,12 +441,31 @@ export function ProjectDetailModal({
       ...b,
       updatedAt: nowIso,
     }));
-    return updateFollowUp((curr) => ({
-      ...curr,
-      lotesSemanales: cleanBatches,
-      weeklyEntries: rebuildWeeklyEntriesFromBatches(cleanBatches),
-    }));
+    const cleared = cleanBatches.length === 0;
+    return updateFollowUp(
+      (curr) => ({
+        ...curr,
+        lotesSemanales: cleanBatches,
+        weeklyEntries: cleared ? {} : rebuildWeeklyEntriesFromBatches(cleanBatches),
+      }),
+      undefined,
+      cleared ? { explicitClear: true, clearSchedule: true } : undefined
+    );
   };
+
+  const handleClearSchedule = async (): Promise<boolean> => {
+    return updateFollowUp(
+      (curr) => ({
+        ...curr,
+        lotesSemanales: [],
+        weeklyEntries: {},
+      }),
+      undefined,
+      { explicitClear: true, clearSchedule: true }
+    );
+  };
+
+  const teamMemberNames = getActiveTeamMemberNames();
 
   // --- Actions ---
   const handleAddAction = async (e: FormEvent) => {
@@ -1260,6 +1280,7 @@ export function ProjectDetailModal({
                   onSaveBatch={handleSaveBatch}
                   onDeleteBatch={handleDeleteBatch}
                   onReplaceBatches={handleReplaceBatches}
+                  onClearSchedule={handleClearSchedule}
                   onNotify={onNotify}
                 />
               )}
@@ -1293,11 +1314,17 @@ export function ProjectDetailModal({
                       />
                       <input
                         type="text"
+                        list="olmo-team-names-project"
                         value={newActionResponsible}
                         onChange={(e) => setNewActionResponsible(e.target.value)}
                         placeholder="Responsable (opcional)"
                         className="rounded-md border border-[#DCDAD3] bg-white px-2.5 py-1.5 text-xs text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
                       />
+                      <datalist id="olmo-team-names-project">
+                        {teamMemberNames.map((name) => (
+                          <option key={name} value={name} />
+                        ))}
+                      </datalist>
                       <select
                         value={newActionStatus}
                         onChange={(e) =>
@@ -1408,6 +1435,7 @@ export function ProjectDetailModal({
                                   />
                                   <input
                                     type="text"
+                                    list="olmo-team-names-project"
                                     value={editingActionResp}
                                     onChange={(e) =>
                                       setEditingActionResp(e.target.value)

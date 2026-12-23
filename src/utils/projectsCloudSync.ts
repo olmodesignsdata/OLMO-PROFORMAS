@@ -15,6 +15,11 @@ import {
   ProjectWeeklyStage,
   ProjectWeeklyStatus,
 } from '../types/proforma';
+import {
+  formatAuthPermissionError,
+  getActiveActorPayloadFields,
+  hasServerBitacoraLogFlag,
+} from './securityApi';
 
 export { CONTROL_PROYECTOS_WEBAPP_URL };
 
@@ -1778,6 +1783,10 @@ async function postProyectoMutation(
   | { ok: false; message: string }
 > {
   const targetUrl = resolveProjectUrl(appsScriptUrl);
+  const bodyWithActor = {
+    ...body,
+    ...getActiveActorPayloadFields(),
+  };
   let response: Response;
   try {
     response = await fetch(targetUrl, {
@@ -1786,7 +1795,7 @@ async function postProyectoMutation(
       headers: {
         'Content-Type': 'text/plain;charset=utf-8',
       },
-      body: JSON.stringify(body),
+      body: JSON.stringify(bodyWithActor),
     });
   } catch (err) {
     return {
@@ -1813,12 +1822,10 @@ async function postProyectoMutation(
   }
 
   if (!resJson || resJson.ok !== true) {
-    const errMsg =
-      typeof resJson?.error === 'string' && resJson.error.trim()
-        ? resJson.error
-        : typeof resJson?.message === 'string' && resJson.message.trim()
-          ? resJson.message
-          : `El Web App de Control de Proyectos rechazó la operación (${actionLabel}).`;
+    const errMsg = formatAuthPermissionError(
+      resJson?.error ?? resJson?.message,
+      `El Web App de Control de Proyectos rechazó la operación (${actionLabel}).`
+    );
     return { ok: false, message: errMsg };
   }
 
@@ -1828,8 +1835,8 @@ async function postProyectoMutation(
 export async function saveProyectoToGoogleSheet(
   appsScriptUrl: string | undefined,
   project: ProjectRecord,
-  options?: { explicitClear?: boolean }
-): Promise<{ ok: boolean; message: string; project?: ProjectRecord }> {
+  options?: { explicitClear?: boolean; clearSchedule?: boolean }
+): Promise<{ ok: boolean; message: string; project?: ProjectRecord; bitacoraLogged?: boolean }> {
   const nowIso = new Date().toISOString();
   const compactSeg = compactProjectSeguimientoForStorage(
     { ...project.seguimiento, updatedAt: nowIso },
@@ -1847,14 +1854,27 @@ export async function saveProyectoToGoogleSheet(
   const estadoVenta: ProjectSaleStatus =
     compactSeg.estadoVenta ?? 'Sin asignar';
 
+  const isScheduleCleared = Boolean(
+    options?.clearSchedule || compactSeg.lotesSemanales.length === 0
+  );
   const hasEmptyManagedList =
+    isScheduleCleared ||
     cleanProject.proformasVinculadas.length === 0 ||
     (compactSeg.proformaPdfs?.length ?? 0) === 0 ||
     (compactSeg.operationalSections?.length ?? 0) === 0;
-  const shouldExplicitClear = Boolean(options?.explicitClear || hasEmptyManagedList);
+  const shouldExplicitClear = Boolean(
+    options?.explicitClear || options?.clearSchedule || hasEmptyManagedList
+  );
 
   const seguimientoForSheet = {
     ...compactSeg,
+    ...(isScheduleCleared
+      ? {
+          lotesSemanales: [],
+          planSemanal: {},
+          weeklyEntries: {},
+        }
+      : {}),
     proformasVinculadas: cleanProject.proformasVinculadas,
     linkedProformas: cleanProject.proformasVinculadas,
     proformaPdfs: compactSeg.proformaPdfs ?? [],
@@ -1898,6 +1918,7 @@ export async function saveProyectoToGoogleSheet(
   return {
     ok: true,
     project: finalProject,
+    bitacoraLogged: hasServerBitacoraLogFlag(res.resJson),
     message:
       typeof res.resJson.message === 'string' && res.resJson.message.trim()
         ? res.resJson.message.trim()
@@ -1908,7 +1929,7 @@ export async function saveProyectoToGoogleSheet(
 export async function updateProyectoBasicInGoogleSheet(
   appsScriptUrl: string | undefined,
   params: { idProyecto: string; nombre: string; ubicacion: string }
-): Promise<{ ok: boolean; message: string }> {
+): Promise<{ ok: boolean; message: string; bitacoraLogged?: boolean }> {
   const idProyecto = params.idProyecto.trim();
   const nombre = params.nombre.trim();
   const ubicacion = params.ubicacion.trim();
@@ -1938,6 +1959,7 @@ export async function updateProyectoBasicInGoogleSheet(
 
   return {
     ok: true,
+    bitacoraLogged: hasServerBitacoraLogFlag(res.resJson),
     message:
       typeof res.resJson.message === 'string' && res.resJson.message.trim()
         ? res.resJson.message.trim()
@@ -1953,7 +1975,7 @@ export async function duplicateProyectoInGoogleSheet(
     nombre: string;
     ubicacion: string;
   }
-): Promise<{ ok: boolean; message: string; project?: ProjectRecord }> {
+): Promise<{ ok: boolean; message: string; project?: ProjectRecord; bitacoraLogged?: boolean }> {
   const { sourceProject, newIdProyecto, nombre, ubicacion } = params;
   const res = await postProyectoMutation(
     appsScriptUrl,
@@ -1997,6 +2019,7 @@ export async function duplicateProyectoInGoogleSheet(
   return {
     ok: true,
     project: cloned,
+    bitacoraLogged: hasServerBitacoraLogFlag(res.resJson),
     message:
       typeof res.resJson.message === 'string' && res.resJson.message.trim()
         ? res.resJson.message.trim()
@@ -2007,7 +2030,7 @@ export async function duplicateProyectoInGoogleSheet(
 export async function deleteProyectoInGoogleSheet(
   appsScriptUrl: string | undefined,
   params: { idProyecto: string; nombre?: string }
-): Promise<{ ok: boolean; message: string }> {
+): Promise<{ ok: boolean; message: string; bitacoraLogged?: boolean }> {
   const idProyecto = params.idProyecto.trim();
   if (!idProyecto) {
     return {
@@ -2029,6 +2052,7 @@ export async function deleteProyectoInGoogleSheet(
 
   return {
     ok: true,
+    bitacoraLogged: hasServerBitacoraLogFlag(res.resJson),
     message:
       typeof res.resJson.message === 'string' && res.resJson.message.trim()
         ? res.resJson.message.trim()

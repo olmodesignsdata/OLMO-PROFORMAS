@@ -50,6 +50,7 @@ import {
 } from './components/PreviewZoomControls';
 import { ProformaPreview } from './components/ProformaPreview';
 import { ProjectsSubView } from './components/ProjectsControlWorkspace';
+import { TeamAdminModal } from './components/TeamAdminModal';
 import { ActiveToolModule, ToolsHubView } from './components/ToolsHubView';
 import { NavReturnOrigin, SecondaryNavItem, TopBar } from './components/TopBar';
 import {
@@ -89,6 +90,9 @@ import {
   SavedProformaRecord,
   SheetShortcutUrls,
   TableColumnWidths,
+  BitacoraAuditEntry,
+  AuthUserSession,
+  TeamMember,
   TerminoTemplate,
   ThemeMode,
   ToolsNavigationTarget,
@@ -96,6 +100,19 @@ import {
   VisualReferenceSize,
   WorkspaceLayoutMode,
 } from './types/proforma';
+import {
+  logSecurityBitacora,
+  setInMemoryAuthSession,
+} from './utils/securityApi';
+import {
+  appendBitacoraEntry,
+  applyProformaTraceability,
+  loadActiveTeamActorName,
+  loadBitacoraEntries,
+  loadTeamMembers,
+  saveActiveTeamActorName,
+  saveTeamMembers,
+} from './utils/teamAccess';
 import {
   deleteClientFromGoogleSheet,
   deleteProformaFromSheet,
@@ -152,7 +169,6 @@ import {
   deleteProformaFromHistory,
   loadActiveProformaConfirmed,
   loadAranTemplatesCache,
-  loadAuthState,
   loadAutoRefreshMinutes,
   loadClientsImportConfig,
   loadCloudConfig,
@@ -181,7 +197,6 @@ import {
   registerSavedProject,
   saveActiveProformaConfirmed,
   saveAranTemplatesCache,
-  saveAuthLogin,
   saveAutoRefreshMinutes,
   saveBankDefaults,
   saveClientsImportConfig,
@@ -817,12 +832,32 @@ export default function App() {
     message: string;
   } | null>(null);
 
-  const [authState, setAuthState] = useState(() => loadAuthState());
+  const [activeAuthSession, setActiveAuthSession] =
+    useState<AuthUserSession | null>(null);
+  const authState = useMemo(
+    () => ({
+      isAuthenticated: Boolean(activeAuthSession),
+      rememberOnDevice: false,
+    }),
+    [activeAuthSession]
+  );
+  const [teamMembers, setTeamMembers] = useState<TeamMember[]>(() =>
+    loadTeamMembers()
+  );
+  const [activeActorName, setActiveActorName] = useState<string>(() =>
+    loadActiveTeamActorName()
+  );
+  const [bitacoraEntries, setBitacoraEntries] = useState<BitacoraAuditEntry[]>(
+    () => loadBitacoraEntries()
+  );
+  const [showTeamAdminModal, setShowTeamAdminModal] = useState(false);
+  const activeActorNameRef = useRef(activeActorName);
+  activeActorNameRef.current = activeActorName;
+  const activeAuthSessionRef = useRef<AuthUserSession | null>(activeAuthSession);
+  activeAuthSessionRef.current = activeAuthSession;
   const [translationOptions, setTranslationOptions] =
     useState<DocumentTranslationOptions>(() => loadDocumentLanguagePrefs());
-  const [activeSection, setActiveSection] = useState<AppSection>(() =>
-    loadAuthState().isAuthenticated ? 'tools' : 'auth'
-  );
+  const [activeSection, setActiveSection] = useState<AppSection>('auth');
   const [editorTab, setEditorTab] = useState<EditorTab>('cliente');
   const [editorScrollByTab, setEditorScrollByTab] = useState<
     Partial<Record<EditorTab, number>>
@@ -1601,28 +1636,31 @@ export default function App() {
   }, []);
 
   const handleLoginSuccess = useCallback(
-    (rememberOnDevice: boolean) => {
-      const nextAuth = saveAuthLogin(rememberOnDevice);
-      setAuthState(nextAuth);
+    (session: AuthUserSession) => {
+      setInMemoryAuthSession(session);
+      setActiveAuthSession(session);
+      activeAuthSessionRef.current = session;
+      setActiveActorName(session.nombre);
+      activeActorNameRef.current = session.nombre;
+      saveActiveTeamActorName(session.nombre);
       latestIsAuthenticatedRef.current = true;
       setReturnOriginState(null);
       setProformasNavContext(false);
       setActiveToolModule('hub');
       setHomeResetToken((n) => n + 1);
       setActiveSection('tools');
-      showToast(
-        rememberOnDevice
-          ? 'Sesión iniciada y guardada permanentemente en este equipo.'
-          : 'Sesión iniciada correctamente.'
-      );
+      showToast(`Bienvenido, ${session.nombre}.`);
     },
     [showToast]
   );
 
   const handleLogoutLock = useCallback(() => {
     clearAuthSession();
-    setAuthState({ isAuthenticated: false, rememberOnDevice: false });
+    setInMemoryAuthSession(null);
+    setActiveAuthSession(null);
+    activeAuthSessionRef.current = null;
     latestIsAuthenticatedRef.current = false;
+    setShowTeamAdminModal(false);
     setShowSendToSheetConfirm(false);
     setShowNewQuoteConfirm(false);
     setShowCreateOrLoadModal(false);
@@ -1878,19 +1916,48 @@ export default function App() {
       window.clearTimeout(autosaveTimerRef.current);
       autosaveTimerRef.current = null;
     }
-    const savedAt = saveDraftProforma(proforma);
+    const tracedProforma = applyProformaTraceability(
+      proforma,
+      activeActorNameRef.current,
+      'editar',
+      'Guardado en historial',
+      activeAuthSessionRef.current?.email
+    );
+    const savedAt = saveDraftProforma(tracedProforma);
     if (savedAt) {
       setLastLocalSavedAt(savedAt);
       setAutosaveStatus('saved');
     }
-    if (proforma.clientProject.proyecto.trim()) {
-      setSavedProjects(registerSavedProject(proforma.clientProject.proyecto));
+    if (tracedProforma.clientProject.proyecto.trim()) {
+      setSavedProjects(
+        registerSavedProject(tracedProforma.clientProject.proyecto)
+      );
     }
-    const updatedHistory = saveProformaToHistory(proforma, totals.total, {
+    const updatedHistory = saveProformaToHistory(tracedProforma, totals.total, {
       unsyncedLocal: !cloudConfig.webhookUrl.trim() ? true : undefined,
     });
     setHistory(updatedHistory);
     latestHistoryRef.current = updatedHistory;
+    setBitacoraEntries(
+      appendBitacoraEntry({
+        action: 'editar',
+        actor: activeActorNameRef.current,
+        actorEmail: activeAuthSessionRef.current?.email,
+        targetType: 'proforma',
+        targetId: tracedProforma.id,
+        targetLabel: `Proforma ${formatProformaNumberLabel(tracedProforma)}`,
+        detail: tracedProforma.clientProject.cliente || undefined,
+      })
+    );
+    void logSecurityBitacora({
+      action: 'editar',
+      targetType: 'proforma',
+      targetId: tracedProforma.id,
+      targetLabel: `Proforma ${formatProformaNumberLabel(tracedProforma)}`,
+      detail: tracedProforma.clientProject.cliente || undefined,
+      actorEmail: activeAuthSessionRef.current?.email,
+      actorName: activeActorNameRef.current,
+    });
     const updatedNext = setNextConsecutivo(
       computeNextConsecutivoFromRecords(
         updatedHistory,
@@ -1921,12 +1988,19 @@ export default function App() {
 
   const registerNewProformaInSheet = useCallback(
     async (targetData: ProformaData) => {
-      if (targetData.clientProject.proyecto.trim()) {
-        setSavedProjects(registerSavedProject(targetData.clientProject.proyecto));
-      }
-      const currentTotals = computeProformaTotals(targetData);
-      const savedHistory = saveProformaToHistory(
+      const tracedTarget = applyProformaTraceability(
         targetData,
+        activeActorNameRef.current,
+        'crear',
+        'Registro en PROFORMAS',
+        activeAuthSessionRef.current?.email
+      );
+      if (tracedTarget.clientProject.proyecto.trim()) {
+        setSavedProjects(registerSavedProject(tracedTarget.clientProject.proyecto));
+      }
+      const currentTotals = computeProformaTotals(tracedTarget);
+      const savedHistory = saveProformaToHistory(
+        tracedTarget,
         currentTotals.total,
         {
           unsyncedLocal: !latestCloudConfigRef.current.webhookUrl.trim()
@@ -1936,6 +2010,17 @@ export default function App() {
       );
       setHistory(savedHistory);
       latestHistoryRef.current = savedHistory;
+      setBitacoraEntries(
+        appendBitacoraEntry({
+          action: 'crear',
+          actor: activeActorNameRef.current,
+          actorEmail: activeAuthSessionRef.current?.email,
+          targetType: 'proforma',
+          targetId: tracedTarget.id,
+          targetLabel: `Proforma ${formatProformaNumberLabel(tracedTarget)}`,
+          detail: tracedTarget.clientProject.cliente || undefined,
+        })
+      );
 
       const currentCfg = latestCloudConfigRef.current;
       if (!currentCfg.webhookUrl.trim()) return;
@@ -1943,7 +2028,7 @@ export default function App() {
       try {
         const res = await sendProformaToWebhook(
           currentCfg,
-          targetData,
+          tracedTarget,
           currentTotals,
           { overwrite: false }
         );
@@ -1959,9 +2044,21 @@ export default function App() {
         setCloudConfig(nextCfg);
         saveCloudConfig(nextCfg);
 
+        if (res.ok && !res.bitacoraLogged) {
+          void logSecurityBitacora({
+            action: 'crear',
+            targetType: 'proforma',
+            targetId: tracedTarget.id,
+            targetLabel: `Proforma ${formatProformaNumberLabel(tracedTarget)}`,
+            detail: tracedTarget.clientProject.cliente || undefined,
+            actorEmail: activeAuthSessionRef.current?.email,
+            actorName: activeActorNameRef.current,
+          });
+        }
+
         if (res.ok) {
           const finalTargetData = applyServerDriveImageUrls(
-            targetData,
+            tracedTarget,
             res.serverProforma
           );
           const syncedHistory = saveProformaToHistory(
@@ -2361,9 +2458,16 @@ export default function App() {
       rawActiveData.seguimiento,
       remoteMatch ? getProformaFollowUpData(remoteMatch) : undefined
     );
-    const activeData: ProformaData = mergedFollowUp
+    const activeDataBase: ProformaData = mergedFollowUp
       ? { ...rawActiveData, seguimiento: mergedFollowUp }
       : rawActiveData;
+    const activeData: ProformaData = applyProformaTraceability(
+      activeDataBase,
+      activeActorNameRef.current,
+      'sobrescribir',
+      'Guardado en PROFORMAS',
+      activeAuthSessionRef.current?.email
+    );
     if (
       mergedFollowUp &&
       (Date.parse(mergedFollowUp.updatedAt ?? '') || 0) >
@@ -2506,6 +2610,17 @@ export default function App() {
         });
       }
 
+      if (!res.bitacoraLogged) {
+        void logSecurityBitacora({
+          action: 'sobrescribir',
+          targetType: 'proforma',
+          targetId: persistedData.id,
+          targetLabel: `Proforma ${formatProformaNumberLabel(persistedData)}`,
+          detail: persistedData.clientProject.cliente || undefined,
+          actorEmail: activeAuthSessionRef.current?.email,
+          actorName: activeActorNameRef.current,
+        });
+      }
       setShowSendToSheetConfirm(false);
       setOverwriteSheetConfirm(null);
       setShowCloseQuoteConfirm(false);
@@ -2597,16 +2712,47 @@ export default function App() {
       draftCode: undefined,
       previousConsecutivo: undefined,
     };
-    const snapshotTotals = computeProformaTotals(snapshotData);
+    const tracedOverwrite = applyProformaTraceability(
+      snapshotData,
+      activeActorNameRef.current,
+      'sobrescribir',
+      'Actualización en PROFORMAS',
+      activeAuthSessionRef.current?.email
+    );
+    const snapshotTotals = computeProformaTotals(tracedOverwrite);
 
     isAutoBackingUpSheetRef.current = true;
     try {
       const res = await sendProformaToWebhook(
         currentCfg,
-        snapshotData,
+        tracedOverwrite,
         snapshotTotals,
         { overwrite: true }
       );
+      if (res.ok) {
+        setBitacoraEntries(
+          appendBitacoraEntry({
+            action: 'sobrescribir',
+            actor: activeActorNameRef.current,
+            actorEmail: activeAuthSessionRef.current?.email,
+            targetType: 'proforma',
+            targetId: tracedOverwrite.id,
+            targetLabel: `Proforma ${formatProformaNumberLabel(tracedOverwrite)}`,
+            detail: tracedOverwrite.clientProject.cliente || undefined,
+          })
+        );
+        if (!res.bitacoraLogged) {
+          void logSecurityBitacora({
+            action: 'sobrescribir',
+            targetType: 'proforma',
+            targetId: tracedOverwrite.id,
+            targetLabel: `Proforma ${formatProformaNumberLabel(tracedOverwrite)}`,
+            detail: tracedOverwrite.clientProject.cliente || undefined,
+            actorEmail: activeAuthSessionRef.current?.email,
+            actorName: activeActorNameRef.current,
+          });
+        }
+      }
 
       const latestCfg = latestCloudConfigRef.current;
       const nextCfg: CloudSyncConfig = {
@@ -2622,7 +2768,7 @@ export default function App() {
 
       if (res.ok) {
         const finalSnapshotData = applyServerDriveImageUrls(
-          snapshotData,
+          tracedOverwrite,
           res.serverProforma
         );
         if (
@@ -4283,15 +4429,42 @@ export default function App() {
       updatedAt: new Date().toISOString(),
     };
     cloned.updatedAt = new Date().toISOString();
+    const tracedClone = applyProformaTraceability(
+      cloned,
+      activeActorNameRef.current,
+      'duplicar',
+      `Desde ${formatProformaNumberLabel(record)}`,
+      activeAuthSessionRef.current?.email
+    );
     setSessionAutoOverwrite(null);
     setSyncedBaselineForProforma(null);
     confirmActiveProforma();
     hasEditedSinceLoadRef.current = true;
-    resetProforma(cloned);
-    saveDraftProforma(cloned);
+    resetProforma(tracedClone);
+    saveDraftProforma(tracedClone);
     setNextConsecutivoState(setNextConsecutivo(nextNum + 1));
     setActiveSection('editor');
-    void registerNewProformaInSheet(cloned);
+    setBitacoraEntries(
+      appendBitacoraEntry({
+        action: 'duplicar',
+        actor: activeActorNameRef.current,
+        actorEmail: activeAuthSessionRef.current?.email,
+        targetType: 'proforma',
+        targetId: tracedClone.id,
+        targetLabel: `Proforma ${formatProformaNumberLabel(tracedClone)}`,
+        detail: `Duplicada desde ${formatProformaNumberLabel(record)}`,
+      })
+    );
+    void logSecurityBitacora({
+      action: 'duplicar',
+      targetType: 'proforma',
+      targetId: tracedClone.id,
+      targetLabel: `Proforma ${formatProformaNumberLabel(tracedClone)}`,
+      detail: `Duplicada desde ${formatProformaNumberLabel(record)}`,
+      actorEmail: activeAuthSessionRef.current?.email,
+      actorName: activeActorNameRef.current,
+    });
+    void registerNewProformaInSheet(tracedClone);
     showToast(
       `Proforma ${formatProformaNumberLabel(record)} duplicada con consecutivo Nº ${nextNum} y registrada en PROFORMAS.`
     );
@@ -5266,6 +5439,7 @@ export default function App() {
         clearActiveProformaSession(updatedLocal);
       }
 
+      let remoteDeleteLogged = false;
       if (latestCloudConfigRef.current.webhookUrl.trim()) {
         const sheetRes = await deleteProformaFromSheet(
           latestCloudConfigRef.current,
@@ -5279,14 +5453,41 @@ export default function App() {
             data: record.data,
           }
         );
+        remoteDeleteLogged = Boolean(sheetRes.bitacoraLogged);
         showToast(sheetRes.message, !sheetRes.ok);
         if (sheetRes.ok) {
           await syncHistoryFromSheetRef.current?.(true);
+        } else {
+          // Do not assume delete succeeded or log delete when backend denied permission
+          setPendingDeleteProforma(null);
+          return;
         }
       } else {
         showToast(
           `Proforma ${formatProformaNumberLabel(record)} eliminada del historial local.`
         );
+      }
+      setBitacoraEntries(
+        appendBitacoraEntry({
+          action: 'eliminar',
+          actor: activeActorNameRef.current,
+          actorEmail: activeAuthSessionRef.current?.email,
+          targetType: 'proforma',
+          targetId: record.id,
+          targetLabel: `Proforma ${formatProformaNumberLabel(record)}`,
+          detail: record.data?.clientProject?.cliente || undefined,
+        })
+      );
+      if (!remoteDeleteLogged) {
+        void logSecurityBitacora({
+          action: 'eliminar',
+          targetType: 'proforma',
+          targetId: record.id,
+          targetLabel: `Proforma ${formatProformaNumberLabel(record)}`,
+          detail: record.data?.clientProject?.cliente || undefined,
+          actorEmail: activeAuthSessionRef.current?.email,
+          actorName: activeActorNameRef.current,
+        });
       }
       setPendingDeleteProforma(null);
     } finally {
@@ -6218,6 +6419,8 @@ export default function App() {
         onAddReminder={handleAddReminder}
         isAuthenticated={authState.isAuthenticated}
         onLogoutLock={handleLogoutLock}
+        activeActorName={activeActorName}
+        onOpenTeamAdmin={() => setShowTeamAdminModal(true)}
       />
 
       <main className="mx-auto max-w-[1440px] px-4 py-5 sm:px-6">
@@ -6471,7 +6674,7 @@ export default function App() {
           <AuthView
             mainLogo={mainLogo}
             isAuthenticated={authState.isAuthenticated}
-            rememberOnDevice={authState.rememberOnDevice}
+            activeSession={activeAuthSession}
             onLoginSuccess={handleLoginSuccess}
             onLogoutLock={handleLogoutLock}
             onNavigateSection={handleSelectSection}
@@ -6583,6 +6786,7 @@ export default function App() {
                   isActiveInViewport={activeSection === 'editor'}
                   translationOptions={translationOptions}
                   onChangeTranslationOptions={handleChangeTranslationOptions}
+                  activeActorName={activeActorName}
                 />
               </section>
 
@@ -7790,6 +7994,19 @@ export default function App() {
       <BlockingLoadingOverlay
         isVisible={blockingLoadingState.isVisible}
         message={blockingLoadingState.message}
+      />
+
+      <TeamAdminModal
+        isOpen={showTeamAdminModal}
+        onClose={() => setShowTeamAdminModal(false)}
+        activeSession={activeAuthSession}
+        teamMembers={teamMembers}
+        localBitacora={bitacoraEntries}
+        onUsersLoaded={(users) => {
+          setTeamMembers(users);
+          saveTeamMembers(users);
+        }}
+        onNotify={(text, isError) => showToast(text, isError)}
       />
     </div>
   );

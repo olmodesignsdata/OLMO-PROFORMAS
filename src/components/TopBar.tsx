@@ -26,6 +26,7 @@ import {
   Sun,
   Undo2,
   Upload,
+  Users,
   X,
 } from 'lucide-react';
 import { ChangeEvent, FormEvent, useEffect, useRef, useState } from 'react';
@@ -93,6 +94,8 @@ interface TopBarProps {
   onAddReminder: (title: string, message: string) => void;
   isAuthenticated?: boolean;
   onLogoutLock?: () => void;
+  activeActorName?: string;
+  onOpenTeamAdmin?: () => void;
 }
 
 export function TopBar({
@@ -134,6 +137,8 @@ export function TopBar({
   onAddReminder,
   isAuthenticated = true,
   onLogoutLock,
+  activeActorName,
+  onOpenTeamAdmin,
 }: TopBarProps) {
   const [showNotifPanel, setShowNotifPanel] = useState(false);
   const [showReminderForm, setShowReminderForm] = useState(false);
@@ -1077,6 +1082,23 @@ export function TopBar({
               </div>
             )}
           </div>
+
+          {onOpenTeamAdmin && (
+            <button
+              type="button"
+              onClick={onOpenTeamAdmin}
+              title="Equipo, trazabilidad y administración"
+              aria-label="Equipo, trazabilidad y administración"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#DCDAD3] bg-[#FAF9F6] px-2.5 text-xs font-semibold text-zinc-700 transition-colors hover:bg-zinc-100 hover:text-zinc-900 shrink-0 cursor-pointer dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
+            >
+              <Users className="h-3.5 w-3.5 shrink-0 text-[#8C5A32] dark:text-[#D59B69]" aria-hidden="true" />
+              {activeActorName && (
+                <span className="hidden sm:inline max-w-[90px] truncate">
+                  {activeActorName}
+                </span>
+              )}
+            </button>
+          )}
 
           {onLogoutLock && (
             <button

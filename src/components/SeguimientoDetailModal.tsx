@@ -63,6 +63,7 @@ import {
   formatProformaNumberLabel,
   resolveFooterLogosForData,
 } from '../utils/formatters';
+import { getActiveTeamMemberNames } from '../utils/teamAccess';
 import {
   clampPreviewZoom,
   COMPARE_PREVIEW_ZOOM_STEP,
@@ -2083,13 +2084,19 @@ export function SeguimientoDetailModal({
                         <input
                           id="seg-action-owner"
                           type="text"
+                          list="olmo-team-names-seg"
                           value={newActionResponsible}
                           onChange={(e) =>
                             setNewActionResponsible(e.target.value)
                           }
-                          placeholder="Nombre..."
+                          placeholder="Responsable..."
                           className="w-full rounded-md border border-[#DCDAD3] bg-white px-2 py-1 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                         />
+                        <datalist id="olmo-team-names-seg">
+                          {getActiveTeamMemberNames().map((name) => (
+                            <option key={name} value={name} />
+                          ))}
+                        </datalist>
                       </div>
                       <div>
                         <label
@@ -2293,6 +2300,7 @@ export function SeguimientoDetailModal({
                                   />
                                   <input
                                     type="text"
+                                    list="olmo-team-names-seg"
                                     value={editingActionResponsible}
                                     onChange={(e) =>
                                       setEditingActionResponsible(e.target.value)

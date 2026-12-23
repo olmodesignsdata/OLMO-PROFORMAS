@@ -38,6 +38,7 @@ import { generateProformaPDF } from '../utils/exporters';
 import { CompareProformasModal } from './CompareProformasModal';
 import { PdfIcon } from './PdfIcon';
 import { GoogleSheetShortcutButton } from './GoogleSheetShortcutButton';
+import { getProformaLastEditorInfo } from '../utils/teamAccess';
 
 interface HistoryViewProps {
   records: SavedProformaRecord[];
@@ -926,6 +927,7 @@ export function HistoryView({
                   <th className="px-4 py-3">Cliente</th>
                   <th className="px-4 py-3">Proyecto</th>
                   <th className="px-4 py-3">Fecha</th>
+                  <th className="px-4 py-3">Último en editar</th>
                   <th className="px-4 py-3 text-right">Ítems</th>
                   <th className="px-4 py-3 text-right">Total</th>
                   <th className="px-4 py-3 text-right">Acciones</th>
@@ -939,6 +941,19 @@ export function HistoryView({
                   const isChecked = selectedCompareKeySet.has(compareKey);
                   const isSelectionDisabled =
                     !isChecked && selectedCompareRecords.length >= 4;
+                  const lastEditorInfo = getProformaLastEditorInfo(rec);
+                  const lastEditedShort = lastEditorInfo?.editedAt
+                    ? (() => {
+                        const dt = new Date(lastEditorInfo.editedAt);
+                        if (Number.isNaN(dt.getTime())) return '';
+                        return dt.toLocaleString('es-CR', {
+                          day: '2-digit',
+                          month: '2-digit',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        });
+                      })()
+                    : '';
 
                   return (
                     <tr
@@ -1000,6 +1015,23 @@ export function HistoryView({
                     </td>
                     <td className="px-4 py-3.5 text-xs text-zinc-600 dark:text-zinc-400 whitespace-nowrap tabular-nums">
                       {formatDateSpanish(rec.data.clientProject.fecha)}
+                    </td>
+                    <td className="px-4 py-3.5 text-xs whitespace-nowrap">
+                      {lastEditorInfo ? (
+                        <div className="inline-flex flex-col leading-tight">
+                          <span
+                            title={lastEditorInfo.email || undefined}
+                            className="inline-flex w-fit items-center rounded bg-zinc-100 px-1.5 py-0.5 text-[11px] font-semibold text-zinc-800 dark:bg-zinc-800 dark:text-zinc-200"
+                          >
+                            {lastEditorInfo.editor}
+                          </span>
+                          {lastEditedShort && (
+                            <span className="mt-0.5 font-mono text-[10px] text-zinc-500 tabular-nums dark:text-zinc-400">
+                              {lastEditedShort}
+                            </span>
+                          )}
+                        </div>
+                      ) : null}
                     </td>
                     <td className="px-4 py-3.5 text-right font-mono text-xs text-zinc-600 dark:text-zinc-400 whitespace-nowrap tabular-nums">
                       {totals.unidadResumen}

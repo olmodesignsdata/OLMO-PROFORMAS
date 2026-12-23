@@ -38,6 +38,11 @@ import {
   sanitizeMergedItemsOrder,
   visualReferenceSizeToPreset,
 } from './formatters';
+import {
+  formatAuthPermissionError,
+  getActiveActorPayloadFields,
+  hasServerBitacoraLogFlag,
+} from './securityApi';
 import { ClientImportRow } from './googleSheets';
 
 /**
@@ -849,6 +854,7 @@ export function buildCloudPayload(
     action: 'overwrite',
     sentAt: new Date().toISOString(),
     ...(secretToken ? { token: secretToken } : {}),
+    ...getActiveActorPayloadFields(),
     id: proforma.id,
     consecutivo: consecutivoNum,
     isDraft: false,
@@ -1690,6 +1696,7 @@ export async function sendProformaToWebhook(
   ok: boolean;
   message: string;
   opaque?: boolean;
+  bitacoraLogged?: boolean;
   sentProforma?: ProformaData;
   sentDatosJson?: string;
   serverProforma?: ProformaData;
@@ -1767,16 +1774,21 @@ export async function sendProformaToWebhook(
       }
 
       let serverProforma: ProformaData | undefined = cacheAppliedServerProforma;
+      let bitacoraLogged = false;
       const text = await response.text();
       try {
         const parsed = JSON.parse(text);
         if (parsed && parsed.ok === false) {
           return {
             ok: false,
-            message: parsed.error || 'El webhook rechazó el registro.',
+            message: formatAuthPermissionError(
+              parsed.error || parsed.message,
+              'El webhook rechazó el registro.'
+            ),
           };
         }
         if (parsed && typeof parsed === 'object') {
+          bitacoraLogged = hasServerBitacoraLogFlag(parsed as Record<string, unknown>);
           const mergedFromResp = mergeServerReturnedProforma(
             parsed,
             payload.proforma,
@@ -1793,6 +1805,7 @@ export async function sendProformaToWebhook(
       const finalProforma = serverProforma ?? payload.proforma;
       return {
         ok: true,
+        bitacoraLogged,
         sentProforma: finalProforma,
         sentDatosJson: serverProforma
           ? JSON.stringify(serverProforma)
@@ -1866,7 +1879,7 @@ export async function deleteProformaFromSheet(
     proyecto?: string;
     data?: ProformaData;
   }
-): Promise<{ ok: boolean; message: string; opaque?: boolean }> {
+): Promise<{ ok: boolean; message: string; opaque?: boolean; bitacoraLogged?: boolean }> {
   if (!config.webhookUrl.trim()) {
     return {
       ok: false,
@@ -1908,6 +1921,7 @@ export async function deleteProformaFromSheet(
     legacyAction: 'delete_proforma',
     sentAt: new Date().toISOString(),
     ...(config.secretToken.trim() ? { token: config.secretToken.trim() } : {}),
+    ...getActiveActorPayloadFields(),
     draftId: resolvedId,
     id: resolvedId,
     isDraft: isDraftDoc,
@@ -1952,19 +1966,25 @@ export async function deleteProformaFromSheet(
         };
       }
       const text = await response.text();
+      let bitacoraLogged = false;
       try {
         const parsed = JSON.parse(text);
         if (parsed && parsed.ok === false) {
           return {
             ok: false,
-            message: parsed.error || 'El Apps Script rechazó la eliminación.',
+            message: formatAuthPermissionError(
+              parsed.error || parsed.message,
+              'El Apps Script rechazó la eliminación.'
+            ),
           };
         }
+        bitacoraLogged = hasServerBitacoraLogFlag(parsed as Record<string, unknown>);
       } catch {
         // ignore non-JSON response
       }
       return {
         ok: true,
+        bitacoraLogged,
         message: `Proforma ${label} eliminada del Sheet PROFORMAS.`,
       };
     } catch (corsErr) {
@@ -2043,6 +2063,7 @@ export async function sendClientToGoogleSheet(
     event: 'client_upsert',
     action: 'update',
     legacyAction: 'upsert_client',
+    ...getActiveActorPayloadFields(),
     id: clientId?.trim() || '',
     sheetName: sheetName.trim() || 'CLIENTES',
     sentAt: new Date().toISOString(),
@@ -2092,9 +2113,10 @@ export async function sendClientToGoogleSheet(
         if (parsed && parsed.ok === false) {
           return {
             ok: false,
-            message:
-              parsed.error ||
-              'El Apps Script rechazó el guardado del cliente.',
+            message: formatAuthPermissionError(
+              parsed.error || parsed.message,
+              'El Apps Script rechazó el guardado del cliente.'
+            ),
           };
         }
       } catch {
@@ -2184,6 +2206,7 @@ export async function deleteClientFromGoogleSheet(
     event: 'client_delete',
     action: 'delete',
     legacyAction: 'delete_client',
+    ...getActiveActorPayloadFields(),
     id: clientId?.trim() || '',
     sheetName: targetSheet,
     sentAt: new Date().toISOString(),
@@ -2228,7 +2251,10 @@ export async function deleteClientFromGoogleSheet(
         if (parsed && parsed.ok === false) {
           return {
             ok: false,
-            message: parsed.error || 'El Apps Script rechazó la eliminación del cliente.',
+            message: formatAuthPermissionError(
+              parsed.error || parsed.message,
+              'El Apps Script rechazó la eliminación del cliente.'
+            ),
           };
         }
       } catch {
@@ -3147,6 +3173,31 @@ function hydrateProformaFromPartial(
         ? partial.notasFinales
         : base.notasFinales,
     seguimiento: normalizeFollowUpData(partial.seguimiento),
+    ...(partial.trazabilidad && typeof partial.trazabilidad === 'object'
+      ? { trazabilidad: partial.trazabilidad }
+      : {}),
+    ...(() => {
+      const pRec = partial as Record<string, unknown>;
+      const editorVal = [
+        pRec.ultimoEditor,
+        pRec.ultimo_editor,
+        pRec.editadoPor,
+        pRec.responsableActual,
+      ].find((v): v is string => typeof v === 'string' && v.trim().length > 0);
+      const emailVal = [
+        pRec.ultimoEditorCorreo,
+        pRec.ultimo_editor_correo,
+      ].find((v): v is string => typeof v === 'string' && v.trim().length > 0);
+      const editedAtVal = [
+        pRec.ultimaEdicion,
+        pRec.ultima_edicion,
+      ].find((v): v is string => typeof v === 'string' && v.trim().length > 0);
+      return {
+        ...(editorVal ? { ultimoEditor: editorVal.trim() } : {}),
+        ...(emailVal ? { ultimoEditorCorreo: emailVal.trim() } : {}),
+        ...(editedAtVal ? { ultimaEdicion: editedAtVal.trim() } : {}),
+      };
+    })(),
     updatedAt:
       typeof partial.updatedAt === 'string' && partial.updatedAt
         ? partial.updatedAt
@@ -3411,6 +3462,43 @@ function rowToSavedProformaRecord(
         ? new Date(String(fechaReg)).toISOString()
         : hydrated.updatedAt;
 
+    const topUltimoEditor = String(
+      pickRowValue(lookup, [
+        'ultimoEditor',
+        'ultimo_editor',
+        'Ultimo_Editor',
+        'Último en editar',
+        'Ultimo en editar',
+        'editadoPor',
+        'responsableActual',
+      ]) ?? ''
+    ).trim();
+    const topUltimoEditorCorreo = String(
+      pickRowValue(lookup, [
+        'ultimoEditorCorreo',
+        'ultimo_editor_correo',
+      ]) ?? ''
+    ).trim();
+    const topUltimaEdicion = String(
+      pickRowValue(lookup, ['ultimaEdicion', 'ultima_edicion']) ?? ''
+    ).trim();
+    if (!hydrated.ultimoEditor && topUltimoEditor) {
+      hydrated.ultimoEditor = topUltimoEditor;
+    }
+    if (!hydrated.ultimoEditorCorreo && topUltimoEditorCorreo) {
+      hydrated.ultimoEditorCorreo = topUltimoEditorCorreo;
+    }
+    if (!hydrated.ultimaEdicion && topUltimaEdicion) {
+      hydrated.ultimaEdicion = topUltimaEdicion;
+    }
+
+    const rawDatosCompletosStr =
+      typeof rawDatosCompletosJson === 'string'
+        ? rawDatosCompletosJson
+        : rawDatosCompletosJson && typeof rawDatosCompletosJson === 'object'
+          ? JSON.stringify(rawDatosCompletosJson)
+          : undefined;
+
     return {
       id: hydrated.id,
       consecutivo: hydrated.consecutivo,
@@ -3421,6 +3509,12 @@ function rowToSavedProformaRecord(
       total: totals.total > 0 ? totals.total : colTotal,
       source: 'sheet',
       rawDatosJson: normalizedRawDatosJson,
+      ...(rawDatosCompletosStr ? { rawDatosCompletosJson: rawDatosCompletosStr } : {}),
+      ...(hydrated.ultimoEditor ? { ultimoEditor: hydrated.ultimoEditor } : {}),
+      ...(hydrated.ultimoEditorCorreo
+        ? { ultimoEditorCorreo: hydrated.ultimoEditorCorreo }
+        : {}),
+      ...(hydrated.ultimaEdicion ? { ultimaEdicion: hydrated.ultimaEdicion } : {}),
     };
   }
 
@@ -4199,6 +4293,7 @@ export async function saveTerminoTemplateToGoogleSheet(
 
   const payload = {
     ...(secretToken?.trim() ? { token: secretToken.trim() } : {}),
+    ...getActiveActorPayloadFields(),
     entity: 'termino',
     sheetName: 'TERMINOS_Y_CONDICIONES',
     action: mode === 'update' ? 'update' : 'create',
@@ -4268,9 +4363,10 @@ export async function saveTerminoTemplateToGoogleSheet(
         if (parsed && parsed.ok === false) {
           return {
             ok: false,
-            message:
-              parsed.error ||
-              'El Apps Script rechazó el guardado en TERMINOS_Y_CONDICIONES.',
+            message: formatAuthPermissionError(
+              parsed.error || parsed.message,
+              'El Apps Script rechazó el guardado en TERMINOS_Y_CONDICIONES.'
+            ),
           };
         }
       } catch {
@@ -4362,6 +4458,7 @@ export async function saveSpecTemplateToGoogleSheet(
 
   const payload = {
     ...(secretToken?.trim() ? { token: secretToken.trim() } : {}),
+    ...getActiveActorPayloadFields(),
     entity: 'especificacion',
     sheetName: 'ESPECIFICACIONES',
     action: mode === 'update' ? 'update' : 'create',
@@ -4432,9 +4529,10 @@ export async function saveSpecTemplateToGoogleSheet(
         if (parsed && parsed.ok === false) {
           return {
             ok: false,
-            message:
-              parsed.error ||
-              'El Apps Script rechazó el guardado en ESPECIFICACIONES.',
+            message: formatAuthPermissionError(
+              parsed.error || parsed.message,
+              'El Apps Script rechazó el guardado en ESPECIFICACIONES.'
+            ),
           };
         }
       } catch {
@@ -5528,6 +5626,7 @@ export async function uploadPdfToDriveViaAppsScript(
   const payload = {
     action: 'uploadPdfToDrive',
     ...(config.secretToken.trim() ? { token: config.secretToken.trim() } : {}),
+    ...getActiveActorPayloadFields(),
     folderId: targetFolderId,
     tipo: targetTipo,
     fileName: cleanFileName,
@@ -5614,8 +5713,9 @@ export async function uploadPdfToDriveViaAppsScript(
       if (parsed && parsed.ok === false) {
         return {
           ok: false,
-          message: String(
-            parsed.error ?? 'Google Apps Script rechazó la subida del PDF.'
+          message: formatAuthPermissionError(
+            parsed.error ?? parsed.message,
+            'Google Apps Script rechazó la subida del PDF.'
           ),
         };
       }

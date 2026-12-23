@@ -105,6 +105,7 @@ export interface ProjectAnnualCalendarProps {
   onSaveBatch: (batch: ProjectWeeklyBatch) => Promise<boolean>;
   onDeleteBatch: (batchId: string) => Promise<boolean>;
   onReplaceBatches: (batches: ProjectWeeklyBatch[]) => Promise<boolean>;
+  onClearSchedule?: () => Promise<boolean>;
   onNotify?: (text: string, isError?: boolean) => void;
 }
 
@@ -117,6 +118,7 @@ export function ProjectAnnualCalendar({
   onSaveBatch,
   onDeleteBatch,
   onReplaceBatches,
+  onClearSchedule,
   onNotify,
 }: ProjectAnnualCalendarProps) {
   const currentIso = useMemo(() => getCurrentIsoWeekKey(), []);
@@ -148,6 +150,7 @@ export function ProjectAnnualCalendar({
   const [editingBatchId, setEditingBatchId] = useState<string | null>(
     initialBatchId ?? null
   );
+  const [showClearConfirm, setShowClearConfirm] = useState(false);
   const [rangeStart, setRangeStart] = useState<number>(1);
   const [rangeEnd, setRangeEnd] = useState<number>(1);
   const [etapaDraft, setEtapaDraft] =
@@ -1014,9 +1017,21 @@ export function ProjectAnnualCalendar({
       {/* Active Batches List (click any to edit/delete as a whole group) */}
       {yearBatches.length > 0 && (
         <div className="select-text space-y-1.5">
-          <p className="text-[11px] font-semibold text-zinc-600 dark:text-zinc-400">
-            Lotes programados en {selectedYear} ({yearBatches.length})
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-[11px] font-semibold text-zinc-600 dark:text-zinc-400">
+              Lotes programados en {selectedYear} ({yearBatches.length})
+            </p>
+            <button
+              type="button"
+              disabled={isSaving}
+              onClick={() => setShowClearConfirm(true)}
+              title="Vaciar únicamente los lotes y semanas del cronograma de este proyecto"
+              className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50/70 px-2.5 py-1 text-[11px] font-semibold text-rose-700 transition-colors hover:bg-rose-100 disabled:opacity-50 dark:border-rose-900/70 dark:bg-rose-950/40 dark:text-rose-300 dark:hover:bg-rose-950/70 cursor-pointer"
+            >
+              <Trash2 className="h-3 w-3 shrink-0" aria-hidden="true" />
+              <span>Limpiar cronograma</span>
+            </button>
+          </div>
           <div className="divide-y divide-[#EFECE5] rounded-xl border border-[#E5E4DF] bg-white dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-900">
             {yearBatches.map((batch) => {
               const meta = PROJECT_WEEKLY_STAGE_META[batch.etapa];
@@ -1076,6 +1091,66 @@ export function ProjectAnnualCalendar({
                 </div>
               );
             })}
+          </div>
+        </div>
+      )}
+
+      {showClearConfirm && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="clear-schedule-dialog-title"
+          className="fixed inset-0 z-[10600] flex items-center justify-center bg-zinc-950/55 p-4 backdrop-blur-[2px]"
+          onClick={() => {
+            if (!isSaving) setShowClearConfirm(false);
+          }}
+        >
+          <div
+            className="w-full max-w-md rounded-xl border border-[#E3E1DA] bg-white p-5 shadow-2xl dark:border-zinc-700 dark:bg-zinc-900"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3
+              id="clear-schedule-dialog-title"
+              className="font-display text-base font-bold text-zinc-900 dark:text-zinc-100"
+            >
+              ¿Limpiar cronograma de este proyecto?
+            </h3>
+            <p className="mt-2 text-xs leading-relaxed text-zinc-600 dark:text-zinc-300">
+              Se vaciarán únicamente todos los lotes y semanas programadas de{' '}
+              <strong className="text-zinc-900 dark:text-zinc-100">
+                {project.nombre}
+              </strong>{' '}
+              en <span className="font-mono">CONTROL_PROYECTOS</span>. El proyecto, sus proformas vinculadas, documentos PDF, acciones y notas se conservarán intactos.
+            </p>
+            <div className="mt-4 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={isSaving}
+                onClick={() => setShowClearConfirm(false)}
+                className="rounded-lg border border-[#DCDAD3] bg-white px-3.5 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={isSaving}
+                onClick={() => {
+                  void (async () => {
+                    const ok = onClearSchedule
+                      ? await onClearSchedule()
+                      : await onReplaceBatches([]);
+                    if (ok) {
+                      setEditingBatchId(null);
+                      setShowClearConfirm(false);
+                      onNotify?.('Cronograma del proyecto vaciado correctamente.');
+                    }
+                  })();
+                }}
+                className="rounded-lg bg-rose-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-50 cursor-pointer"
+              >
+                Sí, limpiar cronograma
+              </button>
+            </div>
           </div>
         </div>
       )}

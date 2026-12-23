@@ -7,6 +7,11 @@ import {
   ContractData,
   SavedContractRecord,
 } from '../types/proforma';
+import {
+  formatAuthPermissionError,
+  getActiveActorPayloadFields,
+  hasServerBitacoraLogFlag,
+} from './securityApi';
 
 export { CONTRATOS_WEBAPP_URL };
 
@@ -408,12 +413,10 @@ async function parseContractMutationResponse(
   }
 
   if (!resJson || resJson.ok !== true) {
-    const serverErr =
-      typeof resJson?.error === 'string' && resJson.error.trim()
-        ? resJson.error
-        : typeof resJson?.message === 'string' && resJson.message.trim()
-          ? resJson.message
-          : `El Web App de Contratos rechazó la operación (${actionLabel}) en CONTRATOS.`;
+    const serverErr = formatAuthPermissionError(
+      resJson?.error ?? resJson?.message,
+      `El Web App de Contratos rechazó la operación (${actionLabel}) en CONTRATOS.`
+    );
     return {
       ok: false,
       message: serverErr,
@@ -429,6 +432,7 @@ export async function saveContratoToGoogleSheet(
   ok: boolean;
   message: string;
   record?: SavedContractRecord;
+  bitacoraLogged?: boolean;
 }> {
   const consecutivo = (contract.codigoContrato || 'CTO-001').trim() || 'CTO-001';
   const nowIso = new Date().toISOString();
@@ -478,6 +482,7 @@ export async function saveContratoToGoogleSheet(
         action: 'saveContrato',
         consecutivo: contrato.consecutivo,
         contrato,
+        ...getActiveActorPayloadFields(),
       }),
     });
   } catch (err) {
@@ -515,13 +520,14 @@ export async function saveContratoToGoogleSheet(
   return {
     ok: true,
     record: savedRecord,
+    bitacoraLogged: hasServerBitacoraLogFlag(resJson),
     message: successMsg,
   };
 }
 
 export async function deleteContratoFromGoogleSheet(
   consecutivo: string
-): Promise<{ ok: boolean; message: string }> {
+): Promise<{ ok: boolean; message: string; bitacoraLogged?: boolean }> {
   const cleanCode = consecutivo.trim();
   if (!cleanCode) {
     return {
@@ -541,6 +547,7 @@ export async function deleteContratoFromGoogleSheet(
       body: JSON.stringify({
         action: 'deleteContrato',
         consecutivo: cleanCode,
+        ...getActiveActorPayloadFields(),
       }),
     });
   } catch (err) {
@@ -560,6 +567,7 @@ export async function deleteContratoFromGoogleSheet(
 
   return {
     ok: true,
+    bitacoraLogged: hasServerBitacoraLogFlag(parsed.resJson),
     message: `Contrato ${cleanCode} eliminado de la hoja CONTRATOS.`,
   };
 }

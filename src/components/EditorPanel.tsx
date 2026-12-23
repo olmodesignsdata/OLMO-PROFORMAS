@@ -193,6 +193,7 @@ interface EditorPanelProps {
   translationOptions?: DocumentTranslationOptions;
   onChangeTranslationOptions?: (next: DocumentTranslationOptions) => void;
   onConfirmManualConsecutivo?: (nextConsecutivo: number) => void;
+  activeActorName?: string;
 }
 
 type ClearableSectionKey =
@@ -271,6 +272,7 @@ export function EditorPanel({
   translationOptions = DEFAULT_DOCUMENT_TRANSLATION_OPTIONS,
   onChangeTranslationOptions,
   onConfirmManualConsecutivo,
+  activeActorName,
 }: EditorPanelProps) {
   const [internalActiveTab, setInternalActiveTab] = useState<EditorTab>('cliente');
   const activeTab = propActiveTab ?? internalActiveTab;
@@ -2480,6 +2482,67 @@ export function EditorPanel({
             ================================================================ */}
         {activeTab === 'cliente' && (
           <div className="space-y-4">
+            {(activeActorName || data.trazabilidad?.trabajadoPor || (data.trazabilidad?.participantes?.length ?? 0) > 0) && (
+              <div className="rounded-lg border border-[#E5E4DF] bg-[#FAF9F6] px-3.5 py-2.5 text-[11px] dark:border-zinc-800 dark:bg-zinc-950/60">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-zinc-600 dark:text-zinc-300">
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-zinc-800 dark:text-zinc-100">
+                    <Users className="h-3.5 w-3.5 text-[#8C5A32] dark:text-[#D59B69]" aria-hidden="true" />
+                    <span>Trabajando ahora: {activeActorName || data.trazabilidad?.trabajadoPor || '—'}</span>
+                  </span>
+                  {(data.ultimoEditor || data.trazabilidad?.trabajadoPor) && (
+                    <span className="inline-flex items-center gap-1 rounded bg-white px-2 py-0.5 border border-[#ECEAE3] text-[10.5px] dark:bg-zinc-900 dark:border-zinc-700">
+                      <span>Último en editar:</span>
+                      <strong className="font-semibold text-zinc-800 dark:text-zinc-100">
+                        {data.ultimoEditor || data.trazabilidad?.trabajadoPor}
+                      </strong>
+                      {(data.ultimaEdicion || data.trazabilidad?.actualizadoEn) && (
+                        <span className="font-mono text-[10px] text-zinc-500">
+                          (
+                          {new Date(
+                            data.ultimaEdicion ||
+                              data.trazabilidad?.actualizadoEn ||
+                              ''
+                          ).toLocaleString('es-CR', {
+                            day: '2-digit',
+                            month: '2-digit',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                          )
+                        </span>
+                      )}
+                    </span>
+                  )}
+                  {data.trazabilidad?.creadoPor && (
+                    <span>Creada por: <strong className="font-semibold text-zinc-800 dark:text-zinc-200">{data.trazabilidad.creadoPor}</strong></span>
+                  )}
+                  {(data.trazabilidad?.participantes?.length ?? 0) > 0 && (
+                    <span>
+                      Han trabajado:{' '}
+                      <strong className="font-semibold text-zinc-800 dark:text-zinc-200">
+                        {data.trazabilidad?.participantes?.join(', ')}
+                      </strong>
+                    </span>
+                  )}
+                </div>
+                {(data.trazabilidad?.historial?.length ?? 0) > 0 && (
+                  <div className="mt-1.5 flex flex-wrap gap-1.5 border-t border-[#ECEAE3] pt-1.5 dark:border-zinc-800">
+                    {(data.trazabilidad?.historial ?? []).slice(0, 4).map((ev, i) => (
+                      <span
+                        key={`${ev.at}-${i}`}
+                        className="rounded bg-white px-2 py-0.5 text-[10.5px] text-zinc-600 border border-[#ECEAE3] dark:bg-zinc-900 dark:border-zinc-700 dark:text-zinc-300"
+                      >
+                        <strong className="text-zinc-800 dark:text-zinc-100">{ev.actor}</strong> · {ev.action} ·{' '}
+                        <span className="font-mono text-[10px] text-zinc-400">
+                          {new Date(ev.at).toLocaleDateString('es-CR', { day: '2-digit', month: '2-digit' })}
+                        </span>
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* Consecutivo, tipo y parámetros generales (plegable, desplegada por defecto) */}
             <div
               data-undo-target="doc.consecutivo"

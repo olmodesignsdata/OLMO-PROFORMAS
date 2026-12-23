@@ -47,6 +47,7 @@ import {
   loadProjectsSyncConfig,
   saveProjectsSyncConfig,
 } from '../utils/storage';
+import { logSecurityBitacora } from '../utils/securityApi';
 import { BlockingLoadingOverlay } from './BlockingLoadingOverlay';
 import { GoogleSheetShortcutButton } from './GoogleSheetShortcutButton';
 import { ProjectDetailModal } from './ProjectDetailModal';
@@ -542,6 +543,15 @@ export function ProjectsControlWorkspace({
         )
       );
       setEditBasicTarget(null);
+      if (!res.bitacoraLogged) {
+        void logSecurityBitacora({
+          action: 'editar',
+          targetType: 'proyecto',
+          targetId: updatedProject.idProyecto,
+          targetLabel: `Proyecto ${updatedProject.idProyecto}`,
+          detail: `Actualizado: ${nombre}`,
+        });
+      }
       onNotify(res.message);
       inFlightSaveRef.current = null;
       await handleFetchProjects(true, true, updatedProject);
@@ -596,6 +606,15 @@ export function ProjectsControlWorkspace({
       };
       setProjectsSafe([savedCopy, ...projectsRef.current]);
       setDuplicateTarget(null);
+      if (!res.bitacoraLogged) {
+        void logSecurityBitacora({
+          action: 'duplicar',
+          targetType: 'proyecto',
+          targetId: savedCopy.idProyecto,
+          targetLabel: `Proyecto ${savedCopy.idProyecto}`,
+          detail: `Duplicado desde ${duplicateTarget.idProyecto} (${nombre})`,
+        });
+      }
       onNotify(res.message);
       inFlightSaveRef.current = null;
       await handleFetchProjects(true, true, savedCopy);
@@ -611,7 +630,7 @@ export function ProjectsControlWorkspace({
     project: ProjectRecord,
     nextFollowUp: ProjectFollowUpData,
     nextLinkedProformas?: ProjectLinkedProformaRef[],
-    options?: { explicitClear?: boolean }
+    options?: { explicitClear?: boolean; clearSchedule?: boolean }
   ): Promise<boolean> => {
     const previousProjects = projectsRef.current;
     const latest =
@@ -628,7 +647,13 @@ export function ProjectsControlWorkspace({
       (sum, s) => sum + (s.pdfs?.length ?? 0),
       0
     );
+    const scheduleWasCleared = Boolean(
+      options?.clearSchedule ||
+        ((latest.seguimiento.lotesSemanales?.length ?? 0) > 0 &&
+          (nextFollowUp.lotesSemanales?.length ?? 0) === 0)
+    );
     const listWasShortenedOrCleared =
+      scheduleWasCleared ||
       resolvedLinked.length < (latest.proformasVinculadas?.length ?? 0) ||
       resolvedLinked.length === 0 ||
       (nextFollowUp.proformaPdfs?.length ?? 0) <
@@ -666,7 +691,7 @@ export function ProjectsControlWorkspace({
     const postPromise = saveProyectoToGoogleSheet(
       syncConfig.appsScriptUrl,
       updatedCandidate,
-      { explicitClear }
+      { explicitClear, clearSchedule: scheduleWasCleared }
     );
     inFlightSaveRef.current = postPromise;
     try {
@@ -687,6 +712,17 @@ export function ProjectsControlWorkspace({
           p.idProyecto === project.idProyecto ? savedProject : p
         )
       );
+      if (!res.bitacoraLogged) {
+        void logSecurityBitacora({
+          action: 'editar',
+          targetType: 'proyecto',
+          targetId: savedProject.idProyecto,
+          targetLabel: `Proyecto ${savedProject.idProyecto}`,
+          detail: scheduleWasCleared
+            ? 'Cronograma limpiado'
+            : `Seguimiento guardado: ${savedProject.nombre}`,
+        });
+      }
       onNotify('Seguimiento actualizado en PROYECTOS.');
       inFlightSaveRef.current = null;
       await handleFetchProjects(true, true, savedProject);
@@ -732,7 +768,17 @@ export function ProjectsControlWorkspace({
         setActiveProjectId(null);
         setModalFocusTarget(null);
       }
+      const deletedName = deleteTarget.nombre;
       setDeleteTarget(null);
+      if (!res.bitacoraLogged) {
+        void logSecurityBitacora({
+          action: 'eliminar',
+          targetType: 'proyecto',
+          targetId: targetId,
+          targetLabel: `Proyecto ${targetId}`,
+          detail: deletedName,
+        });
+      }
       onNotify(res.message);
       inFlightSaveRef.current = null;
       await handleFetchProjects(true, true);
@@ -848,7 +894,7 @@ export function ProjectsControlWorkspace({
             <h1 className="font-display text-xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
               Control Operativo de Proyectos
             </h1>
-            <p className="max-w-2xl text-xs text-zinc-600 dark:text-zinc-400">
+            <p className="w-full max-w-none text-xs leading-snug text-zinc-600 dark:text-zinc-400">
               Asigna cronograma y seguimiento a los proyectos creados desde <strong>Base de Datos &gt; Proyectos</strong> ({totalWonCount} activos en Cronograma).
             </p>
           </div>

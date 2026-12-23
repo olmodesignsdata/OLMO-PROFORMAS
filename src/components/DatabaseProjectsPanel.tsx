@@ -24,6 +24,7 @@ import {
   loadProjectsSyncConfig,
   saveProjectsSyncConfig,
 } from '../utils/storage';
+import { logSecurityBitacora } from '../utils/securityApi';
 import { BlockingLoadingOverlay } from './BlockingLoadingOverlay';
 import { GoogleSheetShortcutButton } from './GoogleSheetShortcutButton';
 
@@ -153,6 +154,15 @@ export function DatabaseProjectsPanel({
       setShowCreateModal(false);
       setNewProjName('');
       setNewProjLocation('');
+      if (!res.bitacoraLogged) {
+        void logSecurityBitacora({
+          action: 'crear',
+          targetType: 'proyecto',
+          targetId: savedProject.idProyecto,
+          targetLabel: `Proyecto ${savedProject.idProyecto}`,
+          detail: nombre,
+        });
+      }
       onNotify(res.message);
     } finally {
       setIsMutating(false);
@@ -198,6 +208,15 @@ export function DatabaseProjectsPanel({
         )
       );
       setEditTarget(null);
+      if (!res.bitacoraLogged) {
+        void logSecurityBitacora({
+          action: 'editar',
+          targetType: 'proyecto',
+          targetId: editTarget.idProyecto,
+          targetLabel: `Proyecto ${editTarget.idProyecto}`,
+          detail: `Actualizado: ${nombre}`,
+        });
+      }
       onNotify(res.message);
     } finally {
       setIsMutating(false);
@@ -226,6 +245,15 @@ export function DatabaseProjectsPanel({
         )
       );
       setDeleteTarget(null);
+      if (!res.bitacoraLogged) {
+        void logSecurityBitacora({
+          action: 'eliminar',
+          targetType: 'proyecto',
+          targetId: target.idProyecto,
+          targetLabel: `Proyecto ${target.idProyecto}`,
+          detail: target.nombre,
+        });
+      }
       onNotify(res.message);
     } finally {
       setIsMutating(false);
