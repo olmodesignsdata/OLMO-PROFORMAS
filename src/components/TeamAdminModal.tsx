@@ -25,6 +25,7 @@ import {
   createRecoveryTokenApi,
   fetchSecurityBitacoraApi,
   fetchSecurityUsersApi,
+  hasServerBitacoraLogFlag,
   isSafeHttpUrl,
   logSecurityBitacora,
   RecoveryTokenResult,
@@ -162,28 +163,39 @@ export function TeamAdminModal({
     member: TeamMember,
     nextStatus: TeamMemberStatus
   ) => {
-    if (!activeSession?.email) return;
+    if (!activeSession?.email) {
+      const msg = 'No hay sesión de administrador activa.';
+      setUsersError(msg);
+      onNotify(msg, true);
+      return;
+    }
+    const cleanAdminEmail = activeSession.email.trim().toLowerCase();
+    const cleanTargetEmail = member.correo.trim().toLowerCase();
+    setUsersError(null);
     setBusyEmail(member.correo);
     try {
       const res = await adminSetUserStatusApi({
-        actorEmail: activeSession.email,
-        targetEmail: member.correo,
+        actorEmail: cleanAdminEmail,
+        targetEmail: cleanTargetEmail,
         status: nextStatus,
       });
       if (!res.ok) {
+        setUsersError(res.message);
         onNotify(res.message, true);
         return;
       }
       onNotify(res.message);
-      void logSecurityBitacora({
-        action: 'admin_usuario',
-        targetType: 'usuario',
-        targetId: member.correo,
-        targetLabel: member.nombre,
-        detail: `Estado actualizado a ${nextStatus}`,
-        actorEmail: activeSession.email,
-        actorName: activeSession.nombre,
-      });
+      if (!hasServerBitacoraLogFlag(res.raw)) {
+        void logSecurityBitacora({
+          action: 'admin_usuario',
+          targetType: 'usuario',
+          targetId: cleanTargetEmail,
+          targetLabel: member.nombre,
+          detail: `Estado actualizado a ${nextStatus}`,
+          actorEmail: cleanAdminEmail,
+          actorName: activeSession.nombre,
+        });
+      }
       await loadRemoteUsers();
     } finally {
       setBusyEmail(null);
@@ -398,7 +410,10 @@ export function TeamAdminModal({
               </div>
 
               {usersError && (
-                <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300">
+                <div
+                  role="alert"
+                  className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300"
+                >
                   {usersError}
                 </div>
               )}

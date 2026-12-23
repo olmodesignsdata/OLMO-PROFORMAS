@@ -209,6 +209,16 @@ function extractMessage(
   return fallback;
 }
 
+function extractErrorMessage(
+  raw: Record<string, unknown> | null,
+  fallback: string
+): string {
+  if (!raw) return fallback;
+  const msg = raw.error ?? raw.message ?? raw.mensaje ?? raw.detail;
+  if (typeof msg === 'string' && msg.trim()) return msg.trim();
+  return fallback;
+}
+
 function isResponseOk(
   res: Response,
   raw: Record<string, unknown> | null
@@ -545,6 +555,7 @@ export async function fetchSecurityUsersApi(
   try {
     const active = getInMemoryAuthSession();
     const { httpOk, json } = await getSecurityAction('users', {
+      adminEmail: normalizeEmail(actorEmail),
       actorEmail: normalizeEmail(actorEmail),
       ...(active?.token ? { token: active.token } : {}),
     });
@@ -639,22 +650,22 @@ export async function adminSetUserStatusApi(params: {
 }): Promise<SecurityApiResult> {
   try {
     const active = getInMemoryAuthSession();
-    const cleanActor = normalizeEmail(params.actorEmail);
+    const cleanAdmin = normalizeEmail(params.actorEmail);
     const cleanTarget = normalizeEmail(params.targetEmail);
+    const estado: 'activo' | 'inactivo' =
+      params.status === 'activo' ? 'activo' : 'inactivo';
     const raw = await postSecurityAction({
       action: 'adminSetStatus',
-      actorEmail: cleanActor,
-      email: cleanTarget,
+      adminEmail: cleanAdmin,
       targetEmail: cleanTarget,
-      status: params.status,
-      active: params.status === 'activo',
+      estado,
       ...(active?.token ? { sessionToken: active.token } : {}),
     });
     const httpOk = Boolean(raw?._httpOk);
-    if (!raw || !isResponseOk({ ok: httpOk } as Response, raw)) {
+    if (!raw || !isResponseOk({ ok: httpOk } as Response, raw) || raw.ok === false) {
       return {
         ok: false,
-        message: extractMessage(
+        message: extractErrorMessage(
           raw,
           'No se pudo actualizar el estado del usuario en Seguridad.'
         ),
@@ -665,7 +676,7 @@ export async function adminSetUserStatusApi(params: {
       ok: true,
       message: extractMessage(
         raw,
-        `Estado de ${cleanTarget} actualizado a "${params.status}".`
+        `Estado de ${cleanTarget} actualizado a "${estado}".`
       ),
       raw,
     };
