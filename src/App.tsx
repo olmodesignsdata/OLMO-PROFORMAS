@@ -71,6 +71,7 @@ import {
   ClientsImportStrategy,
   CloudSyncConfig,
   CompanyInfo,
+  CostoModulacionSendProformaItem,
   DocumentTranslationOptions,
   DriveFolderNode,
   DrivePdfRef,
@@ -1549,6 +1550,7 @@ export default function App() {
       if (activeToolModule === 'projects') label = 'Control de Proyectos';
       else if (activeToolModule === 'contracts') label = 'Contratos';
       else if (activeToolModule === 'stats') label = 'Estadísticas';
+      else if (activeToolModule === 'costo_modulacion') label = 'Costo Modulación';
       else label = 'Inicio';
     } else if (activeSection === 'history') {
       label = 'Proformas';
@@ -5870,6 +5872,19 @@ export default function App() {
           ],
         };
       }
+      if (activeToolModule === 'costo_modulacion') {
+        return {
+          ariaLabel: 'Sub-navegación de Costo Modulación',
+          items: [
+            {
+              id: 'costo-modulacion-main',
+              label: 'COSTO MODULACIÓN',
+              isActive: true,
+              onClick: () => {},
+            },
+          ],
+        };
+      }
       return { ariaLabel: 'Navegación de módulo', items: [] };
     }
 
@@ -7092,6 +7107,84 @@ export default function App() {
               initialStatsViewMode={sessionNav.lastStatsViewMode}
               onStatsViewModeChange={handleStatsViewModeChange}
               onNotify={showToast}
+              onSendCostoModulacionToProforma={(
+                quotedItems: CostoModulacionSendProformaItem[]
+              ) => {
+                if (!quotedItems.length) return;
+                void (async () => {
+                  const nextNum = await refreshRemoteAndComputeNextConsecutivo();
+                  const fresh = createInitialProforma(nextNum, true);
+                  fresh.isDraft = false;
+                  fresh.consecutivo = nextNum;
+                  fresh.proformaType = 'mobiliario';
+                  fresh.company = loadSavedCompanyDefaults();
+                  fresh.bankAccount = loadSavedBankDefaults();
+                  fresh.signatures.representanteNombre =
+                    latestProformaRef.current.signatures.representanteNombre;
+
+                  const mappedItems: ProductLineItem[] = quotedItems.map((it, idx) => {
+                    const descParts = [it.descripcion];
+                    if (it.componentesResumen) {
+                      descParts.push(`Incluye: ${it.componentesResumen}`);
+                    }
+                    descParts.push(
+                      `Línea: ${it.linea} · Vigencia: ${it.vigencia} · Físico: ${it.pesoTotalKg.toFixed(2)} kg / ${it.volumenTotalM3.toFixed(3)} m³ / ${it.bultosTotal.toFixed(0)} bultos`
+                    );
+                    const totalLine =
+                      Math.round(it.precioUnitario * it.cantidad * 100) / 100;
+                    return {
+                      id: `cm-item-${Date.now()}-${idx}`,
+                      producto: it.codigo,
+                      descripcion: descParts.join('\n'),
+                      cantidad: it.cantidad,
+                      unidad: 'Und.',
+                      valorUnitario: it.precioUnitario,
+                      valor: totalLine,
+                      cantidadUnlocked: true,
+                      ...(it.imagenUrl ? { imagen: it.imagenUrl } : {}),
+                    };
+                  });
+
+                  const totalKg = quotedItems.reduce(
+                    (s, i) => s + i.pesoTotalKg,
+                    0
+                  );
+                  const totalM3 = quotedItems.reduce(
+                    (s, i) => s + i.volumenTotalM3,
+                    0
+                  );
+                  const totalBultos = quotedItems.reduce(
+                    (s, i) => s + i.bultosTotal,
+                    0
+                  );
+
+                  fresh.items = mappedItems;
+                  fresh.notasFinales = `${DEFAULT_NOTAS_FINALES}\nResumen físico estimado: ${totalKg.toFixed(2)} kg · ${totalM3.toFixed(3)} m³ · ${totalBultos.toFixed(0)} bultos.`;
+
+                  const tracedFresh = applyProformaTraceability(
+                    fresh,
+                    activeActorNameRef.current,
+                    'crear',
+                    `Importado desde Costo Modulación (${quotedItems.length} módulo(s))`,
+                    activeAuthSessionRef.current?.email
+                  );
+
+                  setReturnOriginState(captureCurrentReturnOrigin());
+                  setSessionAutoOverwrite(null);
+                  setSyncedBaselineForProforma(null);
+                  confirmActiveProforma();
+                  hasEditedSinceLoadRef.current = true;
+                  resetProforma(tracedFresh);
+                  saveDraftProforma(tracedFresh);
+                  setNextConsecutivoState(setNextConsecutivo(nextNum + 1));
+                  setProformasNavContext(true);
+                  setActiveSection('editor');
+                  setEditorTab('productos');
+                  showToast(
+                    `Proforma Nº ${nextNum} creada con ${quotedItems.length} módulo(s) de Costo Modulación.`
+                  );
+                })();
+              }}
             />
           )}
       </main>

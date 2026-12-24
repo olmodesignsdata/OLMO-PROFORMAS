@@ -761,6 +761,7 @@ function normalizeTargetType(
   const s = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
   if (s.includes('contrat') || s.includes('contract')) return 'contrato';
   if (s.includes('proyect') || s.includes('project')) return 'proyecto';
+  if (s.includes('modul') || s.includes('costo')) return 'costo_modulacion';
   if (s.includes('usuari') || s.includes('user') || s.includes('admin')) return 'usuario';
   return 'proforma';
 }
@@ -890,6 +891,7 @@ export async function logSecurityBitacora(
     contrato: 'CONTRATOS',
     proyecto: 'PROYECTOS',
     usuario: 'USUARIOS',
+    costo_modulacion: 'COSTO_MODULACION',
   };
 
   try {

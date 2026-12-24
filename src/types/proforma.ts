@@ -274,7 +274,7 @@ export interface BitacoraAuditEntry {
   action: ProformaAuditAction;
   actor: string;
   actorEmail?: string;
-  targetType: 'proforma' | 'contrato' | 'proyecto' | 'usuario';
+  targetType: 'proforma' | 'contrato' | 'proyecto' | 'usuario' | 'costo_modulacion';
   targetId: string;
   targetLabel: string;
   timestamp: string;
@@ -379,7 +379,7 @@ export interface AppNotification {
   actionLabel?: string;
   targetRecordKey?: string;
   targetProjectId?: string;
-  targetTool?: 'contracts' | 'projects' | 'stats';
+  targetTool?: 'contracts' | 'projects' | 'stats' | 'costo_modulacion';
   targetReminderId?: string;
   targetActionId?: string;
 }
@@ -717,7 +717,61 @@ export interface ProjectFocusTarget {
 
 export interface ToolsNavigationTarget {
   token: number;
-  tool: 'hub' | 'contracts' | 'projects' | 'stats';
+  tool: 'hub' | 'contracts' | 'projects' | 'stats' | 'costo_modulacion';
   projectFocus?: ProjectFocusTarget;
+}
+
+export interface ModuloComponente {
+  id: string;
+  codigo: string;
+  descripcion: string;
+  dimensiones?: string;
+  cantidad: number;
+  pesoKg: number;
+  volumenM3: number;
+  bultos: number;
+  importeNeto?: number;
+}
+
+export interface CostoModuloRecord {
+  idModulo: string;
+  linea: string;
+  codigo: string;
+  dimensiones?: string;
+  descripcion: string;
+  catalogo?: string;
+  pedido?: string;
+  codClienteListino?: string;
+  fechaDocumento?: string;
+  operatoreEmail?: string;
+  vigencia: string;
+  factor: number;
+  importeNeto: number;
+  precioVenta: number;
+  pesoTotalKg: number;
+  volumenTotalM3: number;
+  bultosTotal: number;
+  imagenUrl?: string;
+  componentes: ModuloComponente[];
+  fechaCreacion?: string;
+  actorEmail?: string;
+  actualizadoEn?: string;
+  rawJson?: string;
+}
+
+export interface CostoModulacionSendProformaItem {
+  codigo: string;
+  descripcion: string;
+  linea: string;
+  vigencia: string;
+  cantidad: number;
+  importeNetoUnit: number;
+  factor: number;
+  precioUnitario: number;
+  pesoTotalKg: number;
+  volumenTotalM3: number;
+  bultosTotal: number;
+  imagenUrl?: string;
+  componentesResumen: string;
 }
 

@@ -1,0 +1,1306 @@
+import {
+  AlertTriangle,
+  ArrowRightLeft,
+  ChevronDown,
+  ChevronRight,
+  Copy,
+  Download,
+  FileSpreadsheet,
+  FileText,
+  FolderOpen,
+  Image as ImageIcon,
+  Loader2,
+  Package,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Search,
+  Send,
+  Trash2,
+  Upload,
+} from 'lucide-react';
+import { ChangeEvent, Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { COSTO_MODULACION_SHEET_URL } from '../data/defaults';
+import {
+  CostoModulacionSendProformaItem,
+  CostoModuloRecord,
+} from '../types/proforma';
+import {
+  parseAranCucinePdfFile,
+  ParsedAranCucinePdfResult,
+} from '../utils/aranCucinePdfParser';
+import {
+  DEFAULT_FACTOR_MODULACION,
+  DEFAULT_LINEA_MODULACION,
+  getDefaultVigencia,
+  parseAranworldFile,
+  ParsedAranworldResult,
+  sanitizeLineaName,
+} from '../utils/aranworldParser';
+import {
+  CotizacionExportRow,
+  deleteModuloFromSheet,
+  exportCotizacionToExcel,
+  fetchCostoModulacionCatalog,
+  formatCotizacionRowsForClipboard,
+  moveModuloLineInSheet,
+  saveModuloToSheet,
+} from '../utils/costoModulacionCloudSync';
+import { getInMemoryAuthSession, logSecurityBitacora } from '../utils/securityApi';
+import { CostoModulacionDriveBrowserModal } from './CostoModulacionDriveBrowserModal';
+import { CostoModuloModal } from './CostoModuloModal';
+import { GoogleSheetShortcutButton } from './GoogleSheetShortcutButton';
+import { ResilientImage } from './ResilientImage';
+
+interface CostoModulacionWorkspaceProps {
+  onBackToHub: () => void;
+  onNotify: (text: string, isError?: boolean) => void;
+  onSendToProforma?: (items: CostoModulacionSendProformaItem[]) => void;
+}
+
+function fmtNum(n: number, decimals = 2): string {
+  return (Number(n) || 0).toLocaleString('en-US', {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  });
+}
+
+function rowKeyOf(m: CostoModuloRecord): string {
+  return `${m.linea}::${m.idModulo}`;
+}
+
+function formatFechaCreacion(raw?: string): string {
+  if (!raw) return '';
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  // Already DD/MM/YYYY (with optional time)
+  const dmyMatch = trimmed.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  if (dmyMatch) {
+    return `${dmyMatch[1].padStart(2, '0')}/${dmyMatch[2].padStart(2, '0')}/${dmyMatch[3]}`;
+  }
+  // ISO or YYYY-MM-DD (avoid UTC shift for date-only values)
+  const ymdMatch = trimmed.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (ymdMatch) {
+    return `${ymdMatch[3].padStart(2, '0')}/${ymdMatch[2].padStart(2, '0')}/${ymdMatch[1]}`;
+  }
+  const parsed = Date.parse(trimmed);
+  if (Number.isFinite(parsed)) {
+    const dt = new Date(parsed);
+    const dd = String(dt.getDate()).padStart(2, '0');
+    const mm = String(dt.getMonth() + 1).padStart(2, '0');
+    const yyyy = dt.getFullYear();
+    return `${dd}/${mm}/${yyyy}`;
+  }
+  return '';
+}
+
+export function CostoModulacionWorkspace({
+  onNotify,
+  onSendToProforma,
+}: CostoModulacionWorkspaceProps) {
+  const [lineas, setLineas] = useState<string[]>([DEFAULT_LINEA_MODULACION]);
+  const [modulos, setModulos] = useState<CostoModuloRecord[]>([]);
+  const [isLoading, setIsLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  const [selectedLinea, setSelectedLinea] = useState<string>('ALL');
+  const [searchTerm, setSearchTerm] = useState('');
+  const [onlyWithQty, setOnlyWithQty] = useState(false);
+  const [globalFactorInput, setGlobalFactorInput] = useState<string>(
+    String(DEFAULT_FACTOR_MODULACION)
+  );
+
+  const [quantities, setQuantities] = useState<Record<string, number>>({});
+  const [expandedRows, setExpandedRows] = useState<Record<string, boolean>>({});
+
+  const globalFactor = useMemo(() => {
+    const parsed = Number(String(globalFactorInput).replace(',', '.'));
+    return Number.isFinite(parsed) && parsed > 0
+      ? parsed
+      : DEFAULT_FACTOR_MODULACION;
+  }, [globalFactorInput]);
+
+  // Import state (supports files with 1 or multiple parsed modules)
+  const [isParsingFile, setIsParsingFile] = useState(false);
+  const [pendingImportQueue, setPendingImportQueue] = useState<{
+    parsed: ParsedAranworldResult | ParsedAranCucinePdfResult;
+    index: number;
+  } | null>(null);
+
+  // Modal state
+  const [modalState, setModalState] = useState<{
+    mode: 'create' | 'edit' | 'import';
+    modulo: CostoModuloRecord;
+  } | null>(null);
+  const [isSavingModal, setIsSavingModal] = useState(false);
+  const [modalError, setModalError] = useState<string | null>(null);
+
+  // Move line modal
+  const [moveTarget, setMoveTarget] = useState<CostoModuloRecord | null>(null);
+  const [moveDestinoSelect, setMoveDestinoSelect] = useState('');
+  const [moveUseCustom, setMoveUseCustom] = useState(false);
+  const [moveCustomLinea, setMoveCustomLinea] = useState('');
+  const [isMoving, setIsMoving] = useState(false);
+  const [moveError, setMoveError] = useState<string | null>(null);
+
+  // Delete confirmation modal
+  const [deleteTarget, setDeleteTarget] = useState<CostoModuloRecord | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+
+  // Google Drive folder browser modal
+  const [isDriveBrowserOpen, setIsDriveBrowserOpen] = useState(false);
+
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const loadCatalog = useCallback(async (silent = false) => {
+    setIsLoading(true);
+    setLoadError(null);
+    try {
+      const result = await fetchCostoModulacionCatalog();
+      setLineas(result.lineas);
+      setModulos(result.modulos);
+      if (!silent) {
+        onNotify(
+          `${result.modulos.length} módulo(s) sincronizados en ${result.lineas.length} línea(s).`
+        );
+      }
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : 'No se pudo cargar COSTO_MODULACION.';
+      setLoadError(msg);
+      if (!silent) onNotify(msg, true);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [onNotify]);
+
+  useEffect(() => {
+    void loadCatalog(true);
+  }, [loadCatalog]);
+
+  const filteredModulos = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    return modulos.filter((m) => {
+      if (selectedLinea !== 'ALL' && m.linea !== selectedLinea) return false;
+      if (onlyWithQty && (quantities[rowKeyOf(m)] ?? 0) <= 0) return false;
+      if (q) {
+        const hay = `${m.codigo} ${m.dimensiones ?? ''} ${m.descripcion} ${m.linea} ${(m.componentes ?? []).map((c) => `${c.codigo} ${c.descripcion}`).join(' ')}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [modulos, selectedLinea, onlyWithQty, searchTerm, quantities]);
+
+  const quotedSummary = useMemo(() => {
+    const exportRows: CotizacionExportRow[] = [];
+    const proformaItems: CostoModulacionSendProformaItem[] = [];
+    let totalModulos = 0;
+    let totalUnidades = 0;
+    let totalNeto = 0;
+    let totalKg = 0;
+    let totalM3 = 0;
+    let totalBultos = 0;
+
+    modulos.forEach((m) => {
+      const qty = Number(quantities[rowKeyOf(m)] ?? 0);
+      if (qty <= 0) return;
+      const unitConFactor = globalFactor > 0 ? m.importeNeto / globalFactor : m.importeNeto;
+      const netoTot = m.importeNeto * qty;
+      const ventaTot = unitConFactor * qty;
+      const kgTot = m.pesoTotalKg * qty;
+      const m3Tot = m.volumenTotalM3 * qty;
+      const bultosTot = m.bultosTotal * qty;
+      const compResumen = (m.componentes ?? [])
+        .map((c) => `${c.codigo}${c.cantidad > 1 ? ` x${c.cantidad}` : ''} (${c.descripcion})`)
+        .join(' | ');
+
+      totalModulos++;
+      totalUnidades += qty;
+      totalNeto += netoTot;
+      totalKg += kgTot;
+      totalM3 += m3Tot;
+      totalBultos += bultosTot;
+
+      exportRows.push({
+        linea: m.linea,
+        vigencia: m.vigencia,
+        codigo: m.codigo,
+        descripcion: m.descripcion,
+        cantidad: qty,
+        importeNetoUnit: m.importeNeto,
+        factor: globalFactor,
+        precioUnitFactor: unitConFactor,
+        importeNetoTotal: netoTot,
+        precioTotalFactor: ventaTot,
+        pesoTotalKg: kgTot,
+        volumenTotalM3: m3Tot,
+        bultosTotal: bultosTot,
+        componentesIncluidos: compResumen,
+      });
+
+      proformaItems.push({
+        codigo: m.codigo,
+        descripcion: m.descripcion,
+        linea: m.linea,
+        vigencia: m.vigencia,
+        cantidad: qty,
+        importeNetoUnit: m.importeNeto,
+        factor: globalFactor,
+        precioUnitario: Math.round(unitConFactor * 100) / 100,
+        pesoTotalKg: Math.round(kgTot * 1000) / 1000,
+        volumenTotalM3: Math.round(m3Tot * 10000) / 10000,
+        bultosTotal: Math.round(bultosTot * 100) / 100,
+        imagenUrl: m.imagenUrl,
+        componentesResumen: compResumen,
+      });
+    });
+
+    const totalVenta = globalFactor > 0 ? totalNeto / globalFactor : totalNeto;
+
+    return {
+      exportRows,
+      proformaItems,
+      totalModulos,
+      totalUnidades,
+      totalNeto,
+      totalVenta,
+      totalKg,
+      totalM3,
+      totalBultos,
+    };
+  }, [modulos, quantities, globalFactor]);
+
+  const handleImportFile = async (file: File) => {
+    setIsParsingFile(true);
+    setActionError(null);
+    try {
+      const preferredLinea =
+        selectedLinea !== 'ALL' ? selectedLinea : undefined;
+      const isPdf =
+        file.type === 'application/pdf' ||
+        file.name.toLowerCase().endsWith('.pdf');
+      const parsed = isPdf
+        ? await parseAranCucinePdfFile(file, preferredLinea)
+        : await parseAranworldFile(file, preferredLinea);
+      if (parsed.modulos.length === 0) {
+        onNotify('No se encontraron módulos válidos en el archivo.', true);
+        return;
+      }
+      setPendingImportQueue({ parsed, index: 0 });
+      setModalError(null);
+      setModalState({
+        mode: 'import',
+        modulo: parsed.modulos[0],
+      });
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? `No se pudo leer el archivo ARAN: ${err.message}`
+          : 'No se pudo leer el archivo ARAN.';
+      setActionError(msg);
+      onNotify(msg, true);
+    } finally {
+      setIsParsingFile(false);
+    }
+  };
+
+  const handleOpenCreateManual = () => {
+    setModalError(null);
+    setPendingImportQueue(null);
+    const defaultLinea =
+      selectedLinea !== 'ALL' ? selectedLinea : DEFAULT_LINEA_MODULACION;
+    setModalState({
+      mode: 'create',
+      modulo: {
+        idModulo: `MOD-${Date.now().toString(36).toUpperCase()}`,
+        linea: defaultLinea,
+        codigo: '',
+        descripcion: '',
+        vigencia: getDefaultVigencia(),
+        factor: DEFAULT_FACTOR_MODULACION,
+        importeNeto: 0,
+        precioVenta: 0,
+        pesoTotalKg: 0,
+        volumenTotalM3: 0,
+        bultosTotal: 0,
+        componentes: [],
+      },
+    });
+  };
+
+  const handleOpenEdit = (m: CostoModuloRecord) => {
+    setModalError(null);
+    setPendingImportQueue(null);
+    setModalState({ mode: 'edit', modulo: { ...m } });
+  };
+
+  const handleSaveModal = async (moduloToSave: CostoModuloRecord) => {
+    setIsSavingModal(true);
+    setModalError(null);
+    const actor = getInMemoryAuthSession();
+    const res = await saveModuloToSheet(moduloToSave, actor?.email);
+    setIsSavingModal(false);
+
+    if (!res.ok) {
+      setModalError(res.message);
+      onNotify(res.message, true);
+      return;
+    }
+
+    if (!res.bitacoraLogged) {
+      void logSecurityBitacora({
+        action: modalState?.mode === 'edit' ? 'editar' : 'crear',
+        targetType: 'costo_modulacion',
+        targetId: res.idModulo || moduloToSave.idModulo,
+        targetLabel: `${moduloToSave.linea} / ${moduloToSave.codigo}`,
+        detail: `${modalState?.mode === 'edit' ? 'Actualizó' : 'Guardó'} módulo ${moduloToSave.codigo} (Neto ${fmtNum(moduloToSave.importeNeto)} EUR) en hoja ${moduloToSave.linea}`,
+        actorEmail: actor?.email,
+        actorName: actor?.nombre,
+      });
+    }
+
+    onNotify(res.message);
+    await loadCatalog(true);
+
+    // If importing a multi-module file, advance to next module automatically
+    if (
+      pendingImportQueue &&
+      pendingImportQueue.index + 1 < pendingImportQueue.parsed.modulos.length
+    ) {
+      const nextIdx = pendingImportQueue.index + 1;
+      setPendingImportQueue({ ...pendingImportQueue, index: nextIdx });
+      setModalState({
+        mode: 'import',
+        modulo: pendingImportQueue.parsed.modulos[nextIdx],
+      });
+    } else {
+      setPendingImportQueue(null);
+      setModalState(null);
+    }
+  };
+
+  const handleOpenMove = (m: CostoModuloRecord) => {
+    setMoveTarget(m);
+    const other = lineas.find((l) => l !== m.linea) ?? DEFAULT_LINEA_MODULACION;
+    setMoveDestinoSelect(other);
+    setMoveUseCustom(lineas.length <= 1);
+    setMoveCustomLinea('');
+    setMoveError(null);
+  };
+
+  const handleConfirmMove = async () => {
+    if (!moveTarget) return;
+    const destino = sanitizeLineaName(
+      moveUseCustom ? moveCustomLinea : moveDestinoSelect
+    );
+    if (!destino || destino === moveTarget.linea) {
+      setMoveError('Selecciona o escribe una línea destino distinta a la actual.');
+      return;
+    }
+    setIsMoving(true);
+    setMoveError(null);
+    const actor = getInMemoryAuthSession();
+    const res = await moveModuloLineInSheet({
+      lineaOrigen: moveTarget.linea,
+      linea: destino,
+      idModulo: moveTarget.idModulo,
+      codigo: moveTarget.codigo,
+      actorEmail: actor?.email,
+    });
+    setIsMoving(false);
+
+    if (!res.ok) {
+      setMoveError(res.message);
+      onNotify(res.message, true);
+      return;
+    }
+
+    if (!res.bitacoraLogged) {
+      void logSecurityBitacora({
+        action: 'editar',
+        targetType: 'costo_modulacion',
+        targetId: moveTarget.idModulo,
+        targetLabel: `${moveTarget.codigo}: ${moveTarget.linea} → ${destino}`,
+        detail: `Trasladó módulo ${moveTarget.codigo} de la hoja ${moveTarget.linea} a ${destino}`,
+        actorEmail: actor?.email,
+        actorName: actor?.nombre,
+      });
+    }
+
+    onNotify(res.message);
+    setMoveTarget(null);
+    await loadCatalog(true);
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    setIsDeleting(true);
+    setActionError(null);
+    const actor = getInMemoryAuthSession();
+    const res = await deleteModuloFromSheet({
+      linea: deleteTarget.linea,
+      idModulo: deleteTarget.idModulo,
+      codigo: deleteTarget.codigo,
+      actorEmail: actor?.email,
+    });
+    setIsDeleting(false);
+
+    if (!res.ok) {
+      setActionError(res.message);
+      onNotify(res.message, true);
+      setDeleteTarget(null);
+      return;
+    }
+
+    if (!res.bitacoraLogged) {
+      void logSecurityBitacora({
+        action: 'eliminar',
+        targetType: 'costo_modulacion',
+        targetId: deleteTarget.idModulo,
+        targetLabel: `${deleteTarget.linea} / ${deleteTarget.codigo}`,
+        detail: `Eliminó módulo ${deleteTarget.codigo} de la hoja ${deleteTarget.linea}`,
+        actorEmail: actor?.email,
+        actorName: actor?.nombre,
+      });
+    }
+
+    onNotify(res.message);
+    setQuantities((prev) => {
+      const next = { ...prev };
+      delete next[rowKeyOf(deleteTarget)];
+      return next;
+    });
+    setDeleteTarget(null);
+    await loadCatalog(true);
+  };
+
+  const handleExport = (format: 'xlsx' | 'csv') => {
+    const rowsToExport: CotizacionExportRow[] =
+      quotedSummary.exportRows.length > 0
+        ? quotedSummary.exportRows
+        : filteredModulos.map((m) => {
+            const unitConFactor =
+              globalFactor > 0 ? m.importeNeto / globalFactor : m.importeNeto;
+            return {
+              linea: m.linea,
+              vigencia: m.vigencia,
+              codigo: m.codigo,
+              descripcion: m.descripcion,
+              cantidad: 1,
+              importeNetoUnit: m.importeNeto,
+              factor: globalFactor,
+              precioUnitFactor: unitConFactor,
+              importeNetoTotal: m.importeNeto,
+              precioTotalFactor: unitConFactor,
+              pesoTotalKg: m.pesoTotalKg,
+              volumenTotalM3: m.volumenTotalM3,
+              bultosTotal: m.bultosTotal,
+              componentesIncluidos: (m.componentes ?? [])
+                .map((c) => `${c.codigo}${c.cantidad > 1 ? ` x${c.cantidad}` : ''}`)
+                .join(' | '),
+            };
+          });
+
+    if (rowsToExport.length === 0) {
+      onNotify('No hay módulos para exportar.', true);
+      return;
+    }
+
+    exportCotizacionToExcel(rowsToExport, format);
+    onNotify(
+      quotedSummary.exportRows.length > 0
+        ? `Archivo ${format.toUpperCase()} exportado (${rowsToExport.length} módulo(s) cotizados · AREA/COSTO/ORDEN/VOLUMEN M³/PESO KG).`
+        : `Archivo ${format.toUpperCase()} exportado (${rowsToExport.length} módulo(s) visibles, cant. 1 · AREA/COSTO/ORDEN/VOLUMEN M³/PESO KG).`
+    );
+  };
+
+  const handleCopyRowsForExcel = async () => {
+    if (quotedSummary.exportRows.length === 0) {
+      onNotify('Asigna cantidad mayor a 0 al menos a un módulo para copiar filas.', true);
+      return;
+    }
+    const tsv = formatCotizacionRowsForClipboard(quotedSummary.exportRows);
+    let copied = false;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(tsv);
+        copied = true;
+      }
+    } catch {
+      copied = false;
+    }
+    if (!copied) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = tsv;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        copied = document.execCommand('copy');
+        document.body.removeChild(ta);
+      } catch {
+        copied = false;
+      }
+    }
+    if (copied) {
+      onNotify(
+        `${quotedSummary.exportRows.length} fila(s) copiadas para pegar directo en Excel (AREA · COSTO · ORDEN vacío · VOLUMEN M³ · PESO KG).`
+      );
+    } else {
+      onNotify('No se pudo copiar al portapapeles; usa Exportar XLSX.', true);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      {/* Header panel */}
+      <section className="rounded-2xl border border-[#E3E1DA] bg-white p-5 shadow-2xs dark:border-zinc-800 dark:bg-zinc-900">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-amber-800 dark:text-amber-300">
+              <Package className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Herramientas</span>
+            </div>
+            <h1 className="font-display text-xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
+              Costo Modulación
+            </h1>
+            <p className="w-full max-w-none text-xs leading-snug text-zinc-600 dark:text-zinc-400">
+              Importa desde <strong className="font-semibold text-zinc-800 dark:text-zinc-200">Google Drive</strong> o archivos locales (<span className="font-mono">.xlsx</span>, <span className="font-mono">.csv</span>, <span className="font-mono">.pdf</span>). Toma únicamente <strong className="font-semibold text-zinc-800 dark:text-zinc-200">Importe Neto</strong>, vincula la imagen desde Drive y cotiza con el <strong className="font-semibold text-zinc-800 dark:text-zinc-200">Factor de descuento global (÷)</strong>.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".xlsx,.xls,.pdf,.csv,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,application/pdf,text/csv,text/plain"
+              className="hidden"
+              onChange={(e: ChangeEvent<HTMLInputElement>) => {
+                const file = e.target.files?.[0];
+                e.target.value = '';
+                if (file) void handleImportFile(file);
+              }}
+            />
+            <button
+              type="button"
+              disabled={isParsingFile}
+              onClick={() => fileInputRef.current?.click()}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#1A1A1A] px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-[#8C5A32] disabled:opacity-50 dark:bg-[#C68B59] dark:text-zinc-950 dark:hover:bg-[#D59B69] cursor-pointer"
+            >
+              {isParsingFile ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Upload className="h-3.5 w-3.5" />
+              )}
+              <span>Importar Excel / PDF</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setIsDriveBrowserOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#D9C7B5] bg-[#FDF7F0] px-3 py-2 text-xs font-semibold text-[#8C5A32] hover:bg-amber-100/70 dark:border-amber-800/70 dark:bg-amber-950/30 dark:text-amber-300 dark:hover:bg-amber-950/60 cursor-pointer"
+            >
+              <FolderOpen className="h-3.5 w-3.5" />
+              <span>Importar desde Drive</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleOpenCreateManual}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#DCDAD3] bg-[#FAF9F6] px-3 py-2 text-xs font-semibold text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>Nuevo módulo</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={isLoading}
+              onClick={() => void loadCatalog(false)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#DCDAD3] bg-white px-3 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800 cursor-pointer"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`} />
+              <span>Actualizar</span>
+            </button>
+
+            <GoogleSheetShortcutButton
+              sheetUrl={COSTO_MODULACION_SHEET_URL}
+              label="Sheet COSTO_MODULACION"
+            />
+          </div>
+        </div>
+
+        {(loadError || actionError) && (
+          <div
+            role="alert"
+            className="mt-4 flex items-start gap-2 rounded-xl border border-red-300 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-800 dark:border-red-800/80 dark:bg-red-950/40 dark:text-red-200"
+          >
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>{actionError || loadError}</span>
+          </div>
+        )}
+
+        {/* Filters + Global Discount Factor */}
+        <div className="mt-4 grid grid-cols-1 gap-2.5 border-t border-[#ECEAE3] pt-4 sm:grid-cols-2 lg:grid-cols-5 dark:border-zinc-800">
+          <div className="relative lg:col-span-2">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400" />
+            <input
+              type="text"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="Buscar por código, descripción, pieza (ej. BB30S, 7900.04)..."
+              className="w-full rounded-lg border border-[#DCDAD3] bg-[#FAF9F6] py-1.5 pl-8 pr-3 text-xs text-zinc-900 focus:border-[#8C5A32] focus:bg-white focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+            />
+          </div>
+          <select
+            value={selectedLinea}
+            onChange={(e) => setSelectedLinea(e.target.value)}
+            aria-label="Filtrar por línea"
+            className="rounded-lg border border-[#DCDAD3] bg-[#FAF9F6] px-3 py-1.5 text-xs font-medium text-zinc-800 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+          >
+            <option value="ALL">Todas las líneas ({lineas.length})</option>
+            {lineas.map((l) => (
+              <option key={l} value={l}>
+                {l}
+              </option>
+            ))}
+          </select>
+          <label className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-[#DCDAD3] bg-[#FAF9F6] px-3 py-1.5 text-xs font-medium text-zinc-700 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-300">
+            <input
+              type="checkbox"
+              checked={onlyWithQty}
+              onChange={(e) => setOnlyWithQty(e.target.checked)}
+              className="h-3.5 w-3.5 rounded accent-[#8C5A32]"
+            />
+            <span>Solo con cantidad</span>
+          </label>
+          <label className="flex items-center justify-between gap-2 rounded-lg border border-[#D9C7B5] bg-[#FDF7F0] px-2.5 py-1 text-xs dark:border-amber-800/70 dark:bg-amber-950/30">
+            <span className="text-[10.5px] font-bold uppercase tracking-wide text-[#8C5A32] dark:text-amber-300 whitespace-nowrap">
+              Factor de descuento
+            </span>
+            <input
+              type="number"
+              step="0.01"
+              min="0.01"
+              aria-label="Factor de descuento global (división)"
+              title="Total Neto ÷ Factor"
+              value={globalFactorInput}
+              onChange={(e) => setGlobalFactorInput(e.target.value)}
+              className="w-16 rounded border border-[#D9C7B5] bg-white px-1.5 py-0.5 text-right font-mono text-xs font-bold tabular-nums text-[#8C5A32] focus:border-[#8C5A32] focus:outline-none dark:border-amber-700 dark:bg-zinc-950 dark:text-amber-300"
+            />
+          </label>
+        </div>
+      </section>
+
+      {/* Main Quick Quoter Table */}
+      <section className="overflow-hidden rounded-2xl border border-[#E3E1DA] bg-white shadow-2xs dark:border-zinc-800 dark:bg-zinc-900">
+        {isLoading && modulos.length === 0 ? (
+          <div className="flex flex-col items-center justify-center gap-2 py-16 text-xs text-zinc-500">
+            <Loader2 className="h-5 w-5 animate-spin text-[#8C5A32]" />
+            <span>Cargando módulos desde COSTO_MODULACION...</span>
+          </div>
+        ) : filteredModulos.length === 0 ? (
+          <div className="flex flex-col items-center justify-center gap-3 px-6 py-16 text-center">
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300">
+              <FileSpreadsheet className="h-6 w-6" />
+            </div>
+            <div className="space-y-1">
+              <p className="text-sm font-semibold text-zinc-800 dark:text-zinc-200">
+                {modulos.length === 0
+                  ? 'Aún no hay módulos guardados en COSTO_MODULACION'
+                  : 'No hay módulos que coincidan con el filtro'}
+              </p>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                Importa un Excel (.xlsx), CSV o PDF desde tu equipo o directamente desde Google Drive para guardar el primer módulo.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#1A1A1A] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#8C5A32] cursor-pointer dark:bg-[#C68B59] dark:text-zinc-950"
+            >
+              <Upload className="h-3.5 w-3.5" />
+              <span>Importar Excel / CSV / PDF</span>
+            </button>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[980px] border-collapse text-left text-xs">
+              <thead className="border-b border-[#E5E4DF] bg-[#FAF9F6] text-[10.5px] font-bold uppercase tracking-wider text-zinc-500 dark:border-zinc-800 dark:bg-zinc-800/60 dark:text-zinc-400">
+                <tr>
+                  <th className="w-9 px-2 py-2.5" />
+                  <th className="w-16 px-2 py-2.5">Foto</th>
+                  <th className="px-3 py-2.5">Módulo / Línea</th>
+                  <th className="px-3 py-2.5">Descripción</th>
+                  <th className="px-2.5 py-2.5 text-right">Neto Unit. (€)</th>
+                  <th className="px-2.5 py-2.5 text-right">Unit. ÷ {fmtNum(globalFactor, 2)}</th>
+                  <th className="px-2.5 py-2.5 text-right">Físico Unit.</th>
+                  <th className="w-24 px-2.5 py-2.5 text-center">Cantidad</th>
+                  <th className="px-3 py-2.5 text-right">Subtotal Neto</th>
+                  <th className="w-28 px-3 py-2.5 text-right">Acciones</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#ECEAE3] dark:divide-zinc-800">
+                {filteredModulos.map((m) => {
+                  const key = rowKeyOf(m);
+                  const isExpanded = Boolean(expandedRows[key]);
+                  const qty = quantities[key] ?? 0;
+                  const unitConFactor =
+                    globalFactor > 0 ? m.importeNeto / globalFactor : m.importeNeto;
+                  const subtotalNeto = m.importeNeto * qty;
+                  const subtotalConFactor = unitConFactor * qty;
+                  const comps = m.componentes ?? [];
+
+                  return (
+                    <Fragment key={key}>
+                      <tr
+                        className={`transition-colors ${
+                          qty > 0
+                            ? 'bg-amber-50/45 dark:bg-amber-950/15'
+                            : 'bg-white hover:bg-[#FAF9F6] dark:bg-zinc-900 dark:hover:bg-zinc-800/40'
+                        }`}
+                      >
+                        <td className="px-2 py-2.5 text-center">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setExpandedRows((prev) => ({
+                                ...prev,
+                                [key]: !prev[key],
+                              }))
+                            }
+                            aria-expanded={isExpanded}
+                            title={
+                              comps.length > 0
+                                ? `Ver ${comps.length} pieza(s) incluida(s)`
+                                : 'Sin piezas desglosadas'
+                            }
+                            className="rounded p-1 text-zinc-500 hover:bg-zinc-200/70 hover:text-zinc-900 dark:hover:bg-zinc-700 dark:hover:text-zinc-100 cursor-pointer"
+                          >
+                            {isExpanded ? (
+                              <ChevronDown className="h-4 w-4" />
+                            ) : (
+                              <ChevronRight className="h-4 w-4" />
+                            )}
+                          </button>
+                        </td>
+
+                        <td className="px-2 py-2">
+                          <div className="flex h-12 w-12 items-center justify-center overflow-hidden rounded-lg border border-[#E5E4DF] bg-[#FAF9F6] dark:border-zinc-700 dark:bg-zinc-950">
+                            {m.imagenUrl ? (
+                              <ResilientImage
+                                src={m.imagenUrl}
+                                alt={m.codigo}
+                                className="h-full w-full object-contain"
+                                fallback={
+                                  <ImageIcon className="h-4 w-4 text-zinc-300" />
+                                }
+                              />
+                            ) : (
+                              <ImageIcon className="h-4 w-4 text-zinc-300 dark:text-zinc-600" />
+                            )}
+                          </div>
+                        </td>
+
+                        <td className="px-3 py-2.5 align-top">
+                          <div className="font-mono text-xs font-bold text-zinc-900 dark:text-zinc-100">
+                            {m.codigo}
+                          </div>
+                          {m.dimensiones && (
+                            <div className="font-mono text-[10.5px] text-zinc-500 dark:text-zinc-400">
+                              {m.dimensiones}
+                            </div>
+                          )}
+                          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px] font-semibold">
+                            <span className="rounded bg-blue-50 px-1.5 py-0.5 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300">
+                              {m.linea}
+                            </span>
+                            {formatFechaCreacion(m.fechaCreacion) && (
+                              <span className="rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
+                                {formatFechaCreacion(m.fechaCreacion)}
+                              </span>
+                            )}
+                          </div>
+                        </td>
+
+                        <td className="px-3 py-2.5 align-top max-w-[260px]">
+                          <p className="font-medium leading-snug text-zinc-800 dark:text-zinc-200">
+                            {m.descripcion}
+                          </p>
+                          <p className="mt-0.5 text-[10.5px] text-zinc-500 dark:text-zinc-400">
+                            {comps.length} pieza(s) incluida(s)
+                          </p>
+                        </td>
+
+                        <td className="px-2.5 py-2.5 text-right font-mono tabular-nums text-zinc-700 dark:text-zinc-300">
+                          {fmtNum(m.importeNeto, 2)}
+                        </td>
+
+                        <td className="px-2.5 py-2.5 text-right font-mono font-bold tabular-nums text-[#8C5A32] dark:text-[#D59B69]">
+                          {fmtNum(unitConFactor, 2)}
+                        </td>
+
+                        <td className="px-2.5 py-2.5 text-right font-mono text-[10.5px] leading-tight tabular-nums text-zinc-600 dark:text-zinc-400">
+                          <div>{fmtNum(m.pesoTotalKg, 2)} kg</div>
+                          <div>{fmtNum(m.volumenTotalM3, 3)} m³</div>
+                          <div>{fmtNum(m.bultosTotal, 0)} bto</div>
+                        </td>
+
+                        <td className="px-2.5 py-2.5 text-center">
+                          <input
+                            type="number"
+                            min="0"
+                            step="1"
+                            aria-label={`Cantidad para ${m.codigo}`}
+                            value={qty === 0 ? '' : qty}
+                            placeholder="0"
+                            onChange={(e) => {
+                              const raw = e.target.value;
+                              const nextVal = raw === '' ? 0 : Math.max(0, Number(raw) || 0);
+                              setQuantities((prev) => ({
+                                ...prev,
+                                [key]: nextVal,
+                              }));
+                            }}
+                            className="w-20 rounded-lg border border-[#DCDAD3] bg-white px-2 py-1.5 text-center font-mono text-xs font-bold tabular-nums text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                          />
+                        </td>
+
+                        <td className="px-3 py-2.5 text-right font-mono tabular-nums">
+                          {qty > 0 ? (
+                            <div className="leading-tight">
+                              <div className="font-bold text-zinc-900 dark:text-zinc-100">
+                                {fmtNum(subtotalNeto, 2)} €
+                              </div>
+                              <div className="text-[10.5px] font-semibold text-[#8C5A32] dark:text-[#D59B69]">
+                                {fmtNum(subtotalConFactor, 2)} € desc.
+                              </div>
+                            </div>
+                          ) : (
+                            '—'
+                          )}
+                        </td>
+
+                        <td className="px-3 py-2.5 text-right">
+                          <div className="inline-flex items-center justify-end gap-1">
+                            <button
+                              type="button"
+                              onClick={() => handleOpenEdit(m)}
+                              title="Editar módulo"
+                              className="rounded-md p-1.5 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:hover:bg-zinc-800 dark:hover:text-zinc-100 cursor-pointer"
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleOpenMove(m)}
+                              title="Trasladar a otra línea"
+                              className="rounded-md p-1.5 text-zinc-500 hover:bg-blue-50 hover:text-blue-700 dark:hover:bg-blue-950/50 dark:hover:text-blue-300 cursor-pointer"
+                            >
+                              <ArrowRightLeft className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setDeleteTarget(m)}
+                              title="Eliminar módulo"
+                              className="rounded-md p-1.5 text-zinc-500 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/50 dark:hover:text-red-300 cursor-pointer"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+
+                      {isExpanded && (
+                        <tr className="bg-[#FAF9F6]/80 dark:bg-zinc-950/40">
+                          <td colSpan={10} className="px-6 py-3">
+                            <div className="rounded-lg border border-[#E5E4DF] bg-white p-3 dark:border-zinc-800 dark:bg-zinc-900">
+                              <p className="mb-2 text-[10.5px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                                Referencia de piezas incluidas en {m.codigo} (unidad cotizable completa)
+                              </p>
+                              {comps.length === 0 ? (
+                                <p className="text-xs text-zinc-500">
+                                  No hay piezas desglosadas registradas para este módulo.
+                                </p>
+                              ) : (
+                                <div className="overflow-x-auto">
+                                  <table className="w-full text-left text-[11px]">
+                                    <thead className="border-b border-[#ECEAE3] text-zinc-500 dark:border-zinc-800">
+                                      <tr>
+                                        <th className="py-1.5 pr-3">Código</th>
+                                        <th className="py-1.5 pr-3">Dimensiones</th>
+                                        <th className="py-1.5 pr-3">Descripción</th>
+                                        <th className="py-1.5 pr-3 text-right">Cant.</th>
+                                        <th className="py-1.5 pr-3 text-right">Peso (kg)</th>
+                                        <th className="py-1.5 pr-3 text-right">Vol. (m³)</th>
+                                        <th className="py-1.5 pr-3 text-right">Bultos</th>
+                                        <th className="py-1.5 text-right">Neto ref.</th>
+                                      </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-[#F2F0EA] dark:divide-zinc-800/70">
+                                      {comps.map((c) => (
+                                        <tr key={c.id}>
+                                          <td className="py-1.5 pr-3 font-mono font-semibold text-zinc-800 dark:text-zinc-200">
+                                            {c.codigo}
+                                          </td>
+                                          <td className="py-1.5 pr-3 font-mono text-zinc-500 dark:text-zinc-400">
+                                            {c.dimensiones || '—'}
+                                          </td>
+                                          <td className="py-1.5 pr-3 text-zinc-700 dark:text-zinc-300">
+                                            {c.descripcion}
+                                          </td>
+                                          <td className="py-1.5 pr-3 text-right font-mono tabular-nums">
+                                            {c.cantidad}
+                                          </td>
+                                          <td className="py-1.5 pr-3 text-right font-mono tabular-nums">
+                                            {fmtNum(c.pesoKg, 3)}
+                                          </td>
+                                          <td className="py-1.5 pr-3 text-right font-mono tabular-nums">
+                                            {fmtNum(c.volumenM3, 4)}
+                                          </td>
+                                          <td className="py-1.5 pr-3 text-right font-mono tabular-nums">
+                                            {fmtNum(c.bultos, 0)}
+                                          </td>
+                                          <td className="py-1.5 text-right font-mono tabular-nums">
+                                            {c.importeNeto ? fmtNum(c.importeNeto, 2) : '—'}
+                                          </td>
+                                        </tr>
+                                      ))}
+                                    </tbody>
+                                  </table>
+                                </div>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      {/* Live Quick Quoter Summary Bar */}
+      <section className="sticky bottom-3 z-20 rounded-2xl border border-[#DCDAD3] bg-white/95 p-4 shadow-lg backdrop-blur-md dark:border-zinc-700 dark:bg-zinc-900/95">
+        <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
+                Cotizados
+              </p>
+              <p className="font-mono text-sm font-bold tabular-nums text-zinc-900 dark:text-zinc-100">
+                {quotedSummary.totalUnidades} u. ({quotedSummary.totalModulos} mód.)
+              </p>
+            </div>
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
+                Subtotal Neto
+              </p>
+              <p className="font-mono text-sm font-bold tabular-nums text-zinc-800 dark:text-zinc-200">
+                {fmtNum(quotedSummary.totalNeto, 2)} EUR
+              </p>
+            </div>
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-wider text-[#8C5A32] dark:text-[#D59B69]">
+                Total Neto ÷ {fmtNum(globalFactor, 2)}
+              </p>
+              <p className="font-mono text-sm font-bold tabular-nums text-[#8C5A32] dark:text-[#D59B69]">
+                {fmtNum(quotedSummary.totalVenta, 2)} EUR
+              </p>
+            </div>
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
+                m³ Totales
+              </p>
+              <p className="font-mono text-sm font-bold tabular-nums text-zinc-900 dark:text-zinc-100">
+                {fmtNum(quotedSummary.totalM3, 3)} m³
+              </p>
+            </div>
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
+                kg Totales
+              </p>
+              <p className="font-mono text-sm font-bold tabular-nums text-zinc-900 dark:text-zinc-100">
+                {fmtNum(quotedSummary.totalKg, 2)} kg
+              </p>
+            </div>
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
+                Bultos Totales
+              </p>
+              <p className="font-mono text-sm font-bold tabular-nums text-zinc-900 dark:text-zinc-100">
+                {fmtNum(quotedSummary.totalBultos, 0)}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {quotedSummary.totalUnidades > 0 && (
+              <button
+                type="button"
+                onClick={() => setQuantities({})}
+                className="rounded-lg border border-[#DCDAD3] bg-white px-2.5 py-2 text-xs font-medium text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 cursor-pointer"
+              >
+                Limpiar
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={quotedSummary.exportRows.length === 0}
+              onClick={() => void handleCopyRowsForExcel()}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#D9C7B5] bg-[#FDF7F0] px-3 py-2 text-xs font-semibold text-[#8C5A32] hover:bg-amber-100/70 disabled:opacity-40 disabled:cursor-not-allowed dark:border-amber-800/70 dark:bg-amber-950/30 dark:text-amber-300 cursor-pointer"
+            >
+              <Copy className="h-3.5 w-3.5" />
+              <span>Copiar filas p/ Excel</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleExport('csv')}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#DCDAD3] bg-[#FAF9F6] px-3 py-2 text-xs font-semibold text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
+            >
+              <FileText className="h-3.5 w-3.5" />
+              <span>CSV Excel</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleExport('xlsx')}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300 cursor-pointer"
+            >
+              <Download className="h-3.5 w-3.5" />
+              <span>Exportar XLSX</span>
+            </button>
+            {onSendToProforma && (
+              <button
+                type="button"
+                disabled={quotedSummary.proformaItems.length === 0}
+                onClick={() => onSendToProforma(quotedSummary.proformaItems)}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#1A1A1A] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#8C5A32] disabled:opacity-40 disabled:cursor-not-allowed dark:bg-[#C68B59] dark:text-zinc-950 cursor-pointer"
+              >
+                <Send className="h-3.5 w-3.5" />
+                <span>Enviar a Proformas</span>
+              </button>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* Edit / Import Modal */}
+      {modalState && (
+        <CostoModuloModal
+          isOpen
+          mode={modalState.mode}
+          initialModulo={modalState.modulo}
+          availableLineas={lineas}
+          importMeta={
+            modalState.mode === 'import' && pendingImportQueue
+              ? {
+                  sourceFileName: pendingImportQueue.parsed.sourceFileName,
+                  detectedEncoding: pendingImportQueue.parsed.detectedEncoding,
+                  ...('codClienteListino' in pendingImportQueue.parsed
+                    ? {
+                        codClienteListino:
+                          pendingImportQueue.parsed.codClienteListino || undefined,
+                        fechaDocumento:
+                          pendingImportQueue.parsed.fechaDocumento || undefined,
+                        operatoreEmail:
+                          pendingImportQueue.parsed.operatoreEmail || undefined,
+                        imagenExtraidaPdf:
+                          pendingImportQueue.parsed.imagenExtraidaPdf,
+                        dettaglioPageNum:
+                          pendingImportQueue.parsed.dettaglioPageNum,
+                        totalPages: pendingImportQueue.parsed.totalPages,
+                      }
+                    : {}),
+                  reparaciones: pendingImportQueue.parsed.reparaciones,
+                  ivaIgnorado: pendingImportQueue.parsed.ivaIgnorado,
+                  lineasIgnoradas: pendingImportQueue.parsed.lineasIgnoradas,
+                  warnings: pendingImportQueue.parsed.warnings,
+                  batchIndex: pendingImportQueue.index,
+                  batchTotal: pendingImportQueue.parsed.modulos.length,
+                }
+              : null
+          }
+          isSaving={isSavingModal}
+          saveError={modalError}
+          onClose={() => {
+            if (isSavingModal) return;
+            setModalState(null);
+            setPendingImportQueue(null);
+          }}
+          onSave={handleSaveModal}
+        />
+      )}
+
+      {/* Move Line Modal */}
+      {moveTarget && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-[130] flex items-center justify-center bg-zinc-900/50 p-4 backdrop-blur-[1px] dark:bg-black/70"
+        >
+          <div className="w-full max-w-md space-y-4 rounded-2xl border border-[#DCDAD3] bg-white p-5 shadow-2xl dark:border-zinc-700 dark:bg-zinc-900">
+            <div className="space-y-1">
+              <h2 className="font-display text-base font-bold text-zinc-900 dark:text-zinc-100">
+                Trasladar módulo {moveTarget.codigo}
+              </h2>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                Hoja origen: <strong className="font-mono text-zinc-800 dark:text-zinc-200">{moveTarget.linea}</strong>
+              </p>
+            </div>
+
+            {moveError && (
+              <div
+                role="alert"
+                className="flex items-start gap-2 rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-800 dark:border-red-800 dark:bg-red-950/40 dark:text-red-200"
+              >
+                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                <span>{moveError}</span>
+              </div>
+            )}
+
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+                  Línea / Hoja destino
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setMoveUseCustom((prev) => !prev)}
+                  className="text-[11px] font-semibold text-[#8C5A32] hover:underline dark:text-[#D59B69] cursor-pointer"
+                >
+                  {moveUseCustom ? 'Elegir existente' : '+ Nueva línea'}
+                </button>
+              </div>
+              {moveUseCustom ? (
+                <input
+                  type="text"
+                  value={moveCustomLinea}
+                  onChange={(e) => setMoveCustomLinea(e.target.value)}
+                  placeholder="Ej. BIJOU_LPL"
+                  className="w-full rounded-lg border border-[#DCDAD3] bg-white px-3 py-2 text-xs text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                />
+              ) : (
+                <select
+                  value={moveDestinoSelect}
+                  onChange={(e) => setMoveDestinoSelect(e.target.value)}
+                  className="w-full rounded-lg border border-[#DCDAD3] bg-white px-3 py-2 text-xs text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                >
+                  {lineas
+                    .filter((l) => l !== moveTarget.linea)
+                    .map((l) => (
+                      <option key={l} value={l}>
+                        {l}
+                      </option>
+                    ))}
+                </select>
+              )}
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={isMoving}
+                onClick={() => setMoveTarget(null)}
+                className="rounded-lg border border-[#DCDAD3] bg-white px-3 py-1.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={isMoving}
+                onClick={() => void handleConfirmMove()}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#1A1A1A] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#8C5A32] disabled:opacity-50 dark:bg-[#C68B59] dark:text-zinc-950 cursor-pointer"
+              >
+                {isMoving ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <ArrowRightLeft className="h-3.5 w-3.5" />
+                )}
+                <span>Trasladar</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Confirmation Modal */}
+      {deleteTarget && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-[130] flex items-center justify-center bg-zinc-900/50 p-4 backdrop-blur-[1px] dark:bg-black/70"
+        >
+          <div className="w-full max-w-md space-y-4 rounded-2xl border border-[#DCDAD3] bg-white p-5 shadow-2xl dark:border-zinc-700 dark:bg-zinc-900">
+            <h2 className="font-display text-base font-bold text-zinc-900 dark:text-zinc-100">
+              Eliminar módulo {deleteTarget.codigo}
+            </h2>
+            <p className="text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
+              Se eliminará permanentemente de la hoja <strong className="font-mono text-zinc-800 dark:text-zinc-200">{deleteTarget.linea}</strong> en COSTO_MODULACION y se registrará en BITACORA.
+            </p>
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                disabled={isDeleting}
+                onClick={() => setDeleteTarget(null)}
+                className="rounded-lg border border-[#DCDAD3] bg-white px-3 py-1.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={isDeleting}
+                onClick={() => void handleConfirmDelete()}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50 cursor-pointer"
+              >
+                {isDeleting ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Trash2 className="h-3.5 w-3.5" />
+                )}
+                <span>Eliminar</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* Google Drive Folder Browser Modal */}
+      <CostoModulacionDriveBrowserModal
+        isOpen={isDriveBrowserOpen}
+        onClose={() => setIsDriveBrowserOpen(false)}
+        onImported={({ modulos: importedModulos, sourceFileName }) => {
+          setIsDriveBrowserOpen(false);
+          if (importedModulos.length === 0) return;
+          setPendingImportQueue({
+            parsed: {
+              modulos: importedModulos,
+              catalogo: '',
+              pedido: '',
+              lineaDetectada: importedModulos[0].linea,
+              detectedEncoding: 'xlsx',
+              importeNetoRiepilogo: importedModulos[0].importeNeto,
+              lineasIgnoradas: 0,
+              ivaIgnorado: false,
+              reparaciones: [],
+              warnings: [],
+              sourceFileName,
+            },
+            index: 0,
+          });
+          setModalError(null);
+          setModalState({
+            mode: 'import',
+            modulo: importedModulos[0],
+          });
+        }}
+      />
+    </div>
+  );
+}

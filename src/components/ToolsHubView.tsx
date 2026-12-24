@@ -1,6 +1,7 @@
 import {
   ArrowRight,
   BarChart3,
+  Calculator,
   Database,
   FileSignature,
   FileText,
@@ -10,6 +11,7 @@ import {
 import { useEffect, useState } from 'react';
 import {
   CompanyInfo,
+  CostoModulacionSendProformaItem,
   DocumentTranslationOptions,
   LogoAsset,
   ProformaData,
@@ -22,6 +24,7 @@ import {
 } from '../types/proforma';
 import { DriveCatalogTipo, DrivePdfCatalogResult } from '../utils/cloudSync';
 import { ContractsWorkspace } from './ContractsWorkspace';
+import { CostoModulacionWorkspace } from './CostoModulacionWorkspace';
 import { DashboardView } from './DashboardView';
 import { mergeProformaHistoryRecords } from './HistoryView';
 import { OlmoAppBrand } from './OlmoAppBrand';
@@ -30,7 +33,12 @@ import {
   ProjectsSubView,
 } from './ProjectsControlWorkspace';
 
-export type ActiveToolModule = 'hub' | 'contracts' | 'projects' | 'stats';
+export type ActiveToolModule =
+  | 'hub'
+  | 'contracts'
+  | 'projects'
+  | 'stats'
+  | 'costo_modulacion';
 
 export interface ToolsHubViewProps {
   proforma: ProformaData;
@@ -84,6 +92,9 @@ export interface ToolsHubViewProps {
   initialStatsViewMode?: 'table' | 'kanban';
   onStatsViewModeChange?: (mode: 'table' | 'kanban') => void;
   onNotify: (text: string, isError?: boolean) => void;
+  onSendCostoModulacionToProforma?: (
+    items: CostoModulacionSendProformaItem[]
+  ) => void;
 }
 
 export function ToolsHubView(props: ToolsHubViewProps) {
@@ -183,6 +194,16 @@ export function ToolsHubView(props: ToolsHubViewProps) {
     );
   }
 
+  if (activeTool === 'costo_modulacion') {
+    return (
+      <CostoModulacionWorkspace
+        onBackToHub={() => setActiveTool('hub')}
+        onNotify={props.onNotify}
+        onSendToProforma={props.onSendCostoModulacionToProforma}
+      />
+    );
+  }
+
   const cards = [
     {
       id: 'database',
@@ -249,6 +270,19 @@ export function ToolsHubView(props: ToolsHubViewProps) {
       accentText: 'text-rose-700/85 dark:text-rose-300',
       Icon: BarChart3,
     },
+    {
+      id: 'costo_modulacion',
+      title: 'Costo Modulación',
+      subtitle: 'ARANWORLD',
+      description: 'Importador CSV/TXT/XLSX, líneas dinámicas y cotizador rápido.',
+      meta: 'Hoja COSTO_MODULACION',
+      onClick: () => setActiveTool('costo_modulacion'),
+      cardClass:
+        'bg-[#FDF8EC] border-[#EFE2C2] hover:border-amber-300/80 dark:bg-amber-950/20 dark:border-amber-900/40 dark:hover:border-amber-500/50',
+      iconColor: 'text-amber-700 dark:text-amber-300',
+      accentText: 'text-amber-700/85 dark:text-amber-300',
+      Icon: Calculator,
+    },
   ];
 
   return (
@@ -267,7 +301,7 @@ export function ToolsHubView(props: ToolsHubViewProps) {
           </p>
         </div>
 
-        <div className="mt-7 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+        <div className="mt-7 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {cards.map(
             ({
               id,

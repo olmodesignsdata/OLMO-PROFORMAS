@@ -1,0 +1,1261 @@
+import * as XLSX from 'xlsx';
+import { COSTO_MODULACION_WEBAPP_URL } from '../data/defaults';
+import { CostoModuloRecord, ModuloComponente } from '../types/proforma';
+import {
+  DEFAULT_FACTOR_MODULACION,
+  DEFAULT_LINEA_MODULACION,
+  getDefaultVigencia,
+  parseLocaleNumber,
+  repairAranworldText,
+  sanitizeLineaName,
+} from './aranworldParser';
+import {
+  formatAuthPermissionError,
+  getActiveActorPayloadFields,
+  hasServerBitacoraLogFlag,
+  isSafeHttpUrl,
+} from './securityApi';
+
+export { COSTO_MODULACION_WEBAPP_URL };
+
+export interface CostoCatalogResult {
+  lineas: string[];
+  modulos: CostoModuloRecord[];
+}
+
+export interface CostoMutationResult {
+  ok: boolean;
+  message: string;
+  idModulo?: string;
+  linea?: string;
+  bitacoraLogged?: boolean;
+  raw?: Record<string, unknown>;
+}
+
+function formatCatchError(err: unknown): string {
+  if (err && typeof err === 'object' && 'message' in err) {
+    const msg = String((err as { message?: unknown }).message ?? '').trim();
+    if (msg) return msg;
+  }
+  return 'Error de conexión';
+}
+
+function safeNum(raw: unknown, fallback = 0): number {
+  if (typeof raw === 'number') return Number.isFinite(raw) ? raw : fallback;
+  if (typeof raw === 'string') {
+    const parsed = parseLocaleNumber(raw);
+    if (parsed !== null) return parsed;
+    const clean = raw.replace(/[€$£¥\s\u00A0]/g, '').replace(',', '.');
+    const n = Number(clean);
+    return Number.isFinite(n) ? n : fallback;
+  }
+  return fallback;
+}
+
+function parseJsonObjectSafe(raw: unknown): Record<string, unknown> | null {
+  if (!raw) return null;
+  if (typeof raw === 'object' && !Array.isArray(raw)) {
+    return raw as Record<string, unknown>;
+  }
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    if (!trimmed) return null;
+    try {
+      const parsed = JSON.parse(trimmed) as unknown;
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return parsed as Record<string, unknown>;
+      }
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+function parseComponentes(raw: unknown): ModuloComponente[] {
+  let list: unknown = raw;
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    if (!trimmed) return [];
+    try {
+      list = JSON.parse(trimmed);
+    } catch {
+      return [];
+    }
+  }
+  if (!Array.isArray(list)) return [];
+  return list
+    .filter((x): x is Record<string, unknown> =>
+      Boolean(x && typeof x === 'object' && !Array.isArray(x))
+    )
+    .map((obj, idx) => {
+      const rawNeto =
+        obj.importeNeto ??
+        obj.Importe_Neto_EUR ??
+        obj.importe_neto ??
+        obj.netoRef ??
+        obj.Neto_Ref ??
+        obj['Neto ref.'] ??
+        obj['Neto ref'] ??
+        obj.neto ??
+        obj.Neto ??
+        obj.precioNeto ??
+        obj.totale;
+      const hasNeto =
+        rawNeto !== undefined && rawNeto !== null && String(rawNeto).trim() !== '';
+      return {
+        id: String(obj.id ?? obj.ID ?? `cmp-${idx + 1}`),
+        codigo: repairAranworldText(
+          String(obj.codigo ?? obj.Codigo ?? obj.CODIGO ?? obj.code ?? '')
+        ).toUpperCase(),
+        descripcion: repairAranworldText(
+          String(obj.descripcion ?? obj.Descripcion ?? obj.DESCRIPCION ?? obj.desc ?? '')
+        ),
+        ...(obj.dimensiones || obj.Dimensiones || obj.DIMENSIONES
+          ? {
+              dimensiones: String(
+                obj.dimensiones ?? obj.Dimensiones ?? obj.DIMENSIONES
+              ).trim(),
+            }
+          : {}),
+        cantidad: safeNum(obj.cantidad ?? obj.Cantidad ?? obj.qty ?? obj.Qt, 1) || 1,
+        pesoKg: safeNum(
+          obj.pesoKg ??
+            obj.peso_kg ??
+            obj.peso ??
+            obj.Peso_Kg ??
+            obj['Peso (kg)'] ??
+            obj.Peso,
+          0
+        ),
+        volumenM3: safeNum(
+          obj.volumenM3 ??
+            obj.volumen_m3 ??
+            obj.volumen ??
+            obj.Volumen_M3 ??
+            obj['Vol. (m³)'] ??
+            obj['Volumen (m³)'] ??
+            obj.Volume,
+          0
+        ),
+        bultos: safeNum(obj.bultos ?? obj.Bultos ?? obj.colli ?? obj.Colli, 0),
+        ...(hasNeto ? { importeNeto: safeNum(rawNeto, 0) } : {}),
+      };
+    });
+}
+
+function extractGoogleDriveFileId(url: string): string | null {
+  const fileMatch = url.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]{10,})/i);
+  if (fileMatch?.[1]) return fileMatch[1];
+
+  const openOrUcMatch = url.match(
+    /drive\.google\.com\/(?:open|uc|thumbnail)\?[^#]*\bid=([a-zA-Z0-9_-]{10,})/i
+  );
+  if (openOrUcMatch?.[1]) return openOrUcMatch[1];
+
+  const lh3Match = url.match(/lh3\.googleusercontent\.com\/d\/([a-zA-Z0-9_-]{10,})/i);
+  if (lh3Match?.[1]) return lh3Match[1];
+
+  return null;
+}
+
+/**
+ * Normalizes any safe image URL. Converts Google Drive share links such as
+ * https://drive.google.com/file/d/<ID>/view... to
+ * https://drive.google.com/thumbnail?id=<ID>&sz=w800 for reliable <img> rendering.
+ */
+export function normalizeDriveImageUrl(raw: string | undefined): string | undefined {
+  if (!raw) return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  if (trimmed.startsWith('data:image/')) return trimmed;
+  if (!isSafeHttpUrl(trimmed)) return undefined;
+
+  const driveId = extractGoogleDriveFileId(trimmed);
+  if (driveId) {
+    return `https://drive.google.com/thumbnail?id=${driveId}&sz=w800`;
+  }
+  return trimmed;
+}
+
+function isSafeImageSrc(raw: string | undefined): string | undefined {
+  return normalizeDriveImageUrl(raw);
+}
+
+function firstNonEmpty(...values: unknown[]): unknown {
+  for (const v of values) {
+    if (v === undefined || v === null) continue;
+    if (typeof v === 'string' && v.trim() === '') continue;
+    return v;
+  }
+  return undefined;
+}
+
+function firstNonEmptyString(...values: unknown[]): string {
+  const val = firstNonEmpty(...values);
+  return val === undefined ? '' : String(val).trim();
+}
+
+function mapRawRowToModulo(
+  raw: Record<string, unknown>,
+  fallbackLinea: string,
+  idx: number
+): CostoModuloRecord | null {
+  const moduloJson = parseJsonObjectSafe(
+    firstNonEmpty(raw.Modulo_JSON, raw.moduloJson, raw.modulo_json, raw.modulo)
+  );
+
+  const codigo = repairAranworldText(
+    firstNonEmptyString(
+      raw.Codigo,
+      raw.codigo,
+      raw.CODIGO,
+      moduloJson?.codigo,
+      moduloJson?.Codigo,
+      raw.code,
+      raw.Code
+    )
+  ).toUpperCase();
+  const idModulo = firstNonEmptyString(
+    raw.idModulo,
+    raw.ID_Modulo,
+    raw.id_modulo,
+    moduloJson?.idModulo,
+    raw.id,
+    raw.ID,
+    codigo ? `${fallbackLinea}-${codigo}` : `MOD-${idx + 1}`
+  );
+  if (!codigo && !idModulo) return null;
+
+  const linea = sanitizeLineaName(
+    firstNonEmptyString(
+      raw.Linea,
+      raw.linea,
+      raw.LINEA,
+      moduloJson?.linea,
+      raw.hoja,
+      raw.sheet,
+      fallbackLinea,
+      DEFAULT_LINEA_MODULACION
+    )
+  );
+
+  const componentes = parseComponentes(
+    firstNonEmpty(
+      raw.Componentes_JSON,
+      raw.componentesJson,
+      raw.componentes_json,
+      raw.componentes,
+      raw.Componentes,
+      moduloJson?.componentes,
+      moduloJson?.componentesJson
+    )
+  );
+
+  const factorRaw = safeNum(
+    firstNonEmpty(raw.factor, raw.Factor, raw.FACTOR, moduloJson?.factor),
+    DEFAULT_FACTOR_MODULACION
+  );
+  const factor = factorRaw > 0 ? factorRaw : DEFAULT_FACTOR_MODULACION;
+
+  const rawNetoCandidate = firstNonEmpty(
+    raw.Importe_Neto_EUR,
+    raw.importe_neto_eur,
+    raw.importeNetoEur,
+    raw.importeNeto,
+    raw.precioNeto,
+    raw.Precio_Neto,
+    raw.Importe_Neto,
+    raw.importe_neto,
+    raw.ImporteNeto,
+    moduloJson?.Importe_Neto_EUR,
+    moduloJson?.importeNeto,
+    moduloJson?.precioNeto,
+    raw.neto,
+    raw.Neto
+  );
+
+  let importeNeto = safeNum(rawNetoCandidate, 0);
+  // If net price column is empty/zero, fall back to sum of Neto ref. in Componentes_JSON
+  if (importeNeto <= 0 && componentes.length > 0) {
+    const sumComps = componentes.reduce(
+      (sum, c) => sum + (Number(c.importeNeto) || 0),
+      0
+    );
+    if (sumComps > 0) {
+      importeNeto = Math.round(sumComps * 100) / 100;
+    }
+  }
+
+  const precioVenta =
+    factor > 0 ? Math.round((importeNeto / factor) * 100) / 100 : importeNeto;
+
+  const rawDim = firstNonEmptyString(
+    raw.Dimensiones,
+    raw.dimensiones,
+    raw.DIMENSIONES,
+    moduloJson?.dimensiones,
+    moduloJson?.Dimensiones
+  );
+
+  const imgCandidate = firstNonEmptyString(
+    raw.Imagen_Url,
+    raw.Imagen_URL,
+    raw.imagenUrl,
+    raw.imagen_url,
+    moduloJson?.imagenUrl,
+    moduloJson?.Imagen_Url,
+    moduloJson?.Imagen_URL,
+    raw.imagen,
+    raw.Imagen
+  );
+
+  const rawPeso = firstNonEmpty(
+    raw.Peso_Total_Kg,
+    raw.pesoTotalKg,
+    raw.peso_total_kg,
+    moduloJson?.pesoTotalKg,
+    raw.pesoKg,
+    raw.peso
+  );
+  let pesoTotalKg = safeNum(rawPeso, 0);
+  if (pesoTotalKg <= 0 && componentes.length > 0) {
+    pesoTotalKg =
+      Math.round(
+        componentes.reduce((s, c) => s + (Number(c.pesoKg) || 0), 0) * 1000
+      ) / 1000;
+  }
+
+  const rawVol = firstNonEmpty(
+    raw.Volumen_Total_M3,
+    raw.volumenTotalM3,
+    raw.volumen_total_m3,
+    moduloJson?.volumenTotalM3,
+    raw.volumenM3,
+    raw.m3
+  );
+  let volumenTotalM3 = safeNum(rawVol, 0);
+  if (volumenTotalM3 <= 0 && componentes.length > 0) {
+    volumenTotalM3 =
+      Math.round(
+        componentes.reduce((s, c) => s + (Number(c.volumenM3) || 0), 0) * 10000
+      ) / 10000;
+  }
+
+  const rawBultos = firstNonEmpty(
+    raw.Bultos_Total,
+    raw.bultosTotal,
+    raw.bultos_total,
+    moduloJson?.bultosTotal,
+    raw.bultos
+  );
+  let bultosTotal = safeNum(rawBultos, 0);
+  if (bultosTotal <= 0 && componentes.length > 0) {
+    bultosTotal =
+      Math.round(
+        componentes.reduce((s, c) => s + (Number(c.bultos) || 0), 0) * 100
+      ) / 100;
+  }
+
+  const rawFechaCreacion = firstNonEmptyString(
+    raw.Fecha_Creacion,
+    raw.fechaCreacion,
+    raw.fecha_creacion,
+    moduloJson?.fechaCreacion,
+    moduloJson?.Fecha_Creacion,
+    raw.createdAt,
+    raw.actualizadoEn,
+    raw.Actualizado,
+    raw.updatedAt
+  );
+
+  return {
+    idModulo,
+    linea,
+    codigo: codigo || idModulo,
+    ...(rawDim ? { dimensiones: rawDim } : {}),
+    descripcion: repairAranworldText(
+      firstNonEmptyString(
+        raw.Descripcion,
+        raw.descripcion,
+        raw.DESCRIPCION,
+        moduloJson?.descripcion,
+        raw.desc,
+        codigo
+      )
+    ),
+    catalogo: undefined,
+    pedido: undefined,
+    vigencia:
+      firstNonEmptyString(raw.vigencia, raw.Vigencia, raw.VIGENCIA) ||
+      getDefaultVigencia(),
+    factor,
+    importeNeto,
+    precioVenta,
+    pesoTotalKg,
+    volumenTotalM3,
+    bultosTotal,
+    imagenUrl: normalizeDriveImageUrl(imgCandidate),
+    componentes,
+    fechaCreacion: rawFechaCreacion || undefined,
+    actorEmail:
+      firstNonEmptyString(
+        raw.Ultimo_Editor_Correo,
+        raw.ultimoEditorCorreo,
+        raw.actorEmail,
+        raw.Actor_Email,
+        raw.actualizadoPor
+      ) || undefined,
+    actualizadoEn:
+      typeof (raw.actualizadoEn ?? raw.Actualizado ?? raw.updatedAt) === 'string'
+        ? String(raw.actualizadoEn ?? raw.Actualizado ?? raw.updatedAt).trim()
+        : undefined,
+  };
+}
+
+async function parseJsonSafe(res: Response): Promise<Record<string, unknown> | null> {
+  const text = await res.text();
+  if (!text.trim()) return null;
+  try {
+    const parsed = JSON.parse(text) as unknown;
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return parsed as Record<string, unknown>;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchCostoModulacionCatalog(
+  linea?: string
+): Promise<CostoCatalogResult> {
+  const url = new URL(COSTO_MODULACION_WEBAPP_URL);
+  url.searchParams.set('action', 'list');
+  if (linea && linea !== 'ALL') {
+    url.searchParams.set('linea', linea);
+  }
+  url.searchParams.set('_ts', String(Date.now()));
+
+  const response = await fetch(url.toString(), {
+    method: 'GET',
+    redirect: 'follow',
+  });
+
+  if (!response.ok) {
+    throw new Error(
+      `El Web App de COSTO_MODULACION respondió HTTP ${response.status}.`
+    );
+  }
+
+  const json = await parseJsonSafe(response);
+  if (!json) {
+    throw new Error(
+      'La respuesta de COSTO_MODULACION no tiene formato JSON válido.'
+    );
+  }
+  if (json.ok === false) {
+    throw new Error(
+      formatAuthPermissionError(
+        json.error ?? json.message,
+        'No se pudo leer el catálogo de COSTO_MODULACION.'
+      )
+    );
+  }
+
+  const lineasSet = new Set<string>([DEFAULT_LINEA_MODULACION]);
+  const rawLineas = json.lineas ?? json.sheets ?? json.tabs ?? json.hojas;
+  if (Array.isArray(rawLineas)) {
+    rawLineas.forEach((l) => {
+      if (typeof l === 'string' && l.trim()) {
+        lineasSet.add(sanitizeLineaName(l));
+      }
+    });
+  }
+
+  const modulos: CostoModuloRecord[] = [];
+  const rawModulos = json.modulos ?? json.items ?? json.rows ?? json.data;
+  if (Array.isArray(rawModulos)) {
+    rawModulos.forEach((row, idx) => {
+      if (!row || typeof row !== 'object' || Array.isArray(row)) return;
+      const mapped = mapRawRowToModulo(
+        row as Record<string, unknown>,
+        linea && linea !== 'ALL' ? linea : DEFAULT_LINEA_MODULACION,
+        idx
+      );
+      if (mapped) {
+        lineasSet.add(mapped.linea);
+        modulos.push(mapped);
+      }
+    });
+  }
+
+  // Also support responses grouped by sheet name: { byLinea: { ERIKA_LPL: [...] } }
+  const byLinea = json.byLinea ?? json.porLinea;
+  if (byLinea && typeof byLinea === 'object' && !Array.isArray(byLinea)) {
+    Object.entries(byLinea as Record<string, unknown>).forEach(([sheetName, rows]) => {
+      const cleanSheet = sanitizeLineaName(sheetName);
+      lineasSet.add(cleanSheet);
+      if (Array.isArray(rows)) {
+        rows.forEach((row, idx) => {
+          if (!row || typeof row !== 'object' || Array.isArray(row)) return;
+          const mapped = mapRawRowToModulo(
+            row as Record<string, unknown>,
+            cleanSheet,
+            idx
+          );
+          if (mapped) modulos.push(mapped);
+        });
+      }
+    });
+  }
+
+  return {
+    lineas: Array.from(lineasSet),
+    modulos,
+  };
+}
+
+export interface FindDriveImageResult {
+  found: boolean;
+  url?: string;
+  fileName?: string;
+  message?: string;
+}
+
+export async function findModuloImageInDrive(
+  codigo: string
+): Promise<FindDriveImageResult> {
+  const cleanCodigo = codigo.trim().toUpperCase();
+  if (!cleanCodigo) {
+    return { found: false };
+  }
+
+  const url = new URL(COSTO_MODULACION_WEBAPP_URL);
+  url.searchParams.set('action', 'findImage');
+  url.searchParams.set('codigo', cleanCodigo);
+  url.searchParams.set('_ts', String(Date.now()));
+
+  try {
+    const response = await fetch(url.toString(), {
+      method: 'GET',
+      redirect: 'follow',
+    });
+    if (!response.ok) {
+      return { found: false, message: `HTTP ${response.status}` };
+    }
+    const json = await parseJsonSafe(response);
+    if (!json || json.ok === false || json.found === false) {
+      return {
+        found: false,
+        message: typeof json?.message === 'string' ? json.message : undefined,
+      };
+    }
+
+    const fileId =
+      typeof json.fileId === 'string' && json.fileId.trim()
+        ? json.fileId.trim()
+        : typeof json.id === 'string' && json.id.trim()
+          ? json.id.trim()
+          : '';
+    const rawUrl = String(
+      json.Imagen_Url ??
+        json.imagenUrl ??
+        json.imageUrl ??
+        json.url ??
+        json.thumbnailUrl ??
+        json.dataUrl ??
+        json.link ??
+        (fileId ? `https://drive.google.com/thumbnail?id=${fileId}&sz=w800` : '')
+    ).trim();
+
+    const safeUrl = normalizeDriveImageUrl(rawUrl);
+    if (!safeUrl) {
+      return { found: false };
+    }
+
+    return {
+      found: true,
+      url: safeUrl,
+      fileName:
+        typeof (json.fileName ?? json.nombre ?? json.name) === 'string'
+          ? String(json.fileName ?? json.nombre ?? json.name).trim()
+          : undefined,
+    };
+  } catch {
+    return { found: false };
+  }
+}
+
+export interface CostoDriveFolderItem {
+  id: string;
+  name: string;
+  updatedAt?: string;
+}
+
+export interface CostoDriveFileItem {
+  id: string;
+  name: string;
+  mimeType: string;
+  kind?: string;
+  size?: number;
+  thumbnailUrl?: string;
+  updatedAt?: string;
+}
+
+export interface BrowseCostoDriveResult {
+  folderId: string;
+  folderName: string;
+  isRoot?: boolean;
+  parentFolderId: string | null;
+  folders: CostoDriveFolderItem[];
+  files: CostoDriveFileItem[];
+}
+
+function asRecord(val: unknown): Record<string, unknown> | null {
+  return val && typeof val === 'object' && !Array.isArray(val)
+    ? (val as Record<string, unknown>)
+    : null;
+}
+
+function resolveDriveContainer(
+  json: Record<string, unknown>
+): Record<string, unknown> {
+  const topTree = asRecord(json.tree);
+  if (topTree) return topTree;
+
+  const dataObj = asRecord(json.data);
+  if (dataObj) {
+    const dataTree = asRecord(dataObj.tree);
+    if (dataTree) return dataTree;
+    return dataObj;
+  }
+
+  return json;
+}
+
+export async function browseCostoModulacionDrive(
+  folderId?: string
+): Promise<BrowseCostoDriveResult> {
+  const url = new URL(COSTO_MODULACION_WEBAPP_URL);
+  url.searchParams.set('action', 'browseDrive');
+  if (folderId && folderId.trim()) {
+    url.searchParams.set('folderId', folderId.trim());
+  }
+  url.searchParams.set('_ts', String(Date.now()));
+
+  const response = await fetch(url.toString(), {
+    method: 'GET',
+    redirect: 'follow',
+  });
+
+  if (!response.ok) {
+    throw new Error(
+      `Error HTTP ${response.status} al explorar carpetas de Drive.`
+    );
+  }
+
+  const json = await parseJsonSafe(response);
+  if (!json) {
+    throw new Error(
+      'La respuesta de browseDrive no tiene formato JSON válido.'
+    );
+  }
+  if (json.ok === false) {
+    throw new Error(
+      formatAuthPermissionError(
+        json.error ?? json.message,
+        'No se pudo explorar la carpeta de Drive.'
+      )
+    );
+  }
+
+  const container = resolveDriveContainer(json);
+  const currentFolder =
+    asRecord(container.currentFolder) ?? asRecord(json.currentFolder);
+
+  const rawFolders =
+    container.folders ??
+    container.subfolders ??
+    container.carpetas ??
+    container.children ??
+    json.folders ??
+    json.subfolders ??
+    json.carpetas ??
+    [];
+  const folders: CostoDriveFolderItem[] = Array.isArray(rawFolders)
+    ? rawFolders
+        .map((f) => asRecord(f))
+        .filter((f): f is Record<string, unknown> => f !== null)
+        .filter((f) => {
+          const typeStr = firstNonEmptyString(f.type, f.kind, f.mimeType).toLowerCase();
+          return !typeStr || typeStr.includes('folder');
+        })
+        .map((f) => {
+          const updatedAt = firstNonEmptyString(f.updatedAt, f.modifiedTime);
+          return {
+            id: firstNonEmptyString(f.id, f.folderId, f.ID),
+            name: firstNonEmptyString(f.name, f.nombre, f.folderName, 'Carpeta'),
+            ...(updatedAt ? { updatedAt } : {}),
+          };
+        })
+        .filter((f) => Boolean(f.id))
+    : [];
+
+  const rawFiles =
+    container.files ?? container.archivos ?? json.files ?? json.archivos ?? [];
+  const files: CostoDriveFileItem[] = Array.isArray(rawFiles)
+    ? rawFiles
+        .map((f) => asRecord(f))
+        .filter((f): f is Record<string, unknown> => f !== null)
+        .map((f) => {
+          const id = firstNonEmptyString(f.id, f.fileId, f.ID);
+          const name = firstNonEmptyString(f.name, f.nombre, f.fileName, 'Archivo');
+          const mimeType = firstNonEmptyString(f.mimeType, f.type, f.mime);
+          const kind = firstNonEmptyString(f.kind).toLowerCase();
+          const isImg =
+            kind === 'image' ||
+            mimeType.toLowerCase().startsWith('image/') ||
+            /\.(png|jpe?g|webp|gif)$/i.test(name);
+          const thumbRaw = firstNonEmptyString(
+            f.thumbnailUrl,
+            f.imagenUrl,
+            f.imageUrl,
+            f.url,
+            isImg && id ? `https://drive.google.com/thumbnail?id=${id}&sz=w800` : ''
+          );
+          const sizeVal = safeNum(f.size ?? f.bytes, 0);
+          const updatedAt = firstNonEmptyString(f.updatedAt, f.modifiedTime);
+          const normalizedThumb = thumbRaw
+            ? normalizeDriveImageUrl(thumbRaw)
+            : undefined;
+          return {
+            id,
+            name,
+            mimeType,
+            ...(kind ? { kind } : {}),
+            ...(sizeVal > 0 ? { size: sizeVal } : {}),
+            ...(normalizedThumb ? { thumbnailUrl: normalizedThumb } : {}),
+            ...(updatedAt ? { updatedAt } : {}),
+          };
+        })
+        .filter((f) => Boolean(f.id))
+    : [];
+
+  const parentRaw = firstNonEmptyString(
+    container.parentFolderId,
+    container.parentId,
+    container.parent,
+    currentFolder?.parentFolderId,
+    currentFolder?.parentId,
+    json.parentFolderId,
+    json.parentId,
+    json.parent
+  );
+
+  const isRootFlag =
+    currentFolder?.isRoot === true ||
+    container.isRoot === true ||
+    json.isRoot === true;
+
+  return {
+    folderId: firstNonEmptyString(
+      currentFolder?.id,
+      container.folderId,
+      container.currentFolderId,
+      container.id,
+      json.folderId,
+      json.currentFolderId,
+      json.id,
+      folderId
+    ),
+    folderName: firstNonEmptyString(
+      currentFolder?.name,
+      container.folderName,
+      container.currentFolderName,
+      container.name,
+      json.folderName,
+      json.currentFolderName,
+      json.name,
+      'MODULACION'
+    ),
+    ...(isRootFlag ? { isRoot: true } : {}),
+    parentFolderId: isRootFlag ? null : parentRaw || null,
+    folders,
+    files,
+  };
+}
+
+export interface ParsedDriveModuloResult {
+  modulos: CostoModuloRecord[];
+  sourceFileName: string;
+}
+
+export async function parseDriveCostoModulacionFile(params: {
+  fileId: string;
+  fileName?: string;
+  fallbackLinea?: string;
+  fallbackImageUrl?: string;
+}): Promise<ParsedDriveModuloResult> {
+  const url = new URL(COSTO_MODULACION_WEBAPP_URL);
+  url.searchParams.set('action', 'parseDriveFile');
+  url.searchParams.set('fileId', params.fileId.trim());
+  url.searchParams.set('_ts', String(Date.now()));
+
+  const response = await fetch(url.toString(), {
+    method: 'GET',
+    redirect: 'follow',
+  });
+
+  if (!response.ok) {
+    throw new Error(
+      `Error HTTP ${response.status} al analizar el archivo de Drive.`
+    );
+  }
+
+  const json = await parseJsonSafe(response);
+  if (!json) {
+    throw new Error(
+      'La respuesta de parseDriveFile no tiene formato JSON válido.'
+    );
+  }
+  if (json.ok === false) {
+    const rawErr = firstNonEmptyString(json.error, json.message);
+    if (/Drive is not defined/i.test(rawErr)) {
+      throw new Error(
+        `El servicio avanzado Drive API no está habilitado en Apps Script (${rawErr}). Actívalo en Servicios → Drive API del Web App o importa el archivo desde tu equipo.`
+      );
+    }
+    throw new Error(
+      formatAuthPermissionError(
+        rawErr,
+        'No se pudo leer el archivo seleccionado en Drive.'
+      )
+    );
+  }
+
+  const fallbackLinea = params.fallbackLinea?.trim()
+    ? sanitizeLineaName(params.fallbackLinea)
+    : DEFAULT_LINEA_MODULACION;
+
+  const dataObj = asRecord(json.data);
+  const fileObj = asRecord(json.file);
+  const topImageFileId = firstNonEmptyString(
+    json.imageFileId,
+    json.imagenFileId,
+    json.siblingImageId,
+    dataObj?.imageFileId,
+    dataObj?.imagenFileId
+  );
+  const topImageRaw = firstNonEmptyString(
+    json.Imagen_Url,
+    json.imagenUrl,
+    json.imageUrl,
+    json.driveImageUrl,
+    json.folderImageUrl,
+    json.thumbnailUrl,
+    dataObj?.Imagen_Url,
+    dataObj?.imagenUrl,
+    dataObj?.imageUrl,
+    dataObj?.thumbnailUrl,
+    fileObj?.thumbnailUrl,
+    topImageFileId
+      ? `https://drive.google.com/thumbnail?id=${topImageFileId}&sz=w800`
+      : '',
+    params.fallbackImageUrl
+  );
+  const topImageUrl = normalizeDriveImageUrl(topImageRaw);
+
+  const rawList: Array<Record<string, unknown>> = [];
+  if (Array.isArray(json.modulos)) {
+    json.modulos.forEach((item) => {
+      const rec = asRecord(item);
+      if (rec) rawList.push(rec);
+    });
+  } else if (Array.isArray(json.data)) {
+    json.data.forEach((item) => {
+      const rec = asRecord(item);
+      if (rec) rawList.push(rec);
+    });
+  } else if (asRecord(json.modulo)) {
+    rawList.push(asRecord(json.modulo)!);
+  } else if (asRecord(json.item)) {
+    rawList.push(asRecord(json.item)!);
+  } else if (dataObj && Array.isArray(dataObj.modulos)) {
+    dataObj.modulos.forEach((item) => {
+      const rec = asRecord(item);
+      if (rec) rawList.push(rec);
+    });
+  } else if (dataObj && asRecord(dataObj.modulo)) {
+    rawList.push(asRecord(dataObj.modulo)!);
+  } else if (dataObj) {
+    rawList.push(dataObj);
+  } else if (
+    firstNonEmptyString(json.Codigo, json.codigo, json.Descripcion, json.descripcion)
+  ) {
+    rawList.push(json);
+  }
+
+  const modulos: CostoModuloRecord[] = rawList
+    .map((row, idx): CostoModuloRecord | null => {
+      const mapped = mapRawRowToModulo(row, fallbackLinea, idx);
+      if (!mapped) return null;
+      const finalImg = mapped.imagenUrl || topImageUrl;
+      return {
+        ...mapped,
+        linea: mapped.linea || fallbackLinea,
+        ...(finalImg ? { imagenUrl: finalImg } : {}),
+        fechaCreacion: mapped.fechaCreacion || new Date().toISOString(),
+      };
+    })
+    .filter((m): m is CostoModuloRecord => m !== null);
+
+  if (modulos.length === 0) {
+    throw new Error(
+      'El archivo de Drive no devolvió ningún módulo válido para importar.'
+    );
+  }
+
+  return {
+    modulos,
+    sourceFileName: firstNonEmptyString(
+      json.fileName,
+      json.sourceFileName,
+      dataObj?.fileName,
+      params.fileName,
+      'Archivo Drive'
+    ),
+  };
+}
+
+async function postCostoAction(
+  payload: Record<string, unknown>,
+  actionLabel: string
+): Promise<CostoMutationResult> {
+  const actor = getActiveActorPayloadFields();
+  let response: Response;
+  try {
+    response = await fetch(COSTO_MODULACION_WEBAPP_URL, {
+      method: 'POST',
+      redirect: 'follow',
+      headers: {
+        'Content-Type': 'text/plain;charset=utf-8',
+      },
+      body: JSON.stringify({
+        ...actor,
+        ...payload,
+        actorEmail:
+          typeof payload.actorEmail === 'string' && payload.actorEmail.trim()
+            ? payload.actorEmail.trim().toLowerCase()
+            : actor.actorEmail,
+      }),
+    });
+  } catch (err) {
+    return {
+      ok: false,
+      message: `No se pudo ${actionLabel} (${formatCatchError(err)}).`,
+    };
+  }
+
+  if (!response.ok) {
+    return {
+      ok: false,
+      message: `Error HTTP ${response.status} al ${actionLabel} en COSTO_MODULACION.`,
+    };
+  }
+
+  const resJson = await parseJsonSafe(response);
+  if (!resJson || resJson.ok === false || resJson.success === false) {
+    return {
+      ok: false,
+      message: formatAuthPermissionError(
+        resJson?.error ?? resJson?.message,
+        `El Web App de COSTO_MODULACION rechazó la operación (${actionLabel}).`
+      ),
+      raw: resJson ?? undefined,
+    };
+  }
+
+  const msg =
+    typeof resJson.message === 'string' && resJson.message.trim()
+      ? resJson.message.trim()
+      : `Operación completada correctamente (${actionLabel}).`;
+
+  return {
+    ok: true,
+    message: msg,
+    idModulo:
+      typeof resJson.idModulo === 'string' ? resJson.idModulo : undefined,
+    linea: typeof resJson.linea === 'string' ? resJson.linea : undefined,
+    bitacoraLogged: hasServerBitacoraLogFlag(resJson),
+    raw: resJson,
+  };
+}
+
+export async function saveModuloToSheet(
+  modulo: CostoModuloRecord,
+  actorEmail?: string
+): Promise<CostoMutationResult> {
+  const linea = sanitizeLineaName(modulo.linea || DEFAULT_LINEA_MODULACION);
+  const factor = modulo.factor > 0 ? modulo.factor : DEFAULT_FACTOR_MODULACION;
+  const importeNeto = Number(modulo.importeNeto) || 0;
+  const precioVenta = Math.round((importeNeto / factor) * 100) / 100;
+  const safeImagen = isSafeImageSrc(modulo.imagenUrl) ?? '';
+  const fechaCreacion =
+    modulo.fechaCreacion?.trim() ||
+    modulo.actualizadoEn?.trim() ||
+    new Date().toISOString();
+
+  const normalizedPayload = {
+    ...modulo,
+    linea,
+    factor,
+    importeNeto,
+    precioVenta,
+    imagenUrl: safeImagen,
+    fechaCreacion,
+    componentes: modulo.componentes ?? [],
+  };
+
+  return postCostoAction(
+    {
+      action: 'saveModulo',
+      linea,
+      idModulo: modulo.idModulo,
+      codigo: modulo.codigo.trim().toUpperCase(),
+      dimensiones: modulo.dimensiones?.trim() || '',
+      descripcion: modulo.descripcion.trim(),
+      catalogo: modulo.catalogo?.trim() || '',
+      pedido: modulo.pedido?.trim() || '',
+      codClienteListino: modulo.codClienteListino?.trim() || '',
+      fechaDocumento: modulo.fechaDocumento?.trim() || '',
+      operatoreEmail: modulo.operatoreEmail?.trim() || '',
+      fechaCreacion,
+      vigencia: modulo.vigencia?.trim() || getDefaultVigencia(),
+      factor,
+      importeNeto,
+      precioVenta,
+      pesoTotalKg: Number(modulo.pesoTotalKg) || 0,
+      volumenTotalM3: Number(modulo.volumenTotalM3) || 0,
+      bultosTotal: Number(modulo.bultosTotal) || 0,
+      cantBase: 1,
+      imagenUrl: safeImagen,
+      componentes: normalizedPayload.componentes,
+      componentesJson: JSON.stringify(normalizedPayload.componentes),
+      modulo: normalizedPayload,
+      ...(actorEmail ? { actorEmail: actorEmail.trim().toLowerCase() } : {}),
+    },
+    `guardar ${modulo.codigo} en ${linea}`
+  );
+}
+
+export async function moveModuloLineInSheet(params: {
+  lineaOrigen: string;
+  linea: string;
+  idModulo: string;
+  codigo: string;
+  actorEmail?: string;
+}): Promise<CostoMutationResult> {
+  const lineaOrigen = sanitizeLineaName(params.lineaOrigen);
+  const lineaDestino = sanitizeLineaName(params.linea);
+  return postCostoAction(
+    {
+      action: 'moveLine',
+      lineaOrigen,
+      linea: lineaDestino,
+      idModulo: params.idModulo,
+      codigo: params.codigo.trim().toUpperCase(),
+      ...(params.actorEmail
+        ? { actorEmail: params.actorEmail.trim().toLowerCase() }
+        : {}),
+    },
+    `trasladar ${params.codigo} de ${lineaOrigen} a ${lineaDestino}`
+  );
+}
+
+export async function deleteModuloFromSheet(params: {
+  linea: string;
+  idModulo: string;
+  codigo: string;
+  actorEmail?: string;
+}): Promise<CostoMutationResult> {
+  const linea = sanitizeLineaName(params.linea);
+  return postCostoAction(
+    {
+      action: 'deleteModulo',
+      linea,
+      idModulo: params.idModulo,
+      codigo: params.codigo.trim().toUpperCase(),
+      ...(params.actorEmail
+        ? { actorEmail: params.actorEmail.trim().toLowerCase() }
+        : {}),
+    },
+    `eliminar ${params.codigo} de ${linea}`
+  );
+}
+
+export interface CotizacionExportRow {
+  linea: string;
+  vigencia: string;
+  codigo: string;
+  descripcion: string;
+  cantidad: number;
+  importeNetoUnit: number;
+  factor: number;
+  precioUnitFactor: number;
+  importeNetoTotal: number;
+  precioTotalFactor: number;
+  pesoTotalKg: number;
+  volumenTotalM3: number;
+  bultosTotal: number;
+  componentesIncluidos: string;
+}
+
+function csvSafeCell(val: string | number): string {
+  if (typeof val === 'number') {
+    return Number.isFinite(val) ? String(val) : '0';
+  }
+  const str = String(val ?? '');
+  // Neutralize spreadsheet formula injection in CSV export
+  const neutralized = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+  return `"${neutralized.replace(/"/g, '""')}"`;
+}
+
+function fmtDecDot(n: number, decimals: number): number {
+  const f = 10 ** decimals;
+  return Math.round(((Number(n) || 0) + Number.EPSILON) * f) / f;
+}
+
+export interface CostSheetRowTuple {
+  area: string;
+  costo: number;
+  orden: '';
+  volumenM3: number;
+  pesoKg: number;
+}
+
+function formatQtyPrefix(qty: number): string {
+  const clean = fmtDecDot(qty, 2);
+  return Number.isInteger(clean) ? String(clean) : String(clean);
+}
+
+/**
+ * Builds the exact 5-column cost sheet row for a quoted module
+ * (no separate rows for included accessories; totals already include them):
+ *   1) AREA:       "2x BB30S - MUEBLE BAJO - A.30 H.78 - 1 PUERTA"
+ *   2) COSTO:      (Importe_Neto * Cantidad) / Factor
+ *   3) ORDEN:      "" (empty so formulas/# numbering are never overwritten)
+ *   4) VOLUMEN M³: Volumen_Total_M3 * Cantidad
+ *   5) PESO KG:    Peso_Total_Kg * Cantidad
+ */
+export function buildCostSheetRows(
+  rows: CotizacionExportRow[]
+): CostSheetRowTuple[] {
+  return rows.map((r) => {
+    const cleanCode = r.codigo.trim().toUpperCase();
+    let cleanDesc = r.descripcion
+      .replace(/[\r\n\t]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (cleanCode) {
+      const prefixRe = new RegExp(
+        `^${cleanCode.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*[-~:|/]+\\s*`,
+        'i'
+      );
+      cleanDesc = cleanDesc.replace(prefixRe, '').trim();
+    }
+    const area = cleanDesc
+      ? `${formatQtyPrefix(r.cantidad)}x ${cleanCode} - ${cleanDesc}`
+      : `${formatQtyPrefix(r.cantidad)}x ${cleanCode}`;
+
+    const safeFactor = r.factor > 0 ? r.factor : DEFAULT_FACTOR_MODULACION;
+    const costo = fmtDecDot(
+      (Number(r.importeNetoTotal) || 0) / safeFactor,
+      2
+    );
+    const volumenM3 = fmtDecDot(Number(r.volumenTotalM3) || 0, 4);
+    const pesoKg = fmtDecDot(Number(r.pesoTotalKg) || 0, 2);
+
+    return {
+      area,
+      costo,
+      orden: '',
+      volumenM3,
+      pesoKg,
+    };
+  });
+}
+
+/**
+ * Formats quoted module rows as pure TSV (no header or total row)
+ * so the user can paste directly into their cost sheet (Ctrl+V).
+ */
+export function formatCotizacionRowsForClipboard(
+  rows: CotizacionExportRow[]
+): string {
+  const tuples = buildCostSheetRows(rows);
+  return tuples
+    .map(
+      (t) =>
+        `${t.area}\t${t.costo.toFixed(2)}\t\t${t.volumenM3.toFixed(4)}\t${t.pesoKg.toFixed(2)}`
+    )
+    .join('\r\n');
+}
+
+export function exportCotizacionToExcel(
+  rows: CotizacionExportRow[],
+  format: 'xlsx' | 'csv'
+): void {
+  const headers = ['AREA', 'COSTO', 'ORDEN', 'VOLUMEN M³', 'PESO KG'];
+  const tuples = buildCostSheetRows(rows);
+  const dataRows: Array<Array<string | number>> = tuples.map((t) => [
+    t.area,
+    t.costo,
+    '',
+    t.volumenM3,
+    t.pesoKg,
+  ]);
+
+  const stamp = new Date().toISOString().slice(0, 10);
+
+  if (format === 'csv') {
+    const csvLines = [
+      headers.map(csvSafeCell).join(','),
+      ...dataRows.map((r) => r.map(csvSafeCell).join(',')),
+    ];
+    // BOM ensures Excel opens accented UTF-8 Spanish text properly while keeping decimal dots
+    const blob = new Blob([`\uFEFF${csvLines.join('\r\n')}`], {
+      type: 'text/csv;charset=utf-8;',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `OLMO_Costo_Modulacion_${stamp}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    return;
+  }
+
+  const ws = XLSX.utils.aoa_to_sheet([headers, ...dataRows]);
+  // Apply clean numeric formats so Excel keeps exact decimals (COSTO 0.00, VOLUMEN 0.0000, PESO 0.00)
+  for (let rIdx = 1; rIdx <= dataRows.length; rIdx++) {
+    const costoRef = XLSX.utils.encode_cell({ r: rIdx, c: 1 });
+    const volRef = XLSX.utils.encode_cell({ r: rIdx, c: 3 });
+    const pesoRef = XLSX.utils.encode_cell({ r: rIdx, c: 4 });
+    if (ws[costoRef]) ws[costoRef].z = '0.00';
+    if (ws[volRef]) ws[volRef].z = '0.0000';
+    if (ws[pesoRef]) ws[pesoRef].z = '0.00';
+  }
+  ws['!cols'] = [
+    { wch: 52 },
+    { wch: 14 },
+    { wch: 10 },
+    { wch: 14 },
+    { wch: 14 },
+  ];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Costo_Modulacion');
+  XLSX.writeFile(wb, `OLMO_Costo_Modulacion_${stamp}.xlsx`);
+}

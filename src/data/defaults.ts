@@ -41,6 +41,13 @@ export const DEFAULT_CONTRACTS_SHEET_URL =
 export const CONTROL_PROYECTOS_SHEET_URL =
   'https://docs.google.com/spreadsheets/d/1yYPMXTiQfxagy3pPpRXEozJSIlJtvCHvL1MnOof7U5s/edit?gid=0#gid=0';
 
+export const COSTO_MODULACION_SHEET_ID =
+  '19O40NwyzPcp6HMkh5B0A1Pw23AWb3tz-MIPpC5lLOI0';
+export const COSTO_MODULACION_WEBAPP_URL =
+  'https://script.google.com/macros/s/AKfycbz0H41FAm476REslcA1csIQA-txB-oLB2imYFd74F1FoMPWrM5GawI8gbK_YSJzEG7Y/exec';
+export const COSTO_MODULACION_SHEET_URL =
+  `https://docs.google.com/spreadsheets/d/${COSTO_MODULACION_SHEET_ID}/edit`;
+
 export const DEFAULT_NOTAS_FINALES =
   'Para formalizar la orden de producción, sírvase remitir esta proforma firmada junto con el comprobante del primer pago al agente de ventas asigando';
 
