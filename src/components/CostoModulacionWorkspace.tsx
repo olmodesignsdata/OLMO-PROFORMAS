@@ -18,6 +18,8 @@ import {
   Send,
   Trash2,
   Upload,
+  X,
+  ZoomIn,
 } from 'lucide-react';
 import { ChangeEvent, Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { COSTO_MODULACION_SHEET_URL } from '../data/defaults';
@@ -94,6 +96,18 @@ function formatFechaCreacion(raw?: string): string {
   return '';
 }
 
+function formatDimensionesAHD(raw?: string): string {
+  if (!raw) return '';
+  const cleaned = raw.trim().replace(/\s*mm$/i, '');
+  if (!cleaned) return '';
+  const parts = cleaned.split(/\s*[x×X*]\s*/).filter(Boolean);
+  if (parts.length === 3 && parts.every((p) => /^\d+(?:[.,]\d+)?$/.test(p))) {
+    const [a, h, d] = parts.map((p) => p.replace(',', '.'));
+    return `A: ${a} · H: ${h} · D: ${d} mm`;
+  }
+  return cleaned;
+}
+
 export function CostoModulacionWorkspace({
   onNotify,
   onSendToProforma,
@@ -111,8 +125,30 @@ export function CostoModulacionWorkspace({
     String(DEFAULT_FACTOR_MODULACION)
   );
 
+  const [selectedRows, setSelectedRows] = useState<Record<string, boolean>>({});
   const [quantities, setQuantities] = useState<Record<string, number>>({});
   const [expandedRows, setExpandedRows] = useState<Record<string, boolean>>({});
+  const [previewImage, setPreviewImage] = useState<{
+    url: string;
+    codigo: string;
+    descripcion: string;
+    dimensiones?: string;
+  } | null>(null);
+  const [hoverPreview, setHoverPreview] = useState<{
+    url: string;
+    codigo: string;
+    x: number;
+    y: number;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!previewImage) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPreviewImage(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [previewImage]);
 
   const globalFactor = useMemo(() => {
     const parsed = Number(String(globalFactorInput).replace(',', '.'));
@@ -184,15 +220,18 @@ export function CostoModulacionWorkspace({
   const filteredModulos = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
     return modulos.filter((m) => {
+      const k = rowKeyOf(m);
       if (selectedLinea !== 'ALL' && m.linea !== selectedLinea) return false;
-      if (onlyWithQty && (quantities[rowKeyOf(m)] ?? 0) <= 0) return false;
+      if (onlyWithQty && (!selectedRows[k] || (quantities[k] ?? 0) <= 0)) {
+        return false;
+      }
       if (q) {
         const hay = `${m.codigo} ${m.dimensiones ?? ''} ${m.descripcion} ${m.linea} ${(m.componentes ?? []).map((c) => `${c.codigo} ${c.descripcion}`).join(' ')}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [modulos, selectedLinea, onlyWithQty, searchTerm, quantities]);
+  }, [modulos, selectedLinea, onlyWithQty, searchTerm, quantities, selectedRows]);
 
   const quotedSummary = useMemo(() => {
     const exportRows: CotizacionExportRow[] = [];
@@ -205,7 +244,9 @@ export function CostoModulacionWorkspace({
     let totalBultos = 0;
 
     modulos.forEach((m) => {
-      const qty = Number(quantities[rowKeyOf(m)] ?? 0);
+      const k = rowKeyOf(m);
+      if (!selectedRows[k]) return;
+      const qty = Number(quantities[k] ?? 0);
       if (qty <= 0) return;
       const unitConFactor = globalFactor > 0 ? m.importeNeto / globalFactor : m.importeNeto;
       const netoTot = m.importeNeto * qty;
@@ -271,7 +312,7 @@ export function CostoModulacionWorkspace({
       totalM3,
       totalBultos,
     };
-  }, [modulos, quantities, globalFactor]);
+  }, [modulos, quantities, selectedRows, globalFactor]);
 
   const handleImportFile = async (file: File) => {
     setIsParsingFile(true);
@@ -468,9 +509,15 @@ export function CostoModulacionWorkspace({
     }
 
     onNotify(res.message);
+    const delKey = rowKeyOf(deleteTarget);
+    setSelectedRows((prev) => {
+      const next = { ...prev };
+      delete next[delKey];
+      return next;
+    });
     setQuantities((prev) => {
       const next = { ...prev };
-      delete next[rowKeyOf(deleteTarget)];
+      delete next[delKey];
       return next;
     });
     setDeleteTarget(null);
@@ -562,7 +609,7 @@ export function CostoModulacionWorkspace({
       <section className="rounded-2xl border border-[#E3E1DA] bg-white p-5 shadow-2xs dark:border-zinc-800 dark:bg-zinc-900">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
           <div className="min-w-0 flex-1 space-y-1">
-            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-amber-800 dark:text-amber-300">
+            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-cyan-700 dark:text-cyan-300">
               <Package className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Herramientas</span>
             </div>
@@ -730,260 +777,373 @@ export function CostoModulacionWorkspace({
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[980px] border-collapse text-left text-xs">
-              <thead className="border-b border-[#E5E4DF] bg-[#FAF9F6] text-[10.5px] font-bold uppercase tracking-wider text-zinc-500 dark:border-zinc-800 dark:bg-zinc-800/60 dark:text-zinc-400">
-                <tr>
-                  <th className="w-9 px-2 py-2.5" />
-                  <th className="w-16 px-2 py-2.5">Foto</th>
-                  <th className="px-3 py-2.5">Módulo / Línea</th>
-                  <th className="px-3 py-2.5">Descripción</th>
-                  <th className="px-2.5 py-2.5 text-right">Neto Unit. (€)</th>
-                  <th className="px-2.5 py-2.5 text-right">Unit. ÷ {fmtNum(globalFactor, 2)}</th>
-                  <th className="px-2.5 py-2.5 text-right">Físico Unit.</th>
-                  <th className="w-24 px-2.5 py-2.5 text-center">Cantidad</th>
-                  <th className="px-3 py-2.5 text-right">Subtotal Neto</th>
-                  <th className="w-28 px-3 py-2.5 text-right">Acciones</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#ECEAE3] dark:divide-zinc-800">
-                {filteredModulos.map((m) => {
-                  const key = rowKeyOf(m);
-                  const isExpanded = Boolean(expandedRows[key]);
-                  const qty = quantities[key] ?? 0;
-                  const unitConFactor =
-                    globalFactor > 0 ? m.importeNeto / globalFactor : m.importeNeto;
-                  const subtotalNeto = m.importeNeto * qty;
-                  const subtotalConFactor = unitConFactor * qty;
-                  const comps = m.componentes ?? [];
+            {(() => {
+              const allVisibleSelected =
+                filteredModulos.length > 0 &&
+                filteredModulos.every((m) => Boolean(selectedRows[rowKeyOf(m)]));
+              const someVisibleSelected = filteredModulos.some((m) =>
+                Boolean(selectedRows[rowKeyOf(m)])
+              );
 
-                  return (
-                    <Fragment key={key}>
-                      <tr
-                        className={`transition-colors ${
-                          qty > 0
-                            ? 'bg-amber-50/45 dark:bg-amber-950/15'
-                            : 'bg-white hover:bg-[#FAF9F6] dark:bg-zinc-900 dark:hover:bg-zinc-800/40'
-                        }`}
-                      >
-                        <td className="px-2 py-2.5 text-center">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setExpandedRows((prev) => ({
-                                ...prev,
-                                [key]: !prev[key],
-                              }))
+              const handleToggleAllVisible = () => {
+                if (allVisibleSelected) {
+                  setSelectedRows((prev) => {
+                    const next = { ...prev };
+                    filteredModulos.forEach((m) => {
+                      delete next[rowKeyOf(m)];
+                    });
+                    return next;
+                  });
+                  setQuantities((prev) => {
+                    const next = { ...prev };
+                    filteredModulos.forEach((m) => {
+                      next[rowKeyOf(m)] = 0;
+                    });
+                    return next;
+                  });
+                } else {
+                  setSelectedRows((prev) => {
+                    const next = { ...prev };
+                    filteredModulos.forEach((m) => {
+                      next[rowKeyOf(m)] = true;
+                    });
+                    return next;
+                  });
+                  setQuantities((prev) => {
+                    const next = { ...prev };
+                    filteredModulos.forEach((m) => {
+                      const k = rowKeyOf(m);
+                      if (!next[k] || next[k] <= 0) next[k] = 1;
+                    });
+                    return next;
+                  });
+                }
+              };
+
+              return (
+                <table className="w-full min-w-[860px] border-collapse text-left text-xs">
+                  <thead className="border-b border-[#E5E4DF] bg-[#FAF9F6] text-[10.5px] font-bold uppercase tracking-wider text-zinc-500 dark:border-zinc-800 dark:bg-zinc-800/60 dark:text-zinc-400">
+                    <tr>
+                      <th className="w-10 px-2.5 py-2.5 text-center">
+                        <input
+                          type="checkbox"
+                          checked={allVisibleSelected}
+                          ref={(el) => {
+                            if (el) {
+                              el.indeterminate =
+                                !allVisibleSelected && someVisibleSelected;
                             }
-                            aria-expanded={isExpanded}
-                            title={
-                              comps.length > 0
-                                ? `Ver ${comps.length} pieza(s) incluida(s)`
-                                : 'Sin piezas desglosadas'
-                            }
-                            className="rounded p-1 text-zinc-500 hover:bg-zinc-200/70 hover:text-zinc-900 dark:hover:bg-zinc-700 dark:hover:text-zinc-100 cursor-pointer"
+                          }}
+                          onChange={handleToggleAllVisible}
+                          aria-label="Seleccionar todos los módulos visibles"
+                          title="Seleccionar / desmarcar todos los visibles"
+                          className="h-4 w-4 rounded border-zinc-300 accent-cyan-700 cursor-pointer dark:border-zinc-600 dark:accent-cyan-400"
+                        />
+                      </th>
+                      <th className="w-9 px-1 py-2.5" />
+                      <th className="w-28 px-2.5 py-2.5">Foto</th>
+                      <th className="px-3 py-2.5">Módulo / Línea</th>
+                      <th className="px-3 py-2.5">Descripción</th>
+                      <th className="px-3 py-2.5 text-right">Neto Unit. (€)</th>
+                      <th className="w-24 px-2.5 py-2.5 text-center">Cantidad</th>
+                      <th className="px-3 py-2.5 text-right">Subtotal Neto</th>
+                      <th className="w-28 px-3 py-2.5 text-right">Acciones</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#ECEAE3] dark:divide-zinc-800">
+                    {filteredModulos.map((m) => {
+                      const key = rowKeyOf(m);
+                      const isExpanded = Boolean(expandedRows[key]);
+                      const isSelected = Boolean(selectedRows[key]);
+                      const qty = isSelected ? quantities[key] ?? 0 : 0;
+                      const unitConFactor =
+                        globalFactor > 0 ? m.importeNeto / globalFactor : m.importeNeto;
+                      const subtotalNeto = m.importeNeto * qty;
+                      const subtotalConFactor = unitConFactor * qty;
+                      const comps = m.componentes ?? [];
+                      const dimLabel = formatDimensionesAHD(m.dimensiones);
+
+                      const handleToggleRow = (checked: boolean) => {
+                        setSelectedRows((prev) => ({ ...prev, [key]: checked }));
+                        setQuantities((prev) => {
+                          if (!checked) {
+                            return { ...prev, [key]: 0 };
+                          }
+                          const curr = prev[key] ?? 0;
+                          return { ...prev, [key]: curr > 0 ? curr : 1 };
+                        });
+                      };
+
+                      return (
+                        <Fragment key={key}>
+                          <tr
+                            className={`transition-colors ${
+                              isSelected
+                                ? 'bg-cyan-50/45 dark:bg-cyan-950/15'
+                                : 'bg-white hover:bg-[#FAF9F6] dark:bg-zinc-900 dark:hover:bg-zinc-800/40'
+                            }`}
                           >
-                            {isExpanded ? (
-                              <ChevronDown className="h-4 w-4" />
-                            ) : (
-                              <ChevronRight className="h-4 w-4" />
-                            )}
-                          </button>
-                        </td>
-
-                        <td className="px-2 py-2">
-                          <div className="flex h-12 w-12 items-center justify-center overflow-hidden rounded-lg border border-[#E5E4DF] bg-[#FAF9F6] dark:border-zinc-700 dark:bg-zinc-950">
-                            {m.imagenUrl ? (
-                              <ResilientImage
-                                src={m.imagenUrl}
-                                alt={m.codigo}
-                                className="h-full w-full object-contain"
-                                fallback={
-                                  <ImageIcon className="h-4 w-4 text-zinc-300" />
-                                }
+                            <td className="px-2.5 py-2.5 text-center">
+                              <input
+                                type="checkbox"
+                                checked={isSelected}
+                                onChange={(e) => handleToggleRow(e.target.checked)}
+                                aria-label={`Seleccionar módulo ${m.codigo}`}
+                                className="h-4 w-4 rounded border-zinc-300 accent-cyan-700 cursor-pointer dark:border-zinc-600 dark:accent-cyan-400"
                               />
-                            ) : (
-                              <ImageIcon className="h-4 w-4 text-zinc-300 dark:text-zinc-600" />
-                            )}
-                          </div>
-                        </td>
+                            </td>
 
-                        <td className="px-3 py-2.5 align-top">
-                          <div className="font-mono text-xs font-bold text-zinc-900 dark:text-zinc-100">
-                            {m.codigo}
-                          </div>
-                          {m.dimensiones && (
-                            <div className="font-mono text-[10.5px] text-zinc-500 dark:text-zinc-400">
-                              {m.dimensiones}
-                            </div>
-                          )}
-                          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px] font-semibold">
-                            <span className="rounded bg-blue-50 px-1.5 py-0.5 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300">
-                              {m.linea}
-                            </span>
-                            {formatFechaCreacion(m.fechaCreacion) && (
-                              <span className="rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
-                                {formatFechaCreacion(m.fechaCreacion)}
-                              </span>
-                            )}
-                          </div>
-                        </td>
+                            <td className="px-1 py-2.5 text-center">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setExpandedRows((prev) => ({
+                                    ...prev,
+                                    [key]: !prev[key],
+                                  }))
+                                }
+                                aria-expanded={isExpanded}
+                                title={
+                                  comps.length > 0
+                                    ? `Ver ${comps.length} pieza(s) incluida(s)`
+                                    : 'Sin piezas desglosadas'
+                                }
+                                className="rounded p-1 text-zinc-500 hover:bg-zinc-200/70 hover:text-zinc-900 dark:hover:bg-zinc-700 dark:hover:text-zinc-100 cursor-pointer"
+                              >
+                                {isExpanded ? (
+                                  <ChevronDown className="h-4 w-4" />
+                                ) : (
+                                  <ChevronRight className="h-4 w-4" />
+                                )}
+                              </button>
+                            </td>
 
-                        <td className="px-3 py-2.5 align-top max-w-[260px]">
-                          <p className="font-medium leading-snug text-zinc-800 dark:text-zinc-200">
-                            {m.descripcion}
-                          </p>
-                          <p className="mt-0.5 text-[10.5px] text-zinc-500 dark:text-zinc-400">
-                            {comps.length} pieza(s) incluida(s)
-                          </p>
-                        </td>
-
-                        <td className="px-2.5 py-2.5 text-right font-mono tabular-nums text-zinc-700 dark:text-zinc-300">
-                          {fmtNum(m.importeNeto, 2)}
-                        </td>
-
-                        <td className="px-2.5 py-2.5 text-right font-mono font-bold tabular-nums text-[#8C5A32] dark:text-[#D59B69]">
-                          {fmtNum(unitConFactor, 2)}
-                        </td>
-
-                        <td className="px-2.5 py-2.5 text-right font-mono text-[10.5px] leading-tight tabular-nums text-zinc-600 dark:text-zinc-400">
-                          <div>{fmtNum(m.pesoTotalKg, 2)} kg</div>
-                          <div>{fmtNum(m.volumenTotalM3, 3)} m³</div>
-                          <div>{fmtNum(m.bultosTotal, 0)} bto</div>
-                        </td>
-
-                        <td className="px-2.5 py-2.5 text-center">
-                          <input
-                            type="number"
-                            min="0"
-                            step="1"
-                            aria-label={`Cantidad para ${m.codigo}`}
-                            value={qty === 0 ? '' : qty}
-                            placeholder="0"
-                            onChange={(e) => {
-                              const raw = e.target.value;
-                              const nextVal = raw === '' ? 0 : Math.max(0, Number(raw) || 0);
-                              setQuantities((prev) => ({
-                                ...prev,
-                                [key]: nextVal,
-                              }));
-                            }}
-                            className="w-20 rounded-lg border border-[#DCDAD3] bg-white px-2 py-1.5 text-center font-mono text-xs font-bold tabular-nums text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
-                          />
-                        </td>
-
-                        <td className="px-3 py-2.5 text-right font-mono tabular-nums">
-                          {qty > 0 ? (
-                            <div className="leading-tight">
-                              <div className="font-bold text-zinc-900 dark:text-zinc-100">
-                                {fmtNum(subtotalNeto, 2)} €
-                              </div>
-                              <div className="text-[10.5px] font-semibold text-[#8C5A32] dark:text-[#D59B69]">
-                                {fmtNum(subtotalConFactor, 2)} € desc.
-                              </div>
-                            </div>
-                          ) : (
-                            '—'
-                          )}
-                        </td>
-
-                        <td className="px-3 py-2.5 text-right">
-                          <div className="inline-flex items-center justify-end gap-1">
-                            <button
-                              type="button"
-                              onClick={() => handleOpenEdit(m)}
-                              title="Editar módulo"
-                              className="rounded-md p-1.5 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:hover:bg-zinc-800 dark:hover:text-zinc-100 cursor-pointer"
-                            >
-                              <Pencil className="h-3.5 w-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleOpenMove(m)}
-                              title="Trasladar a otra línea"
-                              className="rounded-md p-1.5 text-zinc-500 hover:bg-blue-50 hover:text-blue-700 dark:hover:bg-blue-950/50 dark:hover:text-blue-300 cursor-pointer"
-                            >
-                              <ArrowRightLeft className="h-3.5 w-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setDeleteTarget(m)}
-                              title="Eliminar módulo"
-                              className="rounded-md p-1.5 text-zinc-500 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/50 dark:hover:text-red-300 cursor-pointer"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-
-                      {isExpanded && (
-                        <tr className="bg-[#FAF9F6]/80 dark:bg-zinc-950/40">
-                          <td colSpan={10} className="px-6 py-3">
-                            <div className="rounded-lg border border-[#E5E4DF] bg-white p-3 dark:border-zinc-800 dark:bg-zinc-900">
-                              <p className="mb-2 text-[10.5px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-                                Referencia de piezas incluidas en {m.codigo} (unidad cotizable completa)
-                              </p>
-                              {comps.length === 0 ? (
-                                <p className="text-xs text-zinc-500">
-                                  No hay piezas desglosadas registradas para este módulo.
-                                </p>
+                            <td className="px-2.5 py-2.5">
+                              {m.imagenUrl ? (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setPreviewImage({
+                                      url: m.imagenUrl!,
+                                      codigo: m.codigo,
+                                      descripcion: m.descripcion,
+                                      dimensiones: dimLabel || undefined,
+                                    })
+                                  }
+                                  onMouseEnter={(e) => {
+                                    const rect = e.currentTarget.getBoundingClientRect();
+                                    setHoverPreview({
+                                      url: m.imagenUrl!,
+                                      codigo: m.codigo,
+                                      x: rect.right + 14,
+                                      y: Math.max(
+                                        16,
+                                        Math.min(
+                                          window.innerHeight - 300,
+                                          rect.top - 40
+                                        )
+                                      ),
+                                    });
+                                  }}
+                                  onMouseLeave={() => setHoverPreview(null)}
+                                  title="Clic para ampliar imagen"
+                                  className="group relative flex h-20 w-20 sm:h-24 sm:w-24 items-center justify-center overflow-hidden rounded-xl border border-[#E5E4DF] bg-white shadow-2xs transition-all hover:border-cyan-500/70 hover:shadow-md dark:border-zinc-700 dark:bg-zinc-950 cursor-zoom-in"
+                                >
+                                  <ResilientImage
+                                    src={m.imagenUrl}
+                                    alt={m.codigo}
+                                    className="h-full w-full object-contain p-1 transition-transform duration-200 group-hover:scale-105"
+                                    fallback={
+                                      <ImageIcon className="h-6 w-6 text-zinc-300" />
+                                    }
+                                  />
+                                  <span className="pointer-events-none absolute bottom-1 right-1 flex h-5 w-5 items-center justify-center rounded-full bg-zinc-900/65 text-white opacity-0 transition-opacity group-hover:opacity-100">
+                                    <ZoomIn className="h-3 w-3" />
+                                  </span>
+                                </button>
                               ) : (
-                                <div className="overflow-x-auto">
-                                  <table className="w-full text-left text-[11px]">
-                                    <thead className="border-b border-[#ECEAE3] text-zinc-500 dark:border-zinc-800">
-                                      <tr>
-                                        <th className="py-1.5 pr-3">Código</th>
-                                        <th className="py-1.5 pr-3">Dimensiones</th>
-                                        <th className="py-1.5 pr-3">Descripción</th>
-                                        <th className="py-1.5 pr-3 text-right">Cant.</th>
-                                        <th className="py-1.5 pr-3 text-right">Peso (kg)</th>
-                                        <th className="py-1.5 pr-3 text-right">Vol. (m³)</th>
-                                        <th className="py-1.5 pr-3 text-right">Bultos</th>
-                                        <th className="py-1.5 text-right">Neto ref.</th>
-                                      </tr>
-                                    </thead>
-                                    <tbody className="divide-y divide-[#F2F0EA] dark:divide-zinc-800/70">
-                                      {comps.map((c) => (
-                                        <tr key={c.id}>
-                                          <td className="py-1.5 pr-3 font-mono font-semibold text-zinc-800 dark:text-zinc-200">
-                                            {c.codigo}
-                                          </td>
-                                          <td className="py-1.5 pr-3 font-mono text-zinc-500 dark:text-zinc-400">
-                                            {c.dimensiones || '—'}
-                                          </td>
-                                          <td className="py-1.5 pr-3 text-zinc-700 dark:text-zinc-300">
-                                            {c.descripcion}
-                                          </td>
-                                          <td className="py-1.5 pr-3 text-right font-mono tabular-nums">
-                                            {c.cantidad}
-                                          </td>
-                                          <td className="py-1.5 pr-3 text-right font-mono tabular-nums">
-                                            {fmtNum(c.pesoKg, 3)}
-                                          </td>
-                                          <td className="py-1.5 pr-3 text-right font-mono tabular-nums">
-                                            {fmtNum(c.volumenM3, 4)}
-                                          </td>
-                                          <td className="py-1.5 pr-3 text-right font-mono tabular-nums">
-                                            {fmtNum(c.bultos, 0)}
-                                          </td>
-                                          <td className="py-1.5 text-right font-mono tabular-nums">
-                                            {c.importeNeto ? fmtNum(c.importeNeto, 2) : '—'}
-                                          </td>
-                                        </tr>
-                                      ))}
-                                    </tbody>
-                                  </table>
+                                <div className="flex h-20 w-20 sm:h-24 sm:w-24 items-center justify-center rounded-xl border border-dashed border-[#DCDAD3] bg-[#FAF9F6] dark:border-zinc-700 dark:bg-zinc-950">
+                                  <ImageIcon className="h-6 w-6 text-zinc-300 dark:text-zinc-600" />
                                 </div>
                               )}
-                            </div>
-                          </td>
-                        </tr>
-                      )}
-                    </Fragment>
-                  );
-                })}
-              </tbody>
-            </table>
+                            </td>
+
+                            <td className="px-3 py-2.5 align-middle">
+                              <div className="font-mono text-sm font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
+                                {m.codigo}
+                              </div>
+                              {dimLabel && (
+                                <div className="mt-0.5 font-mono text-[11px] font-medium text-zinc-600 dark:text-zinc-300 whitespace-nowrap">
+                                  {dimLabel}
+                                </div>
+                              )}
+                              <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[10px] font-semibold">
+                                <span className="rounded bg-cyan-50 px-1.5 py-0.5 text-cyan-800 dark:bg-cyan-950/60 dark:text-cyan-300">
+                                  {m.linea}
+                                </span>
+                                {formatFechaCreacion(m.fechaCreacion) && (
+                                  <span className="rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
+                                    {formatFechaCreacion(m.fechaCreacion)}
+                                  </span>
+                                )}
+                              </div>
+                            </td>
+
+                            <td className="px-3 py-2.5 align-middle max-w-[280px]">
+                              <p className="font-medium leading-snug text-zinc-800 dark:text-zinc-200">
+                                {m.descripcion}
+                              </p>
+                              <p className="mt-1 text-[10.5px] text-zinc-500 dark:text-zinc-400">
+                                {comps.length} pieza(s) incluida(s)
+                              </p>
+                            </td>
+
+                            <td className="px-3 py-2.5 text-right align-middle font-mono text-xs font-semibold tabular-nums text-zinc-800 dark:text-zinc-200">
+                              {fmtNum(m.importeNeto, 2)} €
+                            </td>
+
+                            <td className="px-2.5 py-2.5 text-center align-middle">
+                              <input
+                                type="number"
+                                min="0"
+                                step="1"
+                                disabled={!isSelected}
+                                aria-label={`Cantidad para ${m.codigo}`}
+                                title={
+                                  isSelected
+                                    ? `Cantidad de ${m.codigo}`
+                                    : 'Marca la casilla de la fila para habilitar la cantidad'
+                                }
+                                value={!isSelected || qty === 0 ? '' : qty}
+                                placeholder={isSelected ? '1' : '—'}
+                                onChange={(e) => {
+                                  const raw = e.target.value;
+                                  const nextVal =
+                                    raw === '' ? 0 : Math.max(0, Number(raw) || 0);
+                                  setQuantities((prev) => ({
+                                    ...prev,
+                                    [key]: nextVal,
+                                  }));
+                                }}
+                                className="w-20 rounded-lg border border-[#DCDAD3] bg-white px-2 py-1.5 text-center font-mono text-xs font-bold tabular-nums text-zinc-900 focus:border-cyan-700 focus:outline-none disabled:cursor-not-allowed disabled:bg-zinc-100 disabled:text-zinc-400 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:disabled:bg-zinc-800/70 dark:disabled:text-zinc-500"
+                              />
+                            </td>
+
+                            <td className="px-3 py-2.5 text-right align-middle font-mono tabular-nums">
+                              {isSelected && qty > 0 ? (
+                                <div className="leading-tight">
+                                  <div className="font-bold text-zinc-900 dark:text-zinc-100">
+                                    {fmtNum(subtotalNeto, 2)} €
+                                  </div>
+                                  <div className="text-[10.5px] font-semibold text-cyan-800 dark:text-cyan-300">
+                                    {fmtNum(subtotalConFactor, 2)} € desc.
+                                  </div>
+                                </div>
+                              ) : (
+                                <span className="text-zinc-400">—</span>
+                              )}
+                            </td>
+
+                            <td className="px-3 py-2.5 text-right align-middle">
+                              <div className="inline-flex items-center justify-end gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenEdit(m)}
+                                  title="Editar módulo"
+                                  className="rounded-md p-1.5 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:hover:bg-zinc-800 dark:hover:text-zinc-100 cursor-pointer"
+                                >
+                                  <Pencil className="h-3.5 w-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenMove(m)}
+                                  title="Trasladar a otra línea"
+                                  className="rounded-md p-1.5 text-zinc-500 hover:bg-blue-50 hover:text-blue-700 dark:hover:bg-blue-950/50 dark:hover:text-blue-300 cursor-pointer"
+                                >
+                                  <ArrowRightLeft className="h-3.5 w-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setDeleteTarget(m)}
+                                  title="Eliminar módulo"
+                                  className="rounded-md p-1.5 text-zinc-500 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/50 dark:hover:text-red-300 cursor-pointer"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+
+                          {isExpanded && (
+                            <tr className="bg-[#FAF9F6]/80 dark:bg-zinc-950/40">
+                              <td colSpan={9} className="px-6 py-3">
+                                <div className="rounded-lg border border-[#E5E4DF] bg-white p-3 dark:border-zinc-800 dark:bg-zinc-900">
+                                  <p className="mb-2 text-[10.5px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                                    Referencia de piezas incluidas en {m.codigo} (unidad cotizable completa)
+                                  </p>
+                                  {comps.length === 0 ? (
+                                    <p className="text-xs text-zinc-500">
+                                      No hay piezas desglosadas registradas para este módulo.
+                                    </p>
+                                  ) : (
+                                    <div className="overflow-x-auto">
+                                      <table className="w-full text-left text-[11px]">
+                                        <thead className="border-b border-[#ECEAE3] text-zinc-500 dark:border-zinc-800">
+                                          <tr>
+                                            <th className="py-1.5 pr-3">Código</th>
+                                            <th className="py-1.5 pr-3">Dimensiones</th>
+                                            <th className="py-1.5 pr-3">Descripción</th>
+                                            <th className="py-1.5 pr-3 text-right">Cant.</th>
+                                            <th className="py-1.5 pr-3 text-right">Peso (kg)</th>
+                                            <th className="py-1.5 pr-3 text-right">Vol. (m³)</th>
+                                            <th className="py-1.5 pr-3 text-right">Bultos</th>
+                                            <th className="py-1.5 text-right">Neto ref.</th>
+                                          </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-[#F2F0EA] dark:divide-zinc-800/70">
+                                          {comps.map((c) => (
+                                            <tr key={c.id}>
+                                              <td className="py-1.5 pr-3 font-mono font-semibold text-zinc-800 dark:text-zinc-200">
+                                                {c.codigo}
+                                              </td>
+                                              <td className="py-1.5 pr-3 font-mono text-zinc-500 dark:text-zinc-400">
+                                                {formatDimensionesAHD(c.dimensiones) || '—'}
+                                              </td>
+                                              <td className="py-1.5 pr-3 text-zinc-700 dark:text-zinc-300">
+                                                {c.descripcion}
+                                              </td>
+                                              <td className="py-1.5 pr-3 text-right font-mono tabular-nums">
+                                                {c.cantidad}
+                                              </td>
+                                              <td className="py-1.5 pr-3 text-right font-mono tabular-nums">
+                                                {fmtNum(c.pesoKg, 3)}
+                                              </td>
+                                              <td className="py-1.5 pr-3 text-right font-mono tabular-nums">
+                                                {fmtNum(c.volumenM3, 4)}
+                                              </td>
+                                              <td className="py-1.5 pr-3 text-right font-mono tabular-nums">
+                                                {fmtNum(c.bultos, 0)}
+                                              </td>
+                                              <td className="py-1.5 text-right font-mono tabular-nums">
+                                                {c.importeNeto ? fmtNum(c.importeNeto, 2) : '—'}
+                                              </td>
+                                            </tr>
+                                          ))}
+                                        </tbody>
+                                      </table>
+                                    </div>
+                                  )}
+                                </div>
+                              </td>
+                            </tr>
+                          )}
+                        </Fragment>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              );
+            })()}
           </div>
         )}
       </section>
@@ -1043,10 +1203,13 @@ export function CostoModulacionWorkspace({
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            {quotedSummary.totalUnidades > 0 && (
+            {Object.values(selectedRows).some(Boolean) && (
               <button
                 type="button"
-                onClick={() => setQuantities({})}
+                onClick={() => {
+                  setSelectedRows({});
+                  setQuantities({});
+                }}
                 className="rounded-lg border border-[#DCDAD3] bg-white px-2.5 py-2 text-xs font-medium text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 cursor-pointer"
               >
                 Limpiar
@@ -1301,6 +1464,74 @@ export function CostoModulacionWorkspace({
           });
         }}
       />
+
+      {/* Desktop Hover Image Preview (non-clipped fixed overlay) */}
+      {hoverPreview && !previewImage && (
+        <div
+          style={{ left: hoverPreview.x, top: hoverPreview.y }}
+          className="pointer-events-none fixed z-[140] hidden w-64 overflow-hidden rounded-xl border border-[#DCDAD3] bg-white p-2 shadow-2xl lg:block dark:border-zinc-700 dark:bg-zinc-900"
+        >
+          <div className="flex h-56 w-full items-center justify-center rounded-lg bg-[#FAF9F6] dark:bg-zinc-950">
+            <ResilientImage
+              src={hoverPreview.url}
+              alt={hoverPreview.codigo}
+              className="h-full w-full object-contain p-1"
+              fallback={<ImageIcon className="h-8 w-8 text-zinc-300" />}
+            />
+          </div>
+          <p className="mt-1.5 text-center font-mono text-[11px] font-bold text-zinc-800 dark:text-zinc-200">
+            {hoverPreview.codigo}
+          </p>
+        </div>
+      )}
+
+      {/* Click-to-zoom Image Lightbox Modal */}
+      {previewImage && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Vista previa de ${previewImage.codigo}`}
+          onClick={() => setPreviewImage(null)}
+          className="fixed inset-0 z-[150] flex items-center justify-center bg-zinc-950/75 p-4 backdrop-blur-xs"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-[#DCDAD3] bg-white shadow-2xl dark:border-zinc-700 dark:bg-zinc-900"
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-[#ECEAE3] px-4 py-3 dark:border-zinc-800">
+              <div className="min-w-0">
+                <p className="font-mono text-sm font-bold text-zinc-900 dark:text-zinc-100">
+                  {previewImage.codigo}
+                </p>
+                {previewImage.dimensiones && (
+                  <p className="font-mono text-[11px] text-zinc-500 dark:text-zinc-400">
+                    {previewImage.dimensiones}
+                  </p>
+                )}
+                <p className="truncate text-xs text-zinc-600 dark:text-zinc-300">
+                  {previewImage.descripcion}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewImage(null)}
+                aria-label="Cerrar vista previa"
+                className="rounded-lg p-1.5 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:hover:bg-zinc-800 dark:hover:text-zinc-100 cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="flex min-h-[280px] flex-1 items-center justify-center bg-[#FAF9F6] p-4 dark:bg-zinc-950">
+              <ResilientImage
+                src={previewImage.url}
+                alt={previewImage.codigo}
+                className="max-h-[68vh] w-full object-contain"
+                fallback={<ImageIcon className="h-12 w-12 text-zinc-300" />}
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

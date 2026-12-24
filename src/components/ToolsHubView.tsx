@@ -273,23 +273,23 @@ export function ToolsHubView(props: ToolsHubViewProps) {
     {
       id: 'costo_modulacion',
       title: 'Costo Modulación',
-      subtitle: 'ARANWORLD',
-      description: 'Importador CSV/TXT/XLSX, líneas dinámicas y cotizador rápido.',
+      subtitle: 'Catálogo modular',
+      description: 'Importación Drive o Excel/PDF, líneas y cotizador rápido.',
       meta: 'Hoja COSTO_MODULACION',
       onClick: () => setActiveTool('costo_modulacion'),
       cardClass:
-        'bg-[#FDF8EC] border-[#EFE2C2] hover:border-amber-300/80 dark:bg-amber-950/20 dark:border-amber-900/40 dark:hover:border-amber-500/50',
-      iconColor: 'text-amber-700 dark:text-amber-300',
-      accentText: 'text-amber-700/85 dark:text-amber-300',
+        'bg-[#F2FAFB] border-[#D3ECEF] hover:border-cyan-400/80 dark:bg-cyan-950/20 dark:border-cyan-900/40 dark:hover:border-cyan-500/50',
+      iconColor: 'text-cyan-700 dark:text-cyan-300',
+      accentText: 'text-cyan-700/90 dark:text-cyan-300',
       Icon: Calculator,
     },
   ];
 
   return (
-    <div className="space-y-6">
-      <section className="rounded-2xl border border-[#E3E1DA] bg-white p-6 shadow-2xs sm:p-8 dark:border-zinc-800 dark:bg-zinc-900">
-        <div className="flex flex-col gap-2 border-b border-[#ECEAE3] pb-5 dark:border-zinc-800">
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+    <div className="space-y-4">
+      <section className="rounded-2xl border border-[#E3E1DA] bg-white p-4 shadow-2xs sm:p-5 dark:border-zinc-800 dark:bg-zinc-900">
+        <div className="flex flex-col gap-1.5 border-b border-[#ECEAE3] pb-3.5 dark:border-zinc-800">
+          <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
             <Home className="h-3.5 w-3.5 text-[#8C5A32] dark:text-[#D59B69]" aria-hidden="true" />
             <span>Inicio</span>
           </div>
@@ -301,7 +301,7 @@ export function ToolsHubView(props: ToolsHubViewProps) {
           </p>
         </div>
 
-        <div className="mt-7 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-4 grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
           {cards.map(
             ({
               id,
@@ -319,37 +319,37 @@ export function ToolsHubView(props: ToolsHubViewProps) {
                 key={id}
                 type="button"
                 onClick={onClick}
-                className={`group relative flex min-h-[220px] flex-col justify-between overflow-hidden rounded-2xl border p-5 text-left transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg sm:aspect-square cursor-pointer ${cardClass}`}
+                className={`group relative flex min-h-[146px] flex-col justify-between gap-3 overflow-hidden rounded-xl border p-4 text-left transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md cursor-pointer ${cardClass}`}
               >
-                {/* Centered large semi-transparent background icon */}
-                <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                {/* Background watermark icon */}
+                <div className="pointer-events-none absolute -bottom-3 -right-3 flex items-center justify-center">
                   <Icon
                     aria-hidden="true"
-                    strokeWidth={1.15}
-                    className={`h-32 w-32 opacity-[0.075] transition-transform duration-300 group-hover:scale-110 group-hover:opacity-[0.11] dark:opacity-[0.09] dark:group-hover:opacity-[0.14] ${iconColor}`}
+                    strokeWidth={1.2}
+                    className={`h-24 w-24 opacity-[0.075] transition-transform duration-300 group-hover:scale-110 group-hover:opacity-[0.11] dark:opacity-[0.09] dark:group-hover:opacity-[0.14] ${iconColor}`}
                   />
                 </div>
 
-                <div className="relative z-10 flex items-start justify-between gap-2">
-                  <p className={`text-[10.5px] font-bold uppercase tracking-wider ${accentText}`}>
+                <div className="relative z-10 flex items-center justify-between gap-2">
+                  <p className={`text-[10px] font-bold uppercase tracking-wider ${accentText}`}>
                     {subtitle}
                   </p>
                   <ArrowRight
                     aria-hidden="true"
-                    className={`h-4 w-4 shrink-0 transition-transform duration-200 group-hover:translate-x-0.5 ${accentText}`}
+                    className={`h-3.5 w-3.5 shrink-0 transition-transform duration-200 group-hover:translate-x-0.5 ${accentText}`}
                   />
                 </div>
 
-                <div className="relative z-10 space-y-1.5">
-                  <h2 className="font-display text-lg font-bold leading-snug tracking-tight text-zinc-900 dark:text-zinc-100">
+                <div className="relative z-10 space-y-1">
+                  <h2 className="font-display text-base font-bold leading-snug tracking-tight text-zinc-900 dark:text-zinc-100">
                     {title}
                   </h2>
-                  <p className="text-[11.5px] leading-snug text-zinc-700/85 dark:text-zinc-300/85">
+                  <p className="text-[11px] leading-snug text-zinc-700/85 dark:text-zinc-300/85">
                     {description}
                   </p>
                 </div>
 
-                <div className="relative z-10 flex items-center justify-between border-t border-black/[0.06] pt-2.5 text-[11px] font-semibold dark:border-white/10">
+                <div className="relative z-10 flex items-center justify-between border-t border-black/[0.06] pt-2 text-[10.5px] font-semibold dark:border-white/10">
                   <span className="text-zinc-600 dark:text-zinc-400 tabular-nums">
                     {meta}
                   </span>
