@@ -1,6 +1,12 @@
 import * as XLSX from 'xlsx';
 import { COSTO_MODULACION_WEBAPP_URL } from '../data/defaults';
-import { CostoModuloRecord, ModuloComponente } from '../types/proforma';
+import {
+  CategoriaModulo,
+  CATEGORIA_MODULO_OPTIONS,
+  CostoModuloRecord,
+  DEFAULT_CATEGORIA_MODULO,
+  ModuloComponente,
+} from '../types/proforma';
 import {
   DEFAULT_FACTOR_MODULACION,
   DEFAULT_LINEA_MODULACION,
@@ -393,10 +399,21 @@ function mapRawRowToModulo(
     moduloJson?.Familia_Imagen_Url,
     moduloJson?.familia_imagen_url
   );
+  const categoriaRaw = firstNonEmptyString(
+    raw.categoriaModulo,
+    raw.Categoria_Modulo,
+    raw.categoria_modulo,
+    raw.categoria,
+    moduloJson?.categoriaModulo,
+    moduloJson?.Categoria_Modulo,
+    moduloJson?.categoria_modulo,
+    moduloJson?.categoria
+  );
 
   return {
     idModulo,
     linea,
+    categoriaModulo: normalizeCategoriaModulo(categoriaRaw),
     codigo: codigo || idModulo,
     ...(rawDim ? { dimensiones: rawDim } : {}),
     descripcion: repairAranworldText(
@@ -443,6 +460,32 @@ function mapRawRowToModulo(
         ? String(raw.actualizadoEn ?? raw.Actualizado ?? raw.updatedAt).trim()
         : undefined,
   };
+}
+
+export function normalizeCategoriaModulo(raw?: unknown): CategoriaModulo {
+  if (typeof raw !== 'string') return DEFAULT_CATEGORIA_MODULO;
+  const trimmed = raw.trim();
+  if (!trimmed) return DEFAULT_CATEGORIA_MODULO;
+  const stripAccents = (s: string) =>
+    s
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .trim();
+  const norm = stripAccents(trimmed);
+  for (const opt of CATEGORIA_MODULO_OPTIONS) {
+    if (stripAccents(opt) === norm) return opt;
+  }
+  if (norm.includes('bajo')) return 'Módulos bajos';
+  if (norm.includes('aereo') || norm.includes('alto') || norm.includes('colgante')) {
+    return 'Aéreos';
+  }
+  if (norm.includes('columna')) return 'Columnas';
+  if (norm.includes('accesorio') || norm.includes('zocalo') || norm.includes('unero')) {
+    return 'Accesorios';
+  }
+  if (norm.includes('otro')) return 'Otros';
+  return DEFAULT_CATEGORIA_MODULO;
 }
 
 export interface CostoFamiliaOption {
@@ -1100,6 +1143,7 @@ export async function saveModuloToSheet(
     modulo.actualizadoEn?.trim() ||
     new Date().toISOString();
 
+  const categoriaModulo = normalizeCategoriaModulo(modulo.categoriaModulo);
   const familiaId = modulo.familiaId?.trim() || '';
   const familiaNombre = familiaId ? modulo.familiaNombre?.trim() || familiaId : '';
   const familiaImagenUrl = familiaId
@@ -1109,6 +1153,7 @@ export async function saveModuloToSheet(
   const normalizedPayload = {
     ...modulo,
     linea,
+    categoriaModulo,
     factor,
     importeNeto,
     precioVenta,
@@ -1124,6 +1169,7 @@ export async function saveModuloToSheet(
     {
       action: 'saveModulo',
       linea,
+      categoriaModulo,
       idModulo: modulo.idModulo,
       codigo: modulo.codigo.trim().toUpperCase(),
       dimensiones: modulo.dimensiones?.trim() || '',
@@ -1249,7 +1295,7 @@ function formatQtyPrefix(qty: number): string {
  * Builds the exact 5-column cost sheet row for a quoted module
  * (no separate rows for included accessories; totals already include them):
  *   1) AREA:       "2x BB30S - MUEBLE BAJO - A.30 H.78 - 1 PUERTA"
- *   2) COSTO:      (Importe_Neto * Cantidad) / Factor
+ *   2) COSTO:      Importe_Neto_EUR * Cantidad (accumulated net EUR, NOT divided by factor)
  *   3) ORDEN:      "" (empty so formulas/# numbering are never overwritten)
  *   4) VOLUMEN M³: Volumen_Total_M3 * Cantidad
  *   5) PESO KG:    Peso_Total_Kg * Cantidad
@@ -1274,11 +1320,11 @@ export function buildCostSheetRows(
       ? `${formatQtyPrefix(r.cantidad)}x ${cleanCode} - ${cleanDesc}`
       : `${formatQtyPrefix(r.cantidad)}x ${cleanCode}`;
 
-    const safeFactor = r.factor > 0 ? r.factor : DEFAULT_FACTOR_MODULACION;
-    const costo = fmtDecDot(
-      (Number(r.importeNetoTotal) || 0) / safeFactor,
-      2
-    );
+    const netoTotal =
+      Number.isFinite(r.importeNetoTotal) && r.importeNetoTotal > 0
+        ? r.importeNetoTotal
+        : (Number(r.importeNetoUnit) || 0) * (Number(r.cantidad) || 0);
+    const costo = fmtDecDot(netoTotal, 2);
     const volumenM3 = fmtDecDot(Number(r.volumenTotalM3) || 0, 4);
     const pesoKg = fmtDecDot(Number(r.pesoTotalKg) || 0, 2);
 

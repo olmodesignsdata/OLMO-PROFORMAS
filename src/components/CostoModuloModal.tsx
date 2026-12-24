@@ -11,7 +11,13 @@ import {
   X,
 } from 'lucide-react';
 import { ChangeEvent, useEffect, useMemo, useRef, useState } from 'react';
-import { CostoModuloRecord, ModuloComponente } from '../types/proforma';
+import {
+  CategoriaModulo,
+  CATEGORIA_MODULO_OPTIONS,
+  CostoModuloRecord,
+  DEFAULT_CATEGORIA_MODULO,
+  ModuloComponente,
+} from '../types/proforma';
 import {
   DEFAULT_FACTOR_MODULACION,
   DEFAULT_LINEA_MODULACION,
@@ -23,6 +29,7 @@ import {
 import {
   CostoFamiliaOption,
   findModuloImageInDrive,
+  normalizeCategoriaModulo,
   normalizeDriveImageUrl,
 } from '../utils/costoModulacionCloudSync';
 import { compressImageDataUrl, processProductImageFile } from '../utils/logoUtils';
@@ -88,6 +95,9 @@ export function CostoModuloModal({
   const [lineaSelect, setLineaSelect] = useState(
     initialModulo.linea || DEFAULT_LINEA_MODULACION
   );
+  const [categoriaModulo, setCategoriaModulo] = useState<CategoriaModulo>(() =>
+    normalizeCategoriaModulo(initialModulo.categoriaModulo)
+  );
   const [isCustomLinea, setIsCustomLinea] = useState(false);
   const [customLineaInput, setCustomLineaInput] = useState('');
   const [importeNeto, setImporteNeto] = useState(
@@ -142,6 +152,7 @@ export function CostoModuloModal({
       initialModulo.linea || DEFAULT_LINEA_MODULACION
     );
     setLineaSelect(initLinea);
+    setCategoriaModulo(normalizeCategoriaModulo(initialModulo.categoriaModulo));
     setIsCustomLinea(false);
     setCustomLineaInput('');
     setImporteNeto(String(initialModulo.importeNeto ?? 0));
@@ -412,6 +423,7 @@ export function CostoModuloModal({
         initialModulo.idModulo ||
         `MOD-${cleanCodigo.replace(/[^A-Z0-9_-]/gi, '')}-${Date.now().toString(36).toUpperCase().slice(-5)}`,
       linea: resolvedLinea,
+      categoriaModulo: categoriaModulo || DEFAULT_CATEGORIA_MODULO,
       codigo: cleanCodigo,
       dimensiones: dimensiones.trim() || undefined,
       descripcion: cleanDesc || cleanCodigo,
@@ -535,51 +547,78 @@ export function CostoModuloModal({
                 />
               </div>
 
-              {/* Hoja / Línea destino */}
-              <div className="rounded-xl border border-[#E5E4DF] bg-[#FAF9F6] p-3 dark:border-zinc-800 dark:bg-zinc-800/40">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <label className="text-[11px] font-semibold uppercase tracking-wide text-zinc-600 dark:text-zinc-400">
-                    Línea / Hoja destino en Sheet *
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsCustomLinea((prev) => !prev);
-                      setCustomLineaInput('');
-                    }}
-                    className="text-[11px] font-semibold text-[#8C5A32] hover:underline dark:text-[#D59B69] cursor-pointer"
-                  >
-                    {isCustomLinea ? 'Usar línea existente' : '+ Crear nueva línea'}
-                  </button>
-                </div>
-                {isCustomLinea ? (
-                  <div className="mt-2 space-y-1">
-                    <input
-                      type="text"
-                      value={customLineaInput}
-                      onChange={(e) => setCustomLineaInput(e.target.value)}
-                      placeholder="Nombre nueva pestaña (ej. LAB13_LACA)"
-                      className="w-full rounded-lg border border-[#DCDAD3] bg-white px-3 py-2 text-xs text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
-                    />
-                    <p className="text-[10.5px] text-zinc-500 dark:text-zinc-400">
-                      Se creará la pestaña{' '}
-                      <strong className="font-mono">{resolvedLinea}</strong>{' '}
-                      automáticamente en el backend.
-                    </p>
+              {/* Jerarquía: Línea + Categoría */}
+              <div className="grid grid-cols-1 gap-3 rounded-xl border border-[#E5E4DF] bg-[#FAF9F6] p-3 sm:grid-cols-2 dark:border-zinc-800 dark:bg-zinc-800/40">
+                <div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="text-[11px] font-semibold uppercase tracking-wide text-zinc-600 dark:text-zinc-400">
+                      Línea *
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsCustomLinea((prev) => !prev);
+                        setCustomLineaInput('');
+                      }}
+                      className="text-[11px] font-semibold text-[#8C5A32] hover:underline dark:text-[#D59B69] cursor-pointer"
+                    >
+                      {isCustomLinea ? 'Usar existente' : '+ Nueva línea'}
+                    </button>
                   </div>
-                ) : (
-                  <select
-                    value={lineaSelect}
-                    onChange={(e) => setLineaSelect(e.target.value)}
-                    className="mt-2 w-full rounded-lg border border-[#DCDAD3] bg-white px-3 py-2 text-xs font-medium text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                  {isCustomLinea ? (
+                    <div className="mt-2 space-y-1">
+                      <input
+                        type="text"
+                        value={customLineaInput}
+                        onChange={(e) => setCustomLineaInput(e.target.value)}
+                        placeholder="Ej. LAB13_LACA"
+                        className="w-full rounded-lg border border-[#DCDAD3] bg-white px-3 py-2 text-xs text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                      />
+                      <p className="text-[10.5px] text-zinc-500 dark:text-zinc-400">
+                        Pestaña:{' '}
+                        <strong className="font-mono">{resolvedLinea}</strong>
+                      </p>
+                    </div>
+                  ) : (
+                    <select
+                      value={lineaSelect}
+                      onChange={(e) => setLineaSelect(e.target.value)}
+                      className="mt-2 w-full rounded-lg border border-[#DCDAD3] bg-white px-3 py-2 text-xs font-medium text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                    >
+                      {mergedLineas.map((l) => (
+                        <option key={l} value={l}>
+                          {l}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="costo-modulo-categoria"
+                    className="block text-[11px] font-semibold uppercase tracking-wide text-zinc-600 dark:text-zinc-400"
                   >
-                    {mergedLineas.map((l) => (
-                      <option key={l} value={l}>
-                        {l}
+                    Categoría *
+                  </label>
+                  <select
+                    id="costo-modulo-categoria"
+                    value={categoriaModulo}
+                    onChange={(e) =>
+                      setCategoriaModulo(normalizeCategoriaModulo(e.target.value))
+                    }
+                    className="mt-2 w-full rounded-lg border border-[#DCDAD3] bg-white px-3 py-2 text-xs font-medium text-zinc-900 focus:border-cyan-700 focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                  >
+                    {CATEGORIA_MODULO_OPTIONS.map((cat) => (
+                      <option key={cat} value={cat}>
+                        {cat}
                       </option>
                     ))}
                   </select>
-                )}
+                  <p className="mt-1 text-[10.5px] text-zinc-500 dark:text-zinc-400">
+                    Nivel 2 dentro de {resolvedLinea}.
+                  </p>
+                </div>
               </div>
 
             </div>

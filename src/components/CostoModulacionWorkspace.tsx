@@ -17,6 +17,7 @@ import {
   RefreshCw,
   Search,
   Send,
+  Tag,
   Trash2,
   Upload,
   X,
@@ -25,8 +26,11 @@ import {
 import { ChangeEvent, Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { COSTO_MODULACION_SHEET_URL } from '../data/defaults';
 import {
+  CategoriaModulo,
+  CATEGORIA_MODULO_OPTIONS,
   CostoModulacionSendProformaItem,
   CostoModuloRecord,
+  DEFAULT_CATEGORIA_MODULO,
 } from '../types/proforma';
 import {
   parseAranCucinePdfFile,
@@ -48,6 +52,7 @@ import {
   fetchCostoModulacionCatalog,
   formatCotizacionRowsForClipboard,
   moveModuloLineInSheet,
+  normalizeCategoriaModulo,
   saveModuloToSheet,
 } from '../utils/costoModulacionCloudSync';
 import { getInMemoryAuthSession, logSecurityBitacora } from '../utils/securityApi';
@@ -116,6 +121,36 @@ function formatDimensionesAHD(raw?: string): string {
   return cleaned;
 }
 
+function extractAnchoMm(dimensiones?: string, codigo?: string): string {
+  if (dimensiones) {
+    const cleaned = dimensiones.trim().replace(/\s*mm$/i, '');
+    const parts = cleaned.split(/\s*[x×X*]\s*/).filter(Boolean);
+    if (parts.length >= 2 && /^\d+(?:[.,]\d+)?$/.test(parts[0])) {
+      const val = Number(parts[0].replace(',', '.'));
+      if (Number.isFinite(val) && val > 0) {
+        return `A: ${Number.isInteger(val) ? val : val}`;
+      }
+    }
+    const explicitA = cleaned.match(/\bA\s*[:.]\s*(\d+(?:[.,]\d+)?)/i);
+    if (explicitA) {
+      const val = Number(explicitA[1].replace(',', '.'));
+      if (Number.isFinite(val) && val > 0) {
+        return `A: ${val < 180 ? Math.round(val * 10) : val}`;
+      }
+    }
+  }
+  if (codigo && !codigo.includes('.')) {
+    const m = codigo.trim().toUpperCase().match(/^[A-Z]+(\d{2,3})[A-Z]*$/);
+    if (m) {
+      const n = Number(m[1]);
+      if (Number.isFinite(n) && n >= 10) {
+        return `A: ${n <= 180 ? n * 10 : n}`;
+      }
+    }
+  }
+  return '';
+}
+
 export function CostoModulacionWorkspace({
   onNotify,
   onSendToProforma,
@@ -175,13 +210,21 @@ export function CostoModulacionWorkspace({
     DriveFolderImageOption[]
   >([]);
 
-  // Family UI state (persistent familyId grouping + quick reassign modal)
+  // 3-level hierarchy UI state (Línea -> Categoría -> Familia) + quick reassign modal
+  const [collapsedLineas, setCollapsedLineas] = useState<
+    Record<string, boolean>
+  >({});
+  const [collapsedCategorias, setCollapsedCategorias] = useState<
+    Record<string, boolean>
+  >({});
   const [collapsedFamilies, setCollapsedFamilies] = useState<
     Record<string, boolean>
   >({});
   const [familyTarget, setFamilyTarget] = useState<CostoModuloRecord | null>(
     null
   );
+  const [familyModalCategoria, setFamilyModalCategoria] =
+    useState<CategoriaModulo>(DEFAULT_CATEGORIA_MODULO);
   const [familyModalPicker, setFamilyModalPicker] = useState<FamiliaPickerValue>(
     {
       mode: 'none',
@@ -260,7 +303,7 @@ export function CostoModulacionWorkspace({
         return false;
       }
       if (q) {
-        const hay = `${m.codigo} ${m.dimensiones ?? ''} ${m.descripcion} ${m.linea} ${m.familiaNombre ?? ''} ${(m.componentes ?? []).map((c) => `${c.codigo} ${c.descripcion}`).join(' ')}`.toLowerCase();
+        const hay = `${m.codigo} ${m.dimensiones ?? ''} ${m.descripcion} ${m.linea} ${m.categoriaModulo ?? ''} ${m.familiaNombre ?? ''} ${(m.componentes ?? []).map((c) => `${c.codigo} ${c.descripcion}`).join(' ')}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -393,6 +436,7 @@ export function CostoModulacionWorkspace({
       modulo: {
         idModulo: `MOD-${Date.now().toString(36).toUpperCase()}`,
         linea: defaultLinea,
+        categoriaModulo: DEFAULT_CATEGORIA_MODULO,
         codigo: '',
         descripcion: '',
         vigencia: getDefaultVigencia(),
@@ -417,6 +461,7 @@ export function CostoModulacionWorkspace({
   const handleOpenFamilyModal = (m: CostoModuloRecord) => {
     setFamilyTarget(m);
     setFamilyModalError(null);
+    setFamilyModalCategoria(normalizeCategoriaModulo(m.categoriaModulo));
     setFamilyModalPicker(
       m.familiaId
         ? {
@@ -456,6 +501,7 @@ export function CostoModulacionWorkspace({
     const actor = getInMemoryAuthSession();
     const updated: CostoModuloRecord = {
       ...familyTarget,
+      categoriaModulo: familyModalCategoria,
       familiaId: resolved.familiaId,
       familiaNombre: resolved.familiaNombre,
       familiaImagenUrl: resolved.familiaImagenUrl,
@@ -476,8 +522,8 @@ export function CostoModulacionWorkspace({
         targetId: updated.idModulo,
         targetLabel: `${updated.linea} / ${updated.codigo}`,
         detail: resolved.familiaNombre
-          ? `Asignó ${updated.codigo} a la familia "${resolved.familiaNombre}"`
-          : `Quitó ${updated.codigo} de su familia (ahora independiente)`,
+          ? `Asignó ${updated.codigo} a ${familyModalCategoria} · familia "${resolved.familiaNombre}"`
+          : `Actualizó ${updated.codigo} en ${familyModalCategoria} como módulo independiente`,
         actorEmail: actor?.email,
         actorName: actor?.nombre,
       });
@@ -485,8 +531,8 @@ export function CostoModulacionWorkspace({
 
     onNotify(
       resolved.familiaNombre
-        ? `${updated.codigo} agrupado en "${resolved.familiaNombre}".`
-        : `${updated.codigo} marcado como módulo independiente.`
+        ? `${updated.codigo} guardado en ${familyModalCategoria} → "${resolved.familiaNombre}".`
+        : `${updated.codigo} guardado en ${familyModalCategoria} (independiente).`
     );
     setFamilyTarget(null);
     await loadCatalog(true);
@@ -674,8 +720,8 @@ export function CostoModulacionWorkspace({
     exportCotizacionToExcel(rowsToExport, format);
     onNotify(
       quotedSummary.exportRows.length > 0
-        ? `Archivo ${format.toUpperCase()} exportado (${rowsToExport.length} módulo(s) cotizados · AREA/COSTO/ORDEN/VOLUMEN M³/PESO KG).`
-        : `Archivo ${format.toUpperCase()} exportado (${rowsToExport.length} módulo(s) visibles, cant. 1 · AREA/COSTO/ORDEN/VOLUMEN M³/PESO KG).`
+        ? `Archivo ${format.toUpperCase()} exportado (${rowsToExport.length} módulo(s) cotizados · COSTO Neto EUR acumulado).`
+        : `Archivo ${format.toUpperCase()} exportado (${rowsToExport.length} módulo(s) visibles, cant. 1 · COSTO Neto EUR).`
     );
   };
 
@@ -711,7 +757,7 @@ export function CostoModulacionWorkspace({
     }
     if (copied) {
       onNotify(
-        `${quotedSummary.exportRows.length} fila(s) copiadas para pegar directo en Excel (AREA · COSTO · ORDEN vacío · VOLUMEN M³ · PESO KG).`
+        `${quotedSummary.exportRows.length} fila(s) copiadas (AREA · COSTO Neto EUR · ORDEN vacío · VOLUMEN M³ · PESO KG).`
       );
     } else {
       onNotify('No se pudo copiar al portapapeles; usa Exportar XLSX.', true);
@@ -1053,54 +1099,69 @@ export function CostoModulacionWorkspace({
                               </td>
 
                               <td className="px-2.5 py-2.5">
-                                {m.imagenUrl ? (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setPreviewImage({
-                                        url: m.imagenUrl!,
-                                        codigo: m.codigo,
-                                        descripcion: m.descripcion,
-                                        dimensiones: dimLabel || undefined,
-                                      })
-                                    }
-                                    onMouseEnter={(e) => {
-                                      const rect =
-                                        e.currentTarget.getBoundingClientRect();
-                                      setHoverPreview({
-                                        url: m.imagenUrl!,
-                                        codigo: m.codigo,
-                                        x: rect.right + 14,
-                                        y: Math.max(
-                                          16,
-                                          Math.min(
-                                            window.innerHeight - 300,
-                                            rect.top - 40
-                                          )
-                                        ),
-                                      });
-                                    }}
-                                    onMouseLeave={() => setHoverPreview(null)}
-                                    title="Clic para ampliar imagen"
-                                    className="group relative flex h-20 w-20 sm:h-24 sm:w-24 items-center justify-center overflow-hidden rounded-xl border border-[#E5E4DF] bg-white shadow-2xs transition-all hover:border-cyan-500/70 hover:shadow-md dark:border-zinc-700 dark:bg-zinc-950 cursor-zoom-in"
-                                  >
-                                    <ResilientImage
-                                      src={m.imagenUrl}
-                                      alt={m.codigo}
-                                      className="h-full w-full object-contain p-1 transition-transform duration-200 group-hover:scale-105"
-                                      fallback={
-                                        <ImageIcon className="h-6 w-6 text-zinc-300" />
-                                      }
-                                    />
-                                    <span className="pointer-events-none absolute bottom-1 right-1 flex h-5 w-5 items-center justify-center rounded-full bg-zinc-900/65 text-white opacity-0 transition-opacity group-hover:opacity-100">
-                                      <ZoomIn className="h-3 w-3" />
-                                    </span>
-                                  </button>
-                                ) : (
-                                  <div className="flex h-20 w-20 sm:h-24 sm:w-24 items-center justify-center rounded-xl border border-dashed border-[#DCDAD3] bg-[#FAF9F6] dark:border-zinc-700 dark:bg-zinc-950">
-                                    <ImageIcon className="h-6 w-6 text-zinc-300 dark:text-zinc-600" />
+                                {(() => {
+                                  const anchoBadge = extractAnchoMm(
+                                    m.dimensiones,
+                                    m.codigo
+                                  );
+                                return (
+                                  <div className="flex w-20 flex-col items-center gap-1 sm:w-24">
+                                    {m.imagenUrl ? (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setPreviewImage({
+                                            url: m.imagenUrl!,
+                                            codigo: m.codigo,
+                                            descripcion: m.descripcion,
+                                            dimensiones: dimLabel || undefined,
+                                          })
+                                        }
+                                        onMouseEnter={(e) => {
+                                          const rect =
+                                            e.currentTarget.getBoundingClientRect();
+                                          setHoverPreview({
+                                            url: m.imagenUrl!,
+                                            codigo: m.codigo,
+                                            x: rect.right + 14,
+                                            y: Math.max(
+                                              16,
+                                              Math.min(
+                                                window.innerHeight - 300,
+                                                rect.top - 40
+                                              )
+                                            ),
+                                          });
+                                        }}
+                                        onMouseLeave={() => setHoverPreview(null)}
+                                        title="Clic para ampliar imagen"
+                                        className="group relative flex h-20 w-20 sm:h-24 sm:w-24 items-center justify-center overflow-hidden rounded-xl border border-[#E5E4DF] bg-white shadow-2xs transition-all hover:border-cyan-500/70 hover:shadow-md dark:border-zinc-700 dark:bg-zinc-950 cursor-zoom-in"
+                                      >
+                                        <ResilientImage
+                                          src={m.imagenUrl}
+                                          alt={m.codigo}
+                                          className="h-full w-full object-contain p-1 transition-transform duration-200 group-hover:scale-105"
+                                          fallback={
+                                            <ImageIcon className="h-6 w-6 text-zinc-300" />
+                                          }
+                                        />
+                                        <span className="pointer-events-none absolute bottom-1 right-1 flex h-5 w-5 items-center justify-center rounded-full bg-zinc-900/65 text-white opacity-0 transition-opacity group-hover:opacity-100">
+                                          <ZoomIn className="h-3 w-3" />
+                                        </span>
+                                      </button>
+                                    ) : (
+                                      <div className="flex h-20 w-20 sm:h-24 sm:w-24 items-center justify-center rounded-xl border border-dashed border-[#DCDAD3] bg-[#FAF9F6] dark:border-zinc-700 dark:bg-zinc-950">
+                                        <ImageIcon className="h-6 w-6 text-zinc-300 dark:text-zinc-600" />
+                                      </div>
+                                    )}
+                                    {anchoBadge && (
+                                      <span className="rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-[10px] font-bold leading-none text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 whitespace-nowrap">
+                                        {anchoBadge}
+                                      </span>
+                                    )}
                                   </div>
-                                )}
+                                );
+                              })()}
                               </td>
 
                               <td className="px-3 py-2.5 align-middle">
@@ -1290,124 +1351,123 @@ export function CostoModulacionWorkspace({
                         );
                       };
 
-                      const groupMap = new Map<
+                      const toggleItemsSelection = (
+                        items: CostoModuloRecord[],
+                        shouldSelect: boolean
+                      ) => {
+                        setSelectedRows((prev) => {
+                          const next = { ...prev };
+                          items.forEach((item) => {
+                            const k = rowKeyOf(item);
+                            if (shouldSelect) next[k] = true;
+                            else delete next[k];
+                          });
+                          return next;
+                        });
+                        setQuantities((prev) => {
+                          const next = { ...prev };
+                          items.forEach((item) => {
+                            const k = rowKeyOf(item);
+                            if (!shouldSelect) next[k] = 0;
+                            else if (!next[k] || next[k] <= 0) next[k] = 1;
+                          });
+                          return next;
+                        });
+                      };
+
+                      // Build 3-level tree: Nivel 1 (Línea) -> Nivel 2 (Categoría) -> Nivel 3 (Familia) -> Módulos
+                      const lineMap = new Map<
                         string,
-                        {
-                          familiaId: string;
-                          familiaNombre: string;
-                          familiaImagenUrl?: string;
-                          items: CostoModuloRecord[];
-                        }
+                        Map<CategoriaModulo, CostoModuloRecord[]>
                       >();
-                      const independents: CostoModuloRecord[] = [];
 
                       filteredModulos.forEach((m) => {
-                        const fid = m.familiaId?.trim();
-                        if (!fid) {
-                          independents.push(m);
-                          return;
+                        const lineaKey = sanitizeLineaName(
+                          m.linea || DEFAULT_LINEA_MODULACION
+                        );
+                        const catKey = normalizeCategoriaModulo(m.categoriaModulo);
+                        let catMap = lineMap.get(lineaKey);
+                        if (!catMap) {
+                          catMap = new Map<CategoriaModulo, CostoModuloRecord[]>();
+                          lineMap.set(lineaKey, catMap);
                         }
-                        const existing = groupMap.get(fid);
-                        const nombre = m.familiaNombre?.trim() || fid;
-                        const img = m.familiaImagenUrl || m.imagenUrl;
-                        if (existing) {
-                          existing.items.push(m);
-                          if (!existing.familiaImagenUrl && img) {
-                            existing.familiaImagenUrl = img;
-                          }
-                        } else {
-                          groupMap.set(fid, {
-                            familiaId: fid,
-                            familiaNombre: nombre,
-                            ...(img ? { familiaImagenUrl: img } : {}),
-                            items: [m],
-                          });
-                        }
+                        const list = catMap.get(catKey);
+                        if (list) list.push(m);
+                        else catMap.set(catKey, [m]);
                       });
 
-                      const familyGroups = Array.from(groupMap.values()).sort(
-                        (a, b) =>
-                          a.familiaNombre.localeCompare(b.familiaNombre, 'es', {
-                            sensitivity: 'base',
-                          })
+                      const orderedLineas = Array.from(lineMap.keys()).sort(
+                        (a, b) => a.localeCompare(b, 'es', { sensitivity: 'base' })
                       );
 
                       return (
                         <>
-                          {familyGroups.map((group) => {
-                            const isCollapsed = Boolean(
-                              collapsedFamilies[group.familiaId]
+                          {orderedLineas.map((lineaKey) => {
+                            const catMap = lineMap.get(lineaKey)!;
+                            const lineItems: CostoModuloRecord[] = [];
+                            catMap.forEach((arr) => lineItems.push(...arr));
+                            const lineCollapsed = Boolean(
+                              collapsedLineas[lineaKey]
                             );
-                            const allFamSelected =
-                              group.items.length > 0 &&
-                              group.items.every((m) =>
+                            const allLineSelected =
+                              lineItems.length > 0 &&
+                              lineItems.every((m) =>
                                 Boolean(selectedRows[rowKeyOf(m)])
                               );
-                            const someFamSelected = group.items.some((m) =>
+                            const someLineSelected = lineItems.some((m) =>
                               Boolean(selectedRows[rowKeyOf(m)])
                             );
-                            const selectedCount = group.items.filter((m) =>
+                            const lineSelectedCount = lineItems.filter((m) =>
                               Boolean(selectedRows[rowKeyOf(m)])
                             ).length;
 
-                            const handleToggleFamilySelection = () => {
-                              setSelectedRows((prev) => {
-                                const next = { ...prev };
-                                group.items.forEach((m) => {
-                                  const k = rowKeyOf(m);
-                                  if (allFamSelected) delete next[k];
-                                  else next[k] = true;
-                                });
-                                return next;
-                              });
-                              setQuantities((prev) => {
-                                const next = { ...prev };
-                                group.items.forEach((m) => {
-                                  const k = rowKeyOf(m);
-                                  if (allFamSelected) next[k] = 0;
-                                  else if (!next[k] || next[k] <= 0) next[k] = 1;
-                                });
-                                return next;
-                              });
-                            };
+                            const orderedCats = CATEGORIA_MODULO_OPTIONS.filter(
+                              (cat) => (catMap.get(cat)?.length ?? 0) > 0
+                            );
 
                             return (
-                              <Fragment key={group.familiaId}>
-                                <tr className="bg-[#F2FAFB] dark:bg-cyan-950/30">
-                                  <td className="border-l-2 border-l-cyan-600 px-2.5 py-2 text-center">
+                              <Fragment key={`linea::${lineaKey}`}>
+                                {/* Nivel 1: Línea */}
+                                <tr className="bg-zinc-900/95 text-white dark:bg-zinc-800">
+                                  <td className="px-2.5 py-2 text-center">
                                     <input
                                       type="checkbox"
-                                      checked={allFamSelected}
+                                      checked={allLineSelected}
                                       ref={(el) => {
                                         if (el) {
                                           el.indeterminate =
-                                            !allFamSelected && someFamSelected;
+                                            !allLineSelected && someLineSelected;
                                         }
                                       }}
-                                      onChange={handleToggleFamilySelection}
-                                      aria-label={`Seleccionar toda la familia ${group.familiaNombre}`}
-                                      title="Seleccionar / desmarcar todos los módulos de esta familia"
-                                      className="h-4 w-4 rounded border-cyan-400 accent-cyan-700 cursor-pointer dark:border-cyan-600 dark:accent-cyan-400"
+                                      onChange={() =>
+                                        toggleItemsSelection(
+                                          lineItems,
+                                          !allLineSelected
+                                        )
+                                      }
+                                      aria-label={`Seleccionar toda la línea ${lineaKey}`}
+                                      title="Seleccionar / desmarcar todos los módulos de esta línea"
+                                      className="h-4 w-4 rounded border-zinc-400 accent-cyan-500 cursor-pointer"
                                     />
                                   </td>
                                   <td className="px-1 py-2 text-center">
                                     <button
                                       type="button"
                                       onClick={() =>
-                                        setCollapsedFamilies((prev) => ({
+                                        setCollapsedLineas((prev) => ({
                                           ...prev,
-                                          [group.familiaId]: !prev[group.familiaId],
+                                          [lineaKey]: !prev[lineaKey],
                                         }))
                                       }
-                                      aria-expanded={!isCollapsed}
+                                      aria-expanded={!lineCollapsed}
                                       title={
-                                        isCollapsed
-                                          ? 'Expandir familia'
-                                          : 'Contraer familia'
+                                        lineCollapsed
+                                          ? 'Expandir línea'
+                                          : 'Contraer línea'
                                       }
-                                      className="rounded p-1 text-cyan-800 hover:bg-cyan-100 dark:text-cyan-300 dark:hover:bg-cyan-900/50 cursor-pointer"
+                                      className="rounded p-1 text-zinc-200 hover:bg-white/15 cursor-pointer"
                                     >
-                                      {isCollapsed ? (
+                                      {lineCollapsed ? (
                                         <ChevronRight className="h-4 w-4" />
                                       ) : (
                                         <ChevronDown className="h-4 w-4" />
@@ -1415,62 +1475,362 @@ export function CostoModulacionWorkspace({
                                     </button>
                                   </td>
                                   <td colSpan={7} className="px-2.5 py-2">
-                                    <div className="flex flex-wrap items-center gap-3">
-                                      <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-cyan-200 bg-white dark:border-cyan-800 dark:bg-zinc-950">
-                                        {group.familiaImagenUrl ? (
-                                          <ResilientImage
-                                            src={group.familiaImagenUrl}
-                                            alt={group.familiaNombre}
-                                            className="h-full w-full object-contain p-0.5"
-                                            fallback={
-                                              <Layers className="h-4 w-4 text-cyan-600" />
-                                            }
-                                          />
-                                        ) : (
-                                          <Layers className="h-4 w-4 text-cyan-600" />
-                                        )}
-                                      </div>
-                                      <div className="min-w-0 flex-1">
-                                        <div className="flex flex-wrap items-center gap-2">
-                                          <span className="text-xs font-bold text-zinc-900 dark:text-zinc-100">
-                                            {group.familiaNombre}
-                                          </span>
-                                          <span className="rounded bg-cyan-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-cyan-900 dark:bg-cyan-900/70 dark:text-cyan-200">
-                                            Familia · {group.items.length}{' '}
-                                            {group.items.length === 1
-                                              ? 'módulo'
-                                              : 'módulos'}
-                                          </span>
-                                          {selectedCount > 0 && (
-                                            <span className="rounded bg-zinc-900 px-1.5 py-0.5 text-[10px] font-semibold text-white dark:bg-cyan-400 dark:text-zinc-950">
-                                              {selectedCount} selecc.
-                                            </span>
-                                          )}
-                                        </div>
-                                      </div>
-                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setCollapsedLineas((prev) => ({
+                                          ...prev,
+                                          [lineaKey]: !prev[lineaKey],
+                                        }))
+                                      }
+                                      className="flex w-full flex-wrap items-center gap-2.5 text-left cursor-pointer"
+                                    >
+                                      <FolderOpen className="h-4 w-4 text-cyan-300 shrink-0" />
+                                      <span className="font-mono text-xs font-bold tracking-wide text-white">
+                                        {lineaKey}
+                                      </span>
+                                      <span className="rounded bg-white/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-zinc-100">
+                                        Línea · {lineItems.length}{' '}
+                                        {lineItems.length === 1
+                                          ? 'módulo'
+                                          : 'módulos'}
+                                      </span>
+                                      {lineSelectedCount > 0 && (
+                                        <span className="rounded bg-cyan-400 px-1.5 py-0.5 text-[10px] font-bold text-zinc-950">
+                                          {lineSelectedCount} selecc.
+                                        </span>
+                                      )}
+                                    </button>
                                   </td>
                                 </tr>
-                                {!isCollapsed &&
-                                  group.items.map((m) =>
-                                    renderModuleRow(m, true)
-                                  )}
+
+                                {!lineCollapsed &&
+                                  orderedCats.map((cat) => {
+                                    const catItems = catMap.get(cat) ?? [];
+                                    const catCollapseKey = `${lineaKey}::${cat}`;
+                                    const catCollapsed = Boolean(
+                                      collapsedCategorias[catCollapseKey]
+                                    );
+                                    const allCatSelected =
+                                      catItems.length > 0 &&
+                                      catItems.every((m) =>
+                                        Boolean(selectedRows[rowKeyOf(m)])
+                                      );
+                                    const someCatSelected = catItems.some((m) =>
+                                      Boolean(selectedRows[rowKeyOf(m)])
+                                    );
+                                    const catSelectedCount = catItems.filter(
+                                      (m) => Boolean(selectedRows[rowKeyOf(m)])
+                                    ).length;
+
+                                    // Nivel 3: Familias dentro de la categoría
+                                    const famMap = new Map<
+                                      string,
+                                      {
+                                        familiaId: string;
+                                        familiaNombre: string;
+                                        familiaImagenUrl?: string;
+                                        items: CostoModuloRecord[];
+                                      }
+                                    >();
+                                    const independents: CostoModuloRecord[] = [];
+
+                                    catItems.forEach((m) => {
+                                      const fid = m.familiaId?.trim();
+                                      if (!fid) {
+                                        independents.push(m);
+                                        return;
+                                      }
+                                      const existing = famMap.get(fid);
+                                      const nombre =
+                                        m.familiaNombre?.trim() || fid;
+                                      const img =
+                                        m.familiaImagenUrl || m.imagenUrl;
+                                      if (existing) {
+                                        existing.items.push(m);
+                                        if (!existing.familiaImagenUrl && img) {
+                                          existing.familiaImagenUrl = img;
+                                        }
+                                      } else {
+                                        famMap.set(fid, {
+                                          familiaId: fid,
+                                          familiaNombre: nombre,
+                                          ...(img
+                                            ? { familiaImagenUrl: img }
+                                            : {}),
+                                          items: [m],
+                                        });
+                                      }
+                                    });
+
+                                    const familyGroups = Array.from(
+                                      famMap.values()
+                                    ).sort((a, b) =>
+                                      a.familiaNombre.localeCompare(
+                                        b.familiaNombre,
+                                        'es',
+                                        { sensitivity: 'base' }
+                                      )
+                                    );
+
+                                    return (
+                                      <Fragment key={catCollapseKey}>
+                                        {/* Nivel 2: Categoría */}
+                                        <tr className="bg-[#EEF1F1] dark:bg-zinc-800/75">
+                                          <td className="border-l-2 border-l-zinc-500 px-2.5 py-1.5 text-center">
+                                            <input
+                                              type="checkbox"
+                                              checked={allCatSelected}
+                                              ref={(el) => {
+                                                if (el) {
+                                                  el.indeterminate =
+                                                    !allCatSelected &&
+                                                    someCatSelected;
+                                                }
+                                              }}
+                                              onChange={() =>
+                                                toggleItemsSelection(
+                                                  catItems,
+                                                  !allCatSelected
+                                                )
+                                              }
+                                              aria-label={`Seleccionar categoría ${cat} en ${lineaKey}`}
+                                              title="Seleccionar / desmarcar esta categoría"
+                                              className="h-4 w-4 rounded border-zinc-400 accent-cyan-700 cursor-pointer dark:border-zinc-500 dark:accent-cyan-400"
+                                            />
+                                          </td>
+                                          <td className="px-1 py-1.5 text-center">
+                                            <button
+                                              type="button"
+                                              onClick={() =>
+                                                setCollapsedCategorias(
+                                                  (prev) => ({
+                                                    ...prev,
+                                                    [catCollapseKey]:
+                                                      !prev[catCollapseKey],
+                                                  })
+                                                )
+                                              }
+                                              aria-expanded={!catCollapsed}
+                                              title={
+                                                catCollapsed
+                                                  ? 'Expandir categoría'
+                                                  : 'Contraer categoría'
+                                              }
+                                              className="rounded p-1 text-zinc-700 hover:bg-zinc-200/80 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
+                                            >
+                                              {catCollapsed ? (
+                                                <ChevronRight className="h-4 w-4" />
+                                              ) : (
+                                                <ChevronDown className="h-4 w-4" />
+                                              )}
+                                            </button>
+                                          </td>
+                                          <td
+                                            colSpan={7}
+                                            className="px-2.5 py-1.5 pl-4"
+                                          >
+                                            <button
+                                              type="button"
+                                              onClick={() =>
+                                                setCollapsedCategorias(
+                                                  (prev) => ({
+                                                    ...prev,
+                                                    [catCollapseKey]:
+                                                      !prev[catCollapseKey],
+                                                  })
+                                                )
+                                              }
+                                              className="flex w-full flex-wrap items-center gap-2 text-left cursor-pointer"
+                                            >
+                                              <Tag className="h-3.5 w-3.5 text-zinc-600 dark:text-zinc-300 shrink-0" />
+                                              <span className="text-xs font-bold text-zinc-900 dark:text-zinc-100">
+                                                {cat}
+                                              </span>
+                                              <span className="rounded bg-white/80 px-1.5 py-0.5 text-[10px] font-semibold text-zinc-600 dark:bg-zinc-900/70 dark:text-zinc-300">
+                                                {catItems.length}{' '}
+                                                {catItems.length === 1
+                                                  ? 'módulo'
+                                                  : 'módulos'}
+                                              </span>
+                                              {catSelectedCount > 0 && (
+                                                <span className="rounded bg-cyan-700 px-1.5 py-0.5 text-[10px] font-semibold text-white dark:bg-cyan-400 dark:text-zinc-950">
+                                                  {catSelectedCount} selecc.
+                                                </span>
+                                              )}
+                                            </button>
+                                          </td>
+                                        </tr>
+
+                                        {!catCollapsed && (
+                                          <>
+                                            {/* Nivel 3: Familias */}
+                                            {familyGroups.map((group) => {
+                                              const famCollapseKey = `${catCollapseKey}::${group.familiaId}`;
+                                              const isCollapsed = Boolean(
+                                                collapsedFamilies[famCollapseKey]
+                                              );
+                                              const allFamSelected =
+                                                group.items.length > 0 &&
+                                                group.items.every((m) =>
+                                                  Boolean(
+                                                    selectedRows[rowKeyOf(m)]
+                                                  )
+                                                );
+                                              const someFamSelected =
+                                                group.items.some((m) =>
+                                                  Boolean(
+                                                    selectedRows[rowKeyOf(m)]
+                                                  )
+                                                );
+                                              const selectedCount =
+                                                group.items.filter((m) =>
+                                                  Boolean(
+                                                    selectedRows[rowKeyOf(m)]
+                                                  )
+                                                ).length;
+
+                                              return (
+                                                <Fragment key={famCollapseKey}>
+                                                  <tr className="bg-[#F2FAFB] dark:bg-cyan-950/30">
+                                                    <td className="border-l-2 border-l-cyan-600 px-2.5 py-2 text-center">
+                                                      <input
+                                                        type="checkbox"
+                                                        checked={allFamSelected}
+                                                        ref={(el) => {
+                                                          if (el) {
+                                                            el.indeterminate =
+                                                              !allFamSelected &&
+                                                              someFamSelected;
+                                                          }
+                                                        }}
+                                                        onChange={() =>
+                                                          toggleItemsSelection(
+                                                            group.items,
+                                                            !allFamSelected
+                                                          )
+                                                        }
+                                                        aria-label={`Seleccionar toda la familia ${group.familiaNombre}`}
+                                                        title="Seleccionar / desmarcar todos los módulos de esta familia"
+                                                        className="h-4 w-4 rounded border-cyan-400 accent-cyan-700 cursor-pointer dark:border-cyan-600 dark:accent-cyan-400"
+                                                      />
+                                                    </td>
+                                                    <td className="px-1 py-2 text-center">
+                                                      <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                          setCollapsedFamilies(
+                                                            (prev) => ({
+                                                              ...prev,
+                                                              [famCollapseKey]:
+                                                                !prev[
+                                                                  famCollapseKey
+                                                                ],
+                                                            })
+                                                          )
+                                                        }
+                                                        aria-expanded={
+                                                          !isCollapsed
+                                                        }
+                                                        title={
+                                                          isCollapsed
+                                                            ? 'Expandir familia'
+                                                            : 'Contraer familia'
+                                                        }
+                                                        className="rounded p-1 text-cyan-800 hover:bg-cyan-100 dark:text-cyan-300 dark:hover:bg-cyan-900/50 cursor-pointer"
+                                                      >
+                                                        {isCollapsed ? (
+                                                          <ChevronRight className="h-4 w-4" />
+                                                        ) : (
+                                                          <ChevronDown className="h-4 w-4" />
+                                                        )}
+                                                      </button>
+                                                    </td>
+                                                    <td
+                                                      colSpan={7}
+                                                      className="px-2.5 py-2 pl-6"
+                                                    >
+                                                      <div className="flex flex-wrap items-center gap-3">
+                                                        <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-cyan-200 bg-white dark:border-cyan-800 dark:bg-zinc-950">
+                                                          {group.familiaImagenUrl ? (
+                                                            <ResilientImage
+                                                              src={
+                                                                group.familiaImagenUrl
+                                                              }
+                                                              alt={
+                                                                group.familiaNombre
+                                                              }
+                                                              className="h-full w-full object-contain p-0.5"
+                                                              fallback={
+                                                                <Layers className="h-4 w-4 text-cyan-600" />
+                                                              }
+                                                            />
+                                                          ) : (
+                                                            <Layers className="h-4 w-4 text-cyan-600" />
+                                                          )}
+                                                        </div>
+                                                        <div className="min-w-0 flex-1">
+                                                          <div className="flex flex-wrap items-center gap-2">
+                                                            <span className="text-xs font-bold text-zinc-900 dark:text-zinc-100">
+                                                              {
+                                                                group.familiaNombre
+                                                              }
+                                                            </span>
+                                                            <span className="rounded bg-cyan-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-cyan-900 dark:bg-cyan-900/70 dark:text-cyan-200">
+                                                              Familia ·{' '}
+                                                              {
+                                                                group.items
+                                                                  .length
+                                                              }{' '}
+                                                              {group.items
+                                                                .length === 1
+                                                                ? 'módulo'
+                                                                : 'módulos'}
+                                                            </span>
+                                                            {selectedCount >
+                                                              0 && (
+                                                              <span className="rounded bg-zinc-900 px-1.5 py-0.5 text-[10px] font-semibold text-white dark:bg-cyan-400 dark:text-zinc-950">
+                                                                {selectedCount}{' '}
+                                                                selecc.
+                                                              </span>
+                                                            )}
+                                                          </div>
+                                                        </div>
+                                                      </div>
+                                                    </td>
+                                                  </tr>
+                                                  {!isCollapsed &&
+                                                    group.items.map((m) =>
+                                                      renderModuleRow(m, true)
+                                                    )}
+                                                </Fragment>
+                                              );
+                                            })}
+
+                                            {familyGroups.length > 0 &&
+                                              independents.length > 0 && (
+                                                <tr className="bg-[#FAF9F6] dark:bg-zinc-800/40">
+                                                  <td
+                                                    colSpan={9}
+                                                    className="px-4 py-1.5 pl-8 text-[10px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400"
+                                                  >
+                                                    Módulos independientes (
+                                                    {independents.length})
+                                                  </td>
+                                                </tr>
+                                              )}
+
+                                            {independents.map((m) =>
+                                              renderModuleRow(m, false)
+                                            )}
+                                          </>
+                                        )}
+                                      </Fragment>
+                                    );
+                                  })}
                               </Fragment>
                             );
                           })}
-
-                          {familyGroups.length > 0 && independents.length > 0 && (
-                            <tr className="bg-[#FAF9F6] dark:bg-zinc-800/40">
-                              <td
-                                colSpan={9}
-                                className="px-4 py-1.5 text-[10px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400"
-                              >
-                                Módulos independientes ({independents.length})
-                              </td>
-                            </tr>
-                          )}
-
-                          {independents.map((m) => renderModuleRow(m, false))}
                         </>
                       );
                     })()}
@@ -1553,6 +1913,7 @@ export function CostoModulacionWorkspace({
               type="button"
               disabled={quotedSummary.exportRows.length === 0}
               onClick={() => void handleCopyRowsForExcel()}
+              title="Copia AREA | COSTO (Neto EUR acumulado) | ORDEN (vacío) | VOLUMEN M³ | PESO KG"
               className="inline-flex items-center gap-1.5 rounded-lg border border-[#D9C7B5] bg-[#FDF7F0] px-3 py-2 text-xs font-semibold text-[#8C5A32] hover:bg-amber-100/70 disabled:opacity-40 disabled:cursor-not-allowed dark:border-amber-800/70 dark:bg-amber-950/30 dark:text-amber-300 cursor-pointer"
             >
               <Copy className="h-3.5 w-3.5" />
@@ -1813,6 +2174,31 @@ export function CostoModulacionWorkspace({
                 <span>{familyModalError}</span>
               </div>
             )}
+
+            <div>
+              <label
+                htmlFor="costo-quick-categoria"
+                className="mb-1 block text-[10.5px] font-semibold uppercase tracking-wide text-zinc-600 dark:text-zinc-400"
+              >
+                Categoría del módulo
+              </label>
+              <select
+                id="costo-quick-categoria"
+                value={familyModalCategoria}
+                onChange={(e) =>
+                  setFamilyModalCategoria(
+                    normalizeCategoriaModulo(e.target.value)
+                  )
+                }
+                className="w-full rounded-lg border border-[#DCDAD3] bg-white px-3 py-2 text-xs font-medium text-zinc-900 focus:border-cyan-700 focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+              >
+                {CATEGORIA_MODULO_OPTIONS.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat}
+                  </option>
+                ))}
+              </select>
+            </div>
 
             <CostoFamiliaPickerSection
               value={familyModalPicker}

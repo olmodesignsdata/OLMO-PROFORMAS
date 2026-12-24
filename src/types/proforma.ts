@@ -733,9 +733,22 @@ export interface ModuloComponente {
   importeNeto?: number;
 }
 
+export const CATEGORIA_MODULO_OPTIONS = [
+  'Módulos bajos',
+  'Aéreos',
+  'Columnas',
+  'Accesorios',
+  'Otros',
+] as const;
+
+export type CategoriaModulo = (typeof CATEGORIA_MODULO_OPTIONS)[number];
+
+export const DEFAULT_CATEGORIA_MODULO: CategoriaModulo = 'Módulos bajos';
+
 export interface CostoModuloRecord {
   idModulo: string;
   linea: string;
+  categoriaModulo?: CategoriaModulo;
   codigo: string;
   dimensiones?: string;
   descripcion: string;
