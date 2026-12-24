@@ -9,6 +9,7 @@ import {
   FileText,
   FolderOpen,
   Image as ImageIcon,
+  Layers,
   Loader2,
   Package,
   Pencil,
@@ -43,12 +44,19 @@ import {
   CotizacionExportRow,
   deleteModuloFromSheet,
   exportCotizacionToExcel,
+  extractExistingFamilias,
   fetchCostoModulacionCatalog,
   formatCotizacionRowsForClipboard,
   moveModuloLineInSheet,
   saveModuloToSheet,
 } from '../utils/costoModulacionCloudSync';
 import { getInMemoryAuthSession, logSecurityBitacora } from '../utils/securityApi';
+import {
+  CostoFamiliaPickerSection,
+  DriveFolderImageOption,
+  FamiliaPickerValue,
+  resolveFamiliaFromPicker,
+} from './CostoFamiliaPickerSection';
 import { CostoModulacionDriveBrowserModal } from './CostoModulacionDriveBrowserModal';
 import { CostoModuloModal } from './CostoModuloModal';
 import { GoogleSheetShortcutButton } from './GoogleSheetShortcutButton';
@@ -163,6 +171,27 @@ export function CostoModulacionWorkspace({
     parsed: ParsedAranworldResult | ParsedAranCucinePdfResult;
     index: number;
   } | null>(null);
+  const [pendingImportFolderImages, setPendingImportFolderImages] = useState<
+    DriveFolderImageOption[]
+  >([]);
+
+  // Family UI state (persistent familyId grouping + quick reassign modal)
+  const [collapsedFamilies, setCollapsedFamilies] = useState<
+    Record<string, boolean>
+  >({});
+  const [familyTarget, setFamilyTarget] = useState<CostoModuloRecord | null>(
+    null
+  );
+  const [familyModalPicker, setFamilyModalPicker] = useState<FamiliaPickerValue>(
+    {
+      mode: 'none',
+      selectedFamiliaId: '',
+      newNombre: '',
+      newImagenUrl: '',
+    }
+  );
+  const [isSavingFamily, setIsSavingFamily] = useState(false);
+  const [familyModalError, setFamilyModalError] = useState<string | null>(null);
 
   // Modal state
   const [modalState, setModalState] = useState<{
@@ -217,6 +246,11 @@ export function CostoModulacionWorkspace({
     void loadCatalog(true);
   }, [loadCatalog]);
 
+  const existingFamilias = useMemo(
+    () => extractExistingFamilias(modulos),
+    [modulos]
+  );
+
   const filteredModulos = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
     return modulos.filter((m) => {
@@ -226,7 +260,7 @@ export function CostoModulacionWorkspace({
         return false;
       }
       if (q) {
-        const hay = `${m.codigo} ${m.dimensiones ?? ''} ${m.descripcion} ${m.linea} ${(m.componentes ?? []).map((c) => `${c.codigo} ${c.descripcion}`).join(' ')}`.toLowerCase();
+        const hay = `${m.codigo} ${m.dimensiones ?? ''} ${m.descripcion} ${m.linea} ${m.familiaNombre ?? ''} ${(m.componentes ?? []).map((c) => `${c.codigo} ${c.descripcion}`).join(' ')}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -351,6 +385,7 @@ export function CostoModulacionWorkspace({
   const handleOpenCreateManual = () => {
     setModalError(null);
     setPendingImportQueue(null);
+    setPendingImportFolderImages([]);
     const defaultLinea =
       selectedLinea !== 'ALL' ? selectedLinea : DEFAULT_LINEA_MODULACION;
     setModalState({
@@ -375,7 +410,86 @@ export function CostoModulacionWorkspace({
   const handleOpenEdit = (m: CostoModuloRecord) => {
     setModalError(null);
     setPendingImportQueue(null);
+    setPendingImportFolderImages([]);
     setModalState({ mode: 'edit', modulo: { ...m } });
+  };
+
+  const handleOpenFamilyModal = (m: CostoModuloRecord) => {
+    setFamilyTarget(m);
+    setFamilyModalError(null);
+    setFamilyModalPicker(
+      m.familiaId
+        ? {
+            mode: 'existing',
+            selectedFamiliaId: m.familiaId,
+            newNombre: '',
+            newImagenUrl: m.familiaImagenUrl ?? m.imagenUrl ?? '',
+          }
+        : {
+            mode: existingFamilias.length > 0 ? 'existing' : 'new',
+            selectedFamiliaId: existingFamilias[0]?.familiaId ?? '',
+            newNombre: '',
+            newImagenUrl: m.imagenUrl ?? '',
+          }
+    );
+  };
+
+  const handleConfirmFamilyChange = async (forceRemove = false) => {
+    if (!familyTarget) return;
+    setFamilyModalError(null);
+
+    const resolved = forceRemove
+      ? {
+          ok: true as const,
+          familiaId: undefined,
+          familiaNombre: undefined,
+          familiaImagenUrl: undefined,
+        }
+      : resolveFamiliaFromPicker(familyModalPicker, existingFamilias);
+
+    if (!resolved.ok) {
+      setFamilyModalError(resolved.error);
+      return;
+    }
+
+    setIsSavingFamily(true);
+    const actor = getInMemoryAuthSession();
+    const updated: CostoModuloRecord = {
+      ...familyTarget,
+      familiaId: resolved.familiaId,
+      familiaNombre: resolved.familiaNombre,
+      familiaImagenUrl: resolved.familiaImagenUrl,
+    };
+    const res = await saveModuloToSheet(updated, actor?.email);
+    setIsSavingFamily(false);
+
+    if (!res.ok) {
+      setFamilyModalError(res.message);
+      onNotify(res.message, true);
+      return;
+    }
+
+    if (!res.bitacoraLogged) {
+      void logSecurityBitacora({
+        action: 'editar',
+        targetType: 'costo_modulacion',
+        targetId: updated.idModulo,
+        targetLabel: `${updated.linea} / ${updated.codigo}`,
+        detail: resolved.familiaNombre
+          ? `Asignó ${updated.codigo} a la familia "${resolved.familiaNombre}"`
+          : `Quitó ${updated.codigo} de su familia (ahora independiente)`,
+        actorEmail: actor?.email,
+        actorName: actor?.nombre,
+      });
+    }
+
+    onNotify(
+      resolved.familiaNombre
+        ? `${updated.codigo} agrupado en "${resolved.familiaNombre}".`
+        : `${updated.codigo} marcado como módulo independiente.`
+    );
+    setFamilyTarget(null);
+    await loadCatalog(true);
   };
 
   const handleSaveModal = async (moduloToSave: CostoModuloRecord) => {
@@ -397,7 +511,7 @@ export function CostoModulacionWorkspace({
         targetType: 'costo_modulacion',
         targetId: res.idModulo || moduloToSave.idModulo,
         targetLabel: `${moduloToSave.linea} / ${moduloToSave.codigo}`,
-        detail: `${modalState?.mode === 'edit' ? 'Actualizó' : 'Guardó'} módulo ${moduloToSave.codigo} (Neto ${fmtNum(moduloToSave.importeNeto)} EUR) en hoja ${moduloToSave.linea}`,
+        detail: `${modalState?.mode === 'edit' ? 'Actualizó' : 'Guardó'} módulo ${moduloToSave.codigo} (Neto ${fmtNum(moduloToSave.importeNeto)} EUR) en hoja ${moduloToSave.linea}${moduloToSave.familiaNombre ? ` · Familia: ${moduloToSave.familiaNombre}` : ''}`,
         actorEmail: actor?.email,
         actorName: actor?.nombre,
       });
@@ -419,6 +533,7 @@ export function CostoModulacionWorkspace({
       });
     } else {
       setPendingImportQueue(null);
+      setPendingImportFolderImages([]);
       setModalState(null);
     }
   };
@@ -851,295 +966,514 @@ export function CostoModulacionWorkspace({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#ECEAE3] dark:divide-zinc-800">
-                    {filteredModulos.map((m) => {
-                      const key = rowKeyOf(m);
-                      const isExpanded = Boolean(expandedRows[key]);
-                      const isSelected = Boolean(selectedRows[key]);
-                      const qty = isSelected ? quantities[key] ?? 0 : 0;
-                      const unitConFactor =
-                        globalFactor > 0 ? m.importeNeto / globalFactor : m.importeNeto;
-                      const subtotalNeto = m.importeNeto * qty;
-                      const subtotalConFactor = unitConFactor * qty;
-                      const comps = m.componentes ?? [];
-                      const dimLabel = formatDimensionesAHD(m.dimensiones);
+                    {(() => {
+                      const renderModuleRow = (
+                        m: CostoModuloRecord,
+                        insideFamily: boolean
+                      ) => {
+                        const key = rowKeyOf(m);
+                        const isExpanded = Boolean(expandedRows[key]);
+                        const isSelected = Boolean(selectedRows[key]);
+                        const qty = isSelected ? quantities[key] ?? 0 : 0;
+                        const unitConFactor =
+                          globalFactor > 0
+                            ? m.importeNeto / globalFactor
+                            : m.importeNeto;
+                        const subtotalNeto = m.importeNeto * qty;
+                        const subtotalConFactor = unitConFactor * qty;
+                        const comps = m.componentes ?? [];
+                        const dimLabel = formatDimensionesAHD(m.dimensiones);
 
-                      const handleToggleRow = (checked: boolean) => {
-                        setSelectedRows((prev) => ({ ...prev, [key]: checked }));
-                        setQuantities((prev) => {
-                          if (!checked) {
-                            return { ...prev, [key]: 0 };
-                          }
-                          const curr = prev[key] ?? 0;
-                          return { ...prev, [key]: curr > 0 ? curr : 1 };
-                        });
-                      };
+                        const handleToggleRow = (checked: boolean) => {
+                          setSelectedRows((prev) => ({
+                            ...prev,
+                            [key]: checked,
+                          }));
+                          setQuantities((prev) => {
+                            if (!checked) {
+                              return { ...prev, [key]: 0 };
+                            }
+                            const curr = prev[key] ?? 0;
+                            return { ...prev, [key]: curr > 0 ? curr : 1 };
+                          });
+                        };
 
-                      return (
-                        <Fragment key={key}>
-                          <tr
-                            className={`transition-colors ${
-                              isSelected
-                                ? 'bg-cyan-50/45 dark:bg-cyan-950/15'
-                                : 'bg-white hover:bg-[#FAF9F6] dark:bg-zinc-900 dark:hover:bg-zinc-800/40'
-                            }`}
-                          >
-                            <td className="px-2.5 py-2.5 text-center">
-                              <input
-                                type="checkbox"
-                                checked={isSelected}
-                                onChange={(e) => handleToggleRow(e.target.checked)}
-                                aria-label={`Seleccionar módulo ${m.codigo}`}
-                                className="h-4 w-4 rounded border-zinc-300 accent-cyan-700 cursor-pointer dark:border-zinc-600 dark:accent-cyan-400"
-                              />
-                            </td>
-
-                            <td className="px-1 py-2.5 text-center">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setExpandedRows((prev) => ({
-                                    ...prev,
-                                    [key]: !prev[key],
-                                  }))
-                                }
-                                aria-expanded={isExpanded}
-                                title={
-                                  comps.length > 0
-                                    ? `Ver ${comps.length} pieza(s) incluida(s)`
-                                    : 'Sin piezas desglosadas'
-                                }
-                                className="rounded p-1 text-zinc-500 hover:bg-zinc-200/70 hover:text-zinc-900 dark:hover:bg-zinc-700 dark:hover:text-zinc-100 cursor-pointer"
+                        return (
+                          <Fragment key={key}>
+                            <tr
+                              className={`transition-colors ${
+                                isSelected
+                                  ? 'bg-cyan-50/45 dark:bg-cyan-950/15'
+                                  : insideFamily
+                                    ? 'bg-white hover:bg-cyan-50/20 dark:bg-zinc-900 dark:hover:bg-zinc-800/40'
+                                    : 'bg-white hover:bg-[#FAF9F6] dark:bg-zinc-900 dark:hover:bg-zinc-800/40'
+                              }`}
+                            >
+                              <td
+                                className={`px-2.5 py-2.5 text-center ${
+                                  insideFamily
+                                    ? 'border-l-2 border-l-cyan-500/70'
+                                    : ''
+                                }`}
                               >
-                                {isExpanded ? (
-                                  <ChevronDown className="h-4 w-4" />
-                                ) : (
-                                  <ChevronRight className="h-4 w-4" />
-                                )}
-                              </button>
-                            </td>
+                                <input
+                                  type="checkbox"
+                                  checked={isSelected}
+                                  onChange={(e) =>
+                                    handleToggleRow(e.target.checked)
+                                  }
+                                  aria-label={`Seleccionar módulo ${m.codigo}`}
+                                  className="h-4 w-4 rounded border-zinc-300 accent-cyan-700 cursor-pointer dark:border-zinc-600 dark:accent-cyan-400"
+                                />
+                              </td>
 
-                            <td className="px-2.5 py-2.5">
-                              {m.imagenUrl ? (
+                              <td className="px-1 py-2.5 text-center">
                                 <button
                                   type="button"
                                   onClick={() =>
-                                    setPreviewImage({
-                                      url: m.imagenUrl!,
-                                      codigo: m.codigo,
-                                      descripcion: m.descripcion,
-                                      dimensiones: dimLabel || undefined,
-                                    })
+                                    setExpandedRows((prev) => ({
+                                      ...prev,
+                                      [key]: !prev[key],
+                                    }))
                                   }
-                                  onMouseEnter={(e) => {
-                                    const rect = e.currentTarget.getBoundingClientRect();
-                                    setHoverPreview({
-                                      url: m.imagenUrl!,
-                                      codigo: m.codigo,
-                                      x: rect.right + 14,
-                                      y: Math.max(
-                                        16,
-                                        Math.min(
-                                          window.innerHeight - 300,
-                                          rect.top - 40
-                                        )
-                                      ),
-                                    });
-                                  }}
-                                  onMouseLeave={() => setHoverPreview(null)}
-                                  title="Clic para ampliar imagen"
-                                  className="group relative flex h-20 w-20 sm:h-24 sm:w-24 items-center justify-center overflow-hidden rounded-xl border border-[#E5E4DF] bg-white shadow-2xs transition-all hover:border-cyan-500/70 hover:shadow-md dark:border-zinc-700 dark:bg-zinc-950 cursor-zoom-in"
+                                  aria-expanded={isExpanded}
+                                  title={
+                                    comps.length > 0
+                                      ? `Ver ${comps.length} pieza(s) incluida(s)`
+                                      : 'Sin piezas desglosadas'
+                                  }
+                                  className="rounded p-1 text-zinc-500 hover:bg-zinc-200/70 hover:text-zinc-900 dark:hover:bg-zinc-700 dark:hover:text-zinc-100 cursor-pointer"
                                 >
-                                  <ResilientImage
-                                    src={m.imagenUrl}
-                                    alt={m.codigo}
-                                    className="h-full w-full object-contain p-1 transition-transform duration-200 group-hover:scale-105"
-                                    fallback={
-                                      <ImageIcon className="h-6 w-6 text-zinc-300" />
-                                    }
-                                  />
-                                  <span className="pointer-events-none absolute bottom-1 right-1 flex h-5 w-5 items-center justify-center rounded-full bg-zinc-900/65 text-white opacity-0 transition-opacity group-hover:opacity-100">
-                                    <ZoomIn className="h-3 w-3" />
-                                  </span>
-                                </button>
-                              ) : (
-                                <div className="flex h-20 w-20 sm:h-24 sm:w-24 items-center justify-center rounded-xl border border-dashed border-[#DCDAD3] bg-[#FAF9F6] dark:border-zinc-700 dark:bg-zinc-950">
-                                  <ImageIcon className="h-6 w-6 text-zinc-300 dark:text-zinc-600" />
-                                </div>
-                              )}
-                            </td>
-
-                            <td className="px-3 py-2.5 align-middle">
-                              <div className="font-mono text-sm font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
-                                {m.codigo}
-                              </div>
-                              {dimLabel && (
-                                <div className="mt-0.5 font-mono text-[11px] font-medium text-zinc-600 dark:text-zinc-300 whitespace-nowrap">
-                                  {dimLabel}
-                                </div>
-                              )}
-                              <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[10px] font-semibold">
-                                <span className="rounded bg-cyan-50 px-1.5 py-0.5 text-cyan-800 dark:bg-cyan-950/60 dark:text-cyan-300">
-                                  {m.linea}
-                                </span>
-                                {formatFechaCreacion(m.fechaCreacion) && (
-                                  <span className="rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
-                                    {formatFechaCreacion(m.fechaCreacion)}
-                                  </span>
-                                )}
-                              </div>
-                            </td>
-
-                            <td className="px-3 py-2.5 align-middle max-w-[280px]">
-                              <p className="font-medium leading-snug text-zinc-800 dark:text-zinc-200">
-                                {m.descripcion}
-                              </p>
-                              <p className="mt-1 text-[10.5px] text-zinc-500 dark:text-zinc-400">
-                                {comps.length} pieza(s) incluida(s)
-                              </p>
-                            </td>
-
-                            <td className="px-3 py-2.5 text-right align-middle font-mono text-xs font-semibold tabular-nums text-zinc-800 dark:text-zinc-200">
-                              {fmtNum(m.importeNeto, 2)} €
-                            </td>
-
-                            <td className="px-2.5 py-2.5 text-center align-middle">
-                              <input
-                                type="number"
-                                min="0"
-                                step="1"
-                                disabled={!isSelected}
-                                aria-label={`Cantidad para ${m.codigo}`}
-                                title={
-                                  isSelected
-                                    ? `Cantidad de ${m.codigo}`
-                                    : 'Marca la casilla de la fila para habilitar la cantidad'
-                                }
-                                value={!isSelected || qty === 0 ? '' : qty}
-                                placeholder={isSelected ? '1' : '—'}
-                                onChange={(e) => {
-                                  const raw = e.target.value;
-                                  const nextVal =
-                                    raw === '' ? 0 : Math.max(0, Number(raw) || 0);
-                                  setQuantities((prev) => ({
-                                    ...prev,
-                                    [key]: nextVal,
-                                  }));
-                                }}
-                                className="w-20 rounded-lg border border-[#DCDAD3] bg-white px-2 py-1.5 text-center font-mono text-xs font-bold tabular-nums text-zinc-900 focus:border-cyan-700 focus:outline-none disabled:cursor-not-allowed disabled:bg-zinc-100 disabled:text-zinc-400 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:disabled:bg-zinc-800/70 dark:disabled:text-zinc-500"
-                              />
-                            </td>
-
-                            <td className="px-3 py-2.5 text-right align-middle font-mono tabular-nums">
-                              {isSelected && qty > 0 ? (
-                                <div className="leading-tight">
-                                  <div className="font-bold text-zinc-900 dark:text-zinc-100">
-                                    {fmtNum(subtotalNeto, 2)} €
-                                  </div>
-                                  <div className="text-[10.5px] font-semibold text-cyan-800 dark:text-cyan-300">
-                                    {fmtNum(subtotalConFactor, 2)} € desc.
-                                  </div>
-                                </div>
-                              ) : (
-                                <span className="text-zinc-400">—</span>
-                              )}
-                            </td>
-
-                            <td className="px-3 py-2.5 text-right align-middle">
-                              <div className="inline-flex items-center justify-end gap-1">
-                                <button
-                                  type="button"
-                                  onClick={() => handleOpenEdit(m)}
-                                  title="Editar módulo"
-                                  className="rounded-md p-1.5 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:hover:bg-zinc-800 dark:hover:text-zinc-100 cursor-pointer"
-                                >
-                                  <Pencil className="h-3.5 w-3.5" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleOpenMove(m)}
-                                  title="Trasladar a otra línea"
-                                  className="rounded-md p-1.5 text-zinc-500 hover:bg-blue-50 hover:text-blue-700 dark:hover:bg-blue-950/50 dark:hover:text-blue-300 cursor-pointer"
-                                >
-                                  <ArrowRightLeft className="h-3.5 w-3.5" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setDeleteTarget(m)}
-                                  title="Eliminar módulo"
-                                  className="rounded-md p-1.5 text-zinc-500 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/50 dark:hover:text-red-300 cursor-pointer"
-                                >
-                                  <Trash2 className="h-3.5 w-3.5" />
-                                </button>
-                              </div>
-                            </td>
-                          </tr>
-
-                          {isExpanded && (
-                            <tr className="bg-[#FAF9F6]/80 dark:bg-zinc-950/40">
-                              <td colSpan={9} className="px-6 py-3">
-                                <div className="rounded-lg border border-[#E5E4DF] bg-white p-3 dark:border-zinc-800 dark:bg-zinc-900">
-                                  <p className="mb-2 text-[10.5px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-                                    Referencia de piezas incluidas en {m.codigo} (unidad cotizable completa)
-                                  </p>
-                                  {comps.length === 0 ? (
-                                    <p className="text-xs text-zinc-500">
-                                      No hay piezas desglosadas registradas para este módulo.
-                                    </p>
+                                  {isExpanded ? (
+                                    <ChevronDown className="h-4 w-4" />
                                   ) : (
-                                    <div className="overflow-x-auto">
-                                      <table className="w-full text-left text-[11px]">
-                                        <thead className="border-b border-[#ECEAE3] text-zinc-500 dark:border-zinc-800">
-                                          <tr>
-                                            <th className="py-1.5 pr-3">Código</th>
-                                            <th className="py-1.5 pr-3">Dimensiones</th>
-                                            <th className="py-1.5 pr-3">Descripción</th>
-                                            <th className="py-1.5 pr-3 text-right">Cant.</th>
-                                            <th className="py-1.5 pr-3 text-right">Peso (kg)</th>
-                                            <th className="py-1.5 pr-3 text-right">Vol. (m³)</th>
-                                            <th className="py-1.5 pr-3 text-right">Bultos</th>
-                                            <th className="py-1.5 text-right">Neto ref.</th>
-                                          </tr>
-                                        </thead>
-                                        <tbody className="divide-y divide-[#F2F0EA] dark:divide-zinc-800/70">
-                                          {comps.map((c) => (
-                                            <tr key={c.id}>
-                                              <td className="py-1.5 pr-3 font-mono font-semibold text-zinc-800 dark:text-zinc-200">
-                                                {c.codigo}
-                                              </td>
-                                              <td className="py-1.5 pr-3 font-mono text-zinc-500 dark:text-zinc-400">
-                                                {formatDimensionesAHD(c.dimensiones) || '—'}
-                                              </td>
-                                              <td className="py-1.5 pr-3 text-zinc-700 dark:text-zinc-300">
-                                                {c.descripcion}
-                                              </td>
-                                              <td className="py-1.5 pr-3 text-right font-mono tabular-nums">
-                                                {c.cantidad}
-                                              </td>
-                                              <td className="py-1.5 pr-3 text-right font-mono tabular-nums">
-                                                {fmtNum(c.pesoKg, 3)}
-                                              </td>
-                                              <td className="py-1.5 pr-3 text-right font-mono tabular-nums">
-                                                {fmtNum(c.volumenM3, 4)}
-                                              </td>
-                                              <td className="py-1.5 pr-3 text-right font-mono tabular-nums">
-                                                {fmtNum(c.bultos, 0)}
-                                              </td>
-                                              <td className="py-1.5 text-right font-mono tabular-nums">
-                                                {c.importeNeto ? fmtNum(c.importeNeto, 2) : '—'}
-                                              </td>
-                                            </tr>
-                                          ))}
-                                        </tbody>
-                                      </table>
-                                    </div>
+                                    <ChevronRight className="h-4 w-4" />
+                                  )}
+                                </button>
+                              </td>
+
+                              <td className="px-2.5 py-2.5">
+                                {m.imagenUrl ? (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setPreviewImage({
+                                        url: m.imagenUrl!,
+                                        codigo: m.codigo,
+                                        descripcion: m.descripcion,
+                                        dimensiones: dimLabel || undefined,
+                                      })
+                                    }
+                                    onMouseEnter={(e) => {
+                                      const rect =
+                                        e.currentTarget.getBoundingClientRect();
+                                      setHoverPreview({
+                                        url: m.imagenUrl!,
+                                        codigo: m.codigo,
+                                        x: rect.right + 14,
+                                        y: Math.max(
+                                          16,
+                                          Math.min(
+                                            window.innerHeight - 300,
+                                            rect.top - 40
+                                          )
+                                        ),
+                                      });
+                                    }}
+                                    onMouseLeave={() => setHoverPreview(null)}
+                                    title="Clic para ampliar imagen"
+                                    className="group relative flex h-20 w-20 sm:h-24 sm:w-24 items-center justify-center overflow-hidden rounded-xl border border-[#E5E4DF] bg-white shadow-2xs transition-all hover:border-cyan-500/70 hover:shadow-md dark:border-zinc-700 dark:bg-zinc-950 cursor-zoom-in"
+                                  >
+                                    <ResilientImage
+                                      src={m.imagenUrl}
+                                      alt={m.codigo}
+                                      className="h-full w-full object-contain p-1 transition-transform duration-200 group-hover:scale-105"
+                                      fallback={
+                                        <ImageIcon className="h-6 w-6 text-zinc-300" />
+                                      }
+                                    />
+                                    <span className="pointer-events-none absolute bottom-1 right-1 flex h-5 w-5 items-center justify-center rounded-full bg-zinc-900/65 text-white opacity-0 transition-opacity group-hover:opacity-100">
+                                      <ZoomIn className="h-3 w-3" />
+                                    </span>
+                                  </button>
+                                ) : (
+                                  <div className="flex h-20 w-20 sm:h-24 sm:w-24 items-center justify-center rounded-xl border border-dashed border-[#DCDAD3] bg-[#FAF9F6] dark:border-zinc-700 dark:bg-zinc-950">
+                                    <ImageIcon className="h-6 w-6 text-zinc-300 dark:text-zinc-600" />
+                                  </div>
+                                )}
+                              </td>
+
+                              <td className="px-3 py-2.5 align-middle">
+                                <div className="font-mono text-sm font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
+                                  {m.codigo}
+                                </div>
+                                {dimLabel && (
+                                  <div className="mt-0.5 font-mono text-[11px] font-medium text-zinc-600 dark:text-zinc-300 whitespace-nowrap">
+                                    {dimLabel}
+                                  </div>
+                                )}
+                                <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[10px] font-semibold">
+                                  <span className="rounded bg-cyan-50 px-1.5 py-0.5 text-cyan-800 dark:bg-cyan-950/60 dark:text-cyan-300">
+                                    {m.linea}
+                                  </span>
+                                  {formatFechaCreacion(m.fechaCreacion) && (
+                                    <span className="rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
+                                      {formatFechaCreacion(m.fechaCreacion)}
+                                    </span>
                                   )}
                                 </div>
                               </td>
+
+                              <td className="px-3 py-2.5 align-middle max-w-[280px]">
+                                <p className="font-medium leading-snug text-zinc-800 dark:text-zinc-200">
+                                  {m.descripcion}
+                                </p>
+                                <p className="mt-1 text-[10.5px] text-zinc-500 dark:text-zinc-400">
+                                  {comps.length} pieza(s) incluida(s)
+                                </p>
+                              </td>
+
+                              <td className="px-3 py-2.5 text-right align-middle font-mono text-xs font-semibold tabular-nums text-zinc-800 dark:text-zinc-200">
+                                {fmtNum(m.importeNeto, 2)} €
+                              </td>
+
+                              <td className="px-2.5 py-2.5 text-center align-middle">
+                                <input
+                                  type="number"
+                                  min="0"
+                                  step="1"
+                                  disabled={!isSelected}
+                                  aria-label={`Cantidad para ${m.codigo}`}
+                                  title={
+                                    isSelected
+                                      ? `Cantidad de ${m.codigo}`
+                                      : 'Marca la casilla de la fila para habilitar la cantidad'
+                                  }
+                                  value={!isSelected || qty === 0 ? '' : qty}
+                                  placeholder={isSelected ? '1' : '—'}
+                                  onChange={(e) => {
+                                    const raw = e.target.value;
+                                    const nextVal =
+                                      raw === ''
+                                        ? 0
+                                        : Math.max(0, Number(raw) || 0);
+                                    setQuantities((prev) => ({
+                                      ...prev,
+                                      [key]: nextVal,
+                                    }));
+                                  }}
+                                  className="w-20 rounded-lg border border-[#DCDAD3] bg-white px-2 py-1.5 text-center font-mono text-xs font-bold tabular-nums text-zinc-900 focus:border-cyan-700 focus:outline-none disabled:cursor-not-allowed disabled:bg-zinc-100 disabled:text-zinc-400 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:disabled:bg-zinc-800/70 dark:disabled:text-zinc-500"
+                                />
+                              </td>
+
+                              <td className="px-3 py-2.5 text-right align-middle font-mono tabular-nums">
+                                {isSelected && qty > 0 ? (
+                                  <div className="leading-tight">
+                                    <div className="font-bold text-zinc-900 dark:text-zinc-100">
+                                      {fmtNum(subtotalNeto, 2)} €
+                                    </div>
+                                    <div className="text-[10.5px] font-semibold text-cyan-800 dark:text-cyan-300">
+                                      {fmtNum(subtotalConFactor, 2)} € desc.
+                                    </div>
+                                  </div>
+                                ) : (
+                                  <span className="text-zinc-400">—</span>
+                                )}
+                              </td>
+
+                              <td className="px-3 py-2.5 text-right align-middle">
+                                <div className="inline-flex items-center justify-end gap-0.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleOpenFamilyModal(m)}
+                                    title={
+                                      m.familiaId
+                                        ? 'Cambiar o quitar de familia'
+                                        : 'Agrupar en familia'
+                                    }
+                                    className="rounded-md p-1.5 text-zinc-500 hover:bg-cyan-50 hover:text-cyan-700 dark:hover:bg-cyan-950/50 dark:hover:text-cyan-300 cursor-pointer"
+                                  >
+                                    <Layers className="h-3.5 w-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleOpenEdit(m)}
+                                    title="Editar módulo"
+                                    className="rounded-md p-1.5 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:hover:bg-zinc-800 dark:hover:text-zinc-100 cursor-pointer"
+                                  >
+                                    <Pencil className="h-3.5 w-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleOpenMove(m)}
+                                    title="Trasladar a otra línea"
+                                    className="rounded-md p-1.5 text-zinc-500 hover:bg-blue-50 hover:text-blue-700 dark:hover:bg-blue-950/50 dark:hover:text-blue-300 cursor-pointer"
+                                  >
+                                    <ArrowRightLeft className="h-3.5 w-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setDeleteTarget(m)}
+                                    title="Eliminar módulo"
+                                    className="rounded-md p-1.5 text-zinc-500 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/50 dark:hover:text-red-300 cursor-pointer"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+
+                            {isExpanded && (
+                              <tr className="bg-[#FAF9F6]/80 dark:bg-zinc-950/40">
+                                <td colSpan={9} className="px-6 py-3">
+                                  <div className="rounded-lg border border-[#E5E4DF] bg-white p-3 dark:border-zinc-800 dark:bg-zinc-900">
+                                    <p className="mb-2 text-[10.5px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                                      Referencia de piezas incluidas en {m.codigo} (unidad cotizable completa)
+                                    </p>
+                                    {comps.length === 0 ? (
+                                      <p className="text-xs text-zinc-500">
+                                        No hay piezas desglosadas registradas para este módulo.
+                                      </p>
+                                    ) : (
+                                      <div className="overflow-x-auto">
+                                        <table className="w-full text-left text-[11px]">
+                                          <thead className="border-b border-[#ECEAE3] text-zinc-500 dark:border-zinc-800">
+                                            <tr>
+                                              <th className="py-1.5 pr-3">Código</th>
+                                              <th className="py-1.5 pr-3">Dimensiones</th>
+                                              <th className="py-1.5 pr-3">Descripción</th>
+                                              <th className="py-1.5 pr-3 text-right">Cant.</th>
+                                              <th className="py-1.5 pr-3 text-right">Peso (kg)</th>
+                                              <th className="py-1.5 pr-3 text-right">Vol. (m³)</th>
+                                              <th className="py-1.5 pr-3 text-right">Bultos</th>
+                                              <th className="py-1.5 text-right">Neto ref.</th>
+                                            </tr>
+                                          </thead>
+                                          <tbody className="divide-y divide-[#F2F0EA] dark:divide-zinc-800/70">
+                                            {comps.map((c) => (
+                                              <tr key={c.id}>
+                                                <td className="py-1.5 pr-3 font-mono font-semibold text-zinc-800 dark:text-zinc-200">
+                                                  {c.codigo}
+                                                </td>
+                                                <td className="py-1.5 pr-3 font-mono text-zinc-500 dark:text-zinc-400">
+                                                  {formatDimensionesAHD(c.dimensiones) || '—'}
+                                                </td>
+                                                <td className="py-1.5 pr-3 text-zinc-700 dark:text-zinc-300">
+                                                  {c.descripcion}
+                                                </td>
+                                                <td className="py-1.5 pr-3 text-right font-mono tabular-nums">
+                                                  {c.cantidad}
+                                                </td>
+                                                <td className="py-1.5 pr-3 text-right font-mono tabular-nums">
+                                                  {fmtNum(c.pesoKg, 3)}
+                                                </td>
+                                                <td className="py-1.5 pr-3 text-right font-mono tabular-nums">
+                                                  {fmtNum(c.volumenM3, 4)}
+                                                </td>
+                                                <td className="py-1.5 pr-3 text-right font-mono tabular-nums">
+                                                  {fmtNum(c.bultos, 0)}
+                                                </td>
+                                                <td className="py-1.5 text-right font-mono tabular-nums">
+                                                  {c.importeNeto ? fmtNum(c.importeNeto, 2) : '—'}
+                                                </td>
+                                              </tr>
+                                            ))}
+                                          </tbody>
+                                        </table>
+                                      </div>
+                                    )}
+                                  </div>
+                                </td>
+                              </tr>
+                            )}
+                          </Fragment>
+                        );
+                      };
+
+                      const groupMap = new Map<
+                        string,
+                        {
+                          familiaId: string;
+                          familiaNombre: string;
+                          familiaImagenUrl?: string;
+                          items: CostoModuloRecord[];
+                        }
+                      >();
+                      const independents: CostoModuloRecord[] = [];
+
+                      filteredModulos.forEach((m) => {
+                        const fid = m.familiaId?.trim();
+                        if (!fid) {
+                          independents.push(m);
+                          return;
+                        }
+                        const existing = groupMap.get(fid);
+                        const nombre = m.familiaNombre?.trim() || fid;
+                        const img = m.familiaImagenUrl || m.imagenUrl;
+                        if (existing) {
+                          existing.items.push(m);
+                          if (!existing.familiaImagenUrl && img) {
+                            existing.familiaImagenUrl = img;
+                          }
+                        } else {
+                          groupMap.set(fid, {
+                            familiaId: fid,
+                            familiaNombre: nombre,
+                            ...(img ? { familiaImagenUrl: img } : {}),
+                            items: [m],
+                          });
+                        }
+                      });
+
+                      const familyGroups = Array.from(groupMap.values()).sort(
+                        (a, b) =>
+                          a.familiaNombre.localeCompare(b.familiaNombre, 'es', {
+                            sensitivity: 'base',
+                          })
+                      );
+
+                      return (
+                        <>
+                          {familyGroups.map((group) => {
+                            const isCollapsed = Boolean(
+                              collapsedFamilies[group.familiaId]
+                            );
+                            const allFamSelected =
+                              group.items.length > 0 &&
+                              group.items.every((m) =>
+                                Boolean(selectedRows[rowKeyOf(m)])
+                              );
+                            const someFamSelected = group.items.some((m) =>
+                              Boolean(selectedRows[rowKeyOf(m)])
+                            );
+                            const selectedCount = group.items.filter((m) =>
+                              Boolean(selectedRows[rowKeyOf(m)])
+                            ).length;
+
+                            const handleToggleFamilySelection = () => {
+                              setSelectedRows((prev) => {
+                                const next = { ...prev };
+                                group.items.forEach((m) => {
+                                  const k = rowKeyOf(m);
+                                  if (allFamSelected) delete next[k];
+                                  else next[k] = true;
+                                });
+                                return next;
+                              });
+                              setQuantities((prev) => {
+                                const next = { ...prev };
+                                group.items.forEach((m) => {
+                                  const k = rowKeyOf(m);
+                                  if (allFamSelected) next[k] = 0;
+                                  else if (!next[k] || next[k] <= 0) next[k] = 1;
+                                });
+                                return next;
+                              });
+                            };
+
+                            return (
+                              <Fragment key={group.familiaId}>
+                                <tr className="bg-[#F2FAFB] dark:bg-cyan-950/30">
+                                  <td className="border-l-2 border-l-cyan-600 px-2.5 py-2 text-center">
+                                    <input
+                                      type="checkbox"
+                                      checked={allFamSelected}
+                                      ref={(el) => {
+                                        if (el) {
+                                          el.indeterminate =
+                                            !allFamSelected && someFamSelected;
+                                        }
+                                      }}
+                                      onChange={handleToggleFamilySelection}
+                                      aria-label={`Seleccionar toda la familia ${group.familiaNombre}`}
+                                      title="Seleccionar / desmarcar todos los módulos de esta familia"
+                                      className="h-4 w-4 rounded border-cyan-400 accent-cyan-700 cursor-pointer dark:border-cyan-600 dark:accent-cyan-400"
+                                    />
+                                  </td>
+                                  <td className="px-1 py-2 text-center">
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setCollapsedFamilies((prev) => ({
+                                          ...prev,
+                                          [group.familiaId]: !prev[group.familiaId],
+                                        }))
+                                      }
+                                      aria-expanded={!isCollapsed}
+                                      title={
+                                        isCollapsed
+                                          ? 'Expandir familia'
+                                          : 'Contraer familia'
+                                      }
+                                      className="rounded p-1 text-cyan-800 hover:bg-cyan-100 dark:text-cyan-300 dark:hover:bg-cyan-900/50 cursor-pointer"
+                                    >
+                                      {isCollapsed ? (
+                                        <ChevronRight className="h-4 w-4" />
+                                      ) : (
+                                        <ChevronDown className="h-4 w-4" />
+                                      )}
+                                    </button>
+                                  </td>
+                                  <td colSpan={7} className="px-2.5 py-2">
+                                    <div className="flex flex-wrap items-center gap-3">
+                                      <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-cyan-200 bg-white dark:border-cyan-800 dark:bg-zinc-950">
+                                        {group.familiaImagenUrl ? (
+                                          <ResilientImage
+                                            src={group.familiaImagenUrl}
+                                            alt={group.familiaNombre}
+                                            className="h-full w-full object-contain p-0.5"
+                                            fallback={
+                                              <Layers className="h-4 w-4 text-cyan-600" />
+                                            }
+                                          />
+                                        ) : (
+                                          <Layers className="h-4 w-4 text-cyan-600" />
+                                        )}
+                                      </div>
+                                      <div className="min-w-0 flex-1">
+                                        <div className="flex flex-wrap items-center gap-2">
+                                          <span className="text-xs font-bold text-zinc-900 dark:text-zinc-100">
+                                            {group.familiaNombre}
+                                          </span>
+                                          <span className="rounded bg-cyan-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-cyan-900 dark:bg-cyan-900/70 dark:text-cyan-200">
+                                            Familia · {group.items.length}{' '}
+                                            {group.items.length === 1
+                                              ? 'módulo'
+                                              : 'módulos'}
+                                          </span>
+                                          {selectedCount > 0 && (
+                                            <span className="rounded bg-zinc-900 px-1.5 py-0.5 text-[10px] font-semibold text-white dark:bg-cyan-400 dark:text-zinc-950">
+                                              {selectedCount} selecc.
+                                            </span>
+                                          )}
+                                        </div>
+                                      </div>
+                                    </div>
+                                  </td>
+                                </tr>
+                                {!isCollapsed &&
+                                  group.items.map((m) =>
+                                    renderModuleRow(m, true)
+                                  )}
+                              </Fragment>
+                            );
+                          })}
+
+                          {familyGroups.length > 0 && independents.length > 0 && (
+                            <tr className="bg-[#FAF9F6] dark:bg-zinc-800/40">
+                              <td
+                                colSpan={9}
+                                className="px-4 py-1.5 text-[10px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400"
+                              >
+                                Módulos independientes ({independents.length})
+                              </td>
                             </tr>
                           )}
-                        </Fragment>
+
+                          {independents.map((m) => renderModuleRow(m, false))}
+                        </>
                       );
-                    })}
+                    })()}
                   </tbody>
                 </table>
               );
@@ -1262,6 +1596,8 @@ export function CostoModulacionWorkspace({
           mode={modalState.mode}
           initialModulo={modalState.modulo}
           availableLineas={lineas}
+          existingFamilias={existingFamilias}
+          driveFolderImages={pendingImportFolderImages}
           importMeta={
             modalState.mode === 'import' && pendingImportQueue
               ? {
@@ -1434,13 +1770,108 @@ export function CostoModulacionWorkspace({
           </div>
         </div>
       )}
+      {/* Quick Family Reassign / Remove Modal */}
+      {familyTarget && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="costo-family-modal-title"
+          className="fixed inset-0 z-[135] flex items-center justify-center bg-zinc-900/50 p-4 backdrop-blur-[1px] dark:bg-black/70"
+        >
+          <div className="w-full max-w-xl space-y-4 rounded-2xl border border-[#DCDAD3] bg-white p-5 shadow-2xl dark:border-zinc-700 dark:bg-zinc-900">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2
+                  id="costo-family-modal-title"
+                  className="font-display text-base font-bold text-zinc-900 dark:text-zinc-100"
+                >
+                  Cambiar familia — {familyTarget.codigo}
+                </h2>
+                <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+                  {familyTarget.familiaNombre
+                    ? `Actualmente en: "${familyTarget.familiaNombre}"`
+                    : 'Actualmente es un módulo independiente.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={isSavingFamily}
+                onClick={() => setFamilyTarget(null)}
+                aria-label="Cerrar modal de familia"
+                className="rounded-lg p-1.5 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:hover:bg-zinc-800 dark:hover:text-zinc-100 cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {familyModalError && (
+              <div
+                role="alert"
+                className="flex items-start gap-2 rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-800 dark:border-red-800 dark:bg-red-950/40 dark:text-red-200"
+              >
+                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                <span>{familyModalError}</span>
+              </div>
+            )}
+
+            <CostoFamiliaPickerSection
+              value={familyModalPicker}
+              onChange={setFamilyModalPicker}
+              existingFamilias={existingFamilias}
+              currentModuleImageUrl={familyTarget.imagenUrl}
+            />
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              {familyTarget.familiaId ? (
+                <button
+                  type="button"
+                  disabled={isSavingFamily}
+                  onClick={() => void handleConfirmFamilyChange(true)}
+                  className="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-50 dark:border-red-800/70 dark:bg-red-950/40 dark:text-red-300 cursor-pointer"
+                >
+                  Quitar de familia
+                </button>
+              ) : (
+                <span />
+              )}
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={isSavingFamily}
+                  onClick={() => setFamilyTarget(null)}
+                  className="rounded-lg border border-[#DCDAD3] bg-white px-3 py-1.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  disabled={isSavingFamily}
+                  onClick={() => void handleConfirmFamilyChange(false)}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#1A1A1A] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-cyan-800 disabled:opacity-50 dark:bg-cyan-500 dark:text-zinc-950 cursor-pointer"
+                >
+                  {isSavingFamily && (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  )}
+                  <span>Guardar familia</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Google Drive Folder Browser Modal */}
       <CostoModulacionDriveBrowserModal
         isOpen={isDriveBrowserOpen}
         onClose={() => setIsDriveBrowserOpen(false)}
-        onImported={({ modulos: importedModulos, sourceFileName }) => {
+        onImported={({
+          modulos: importedModulos,
+          sourceFileName,
+          folderImages,
+        }) => {
           setIsDriveBrowserOpen(false);
           if (importedModulos.length === 0) return;
+          setPendingImportFolderImages(folderImages);
           setPendingImportQueue({
             parsed: {
               modulos: importedModulos,

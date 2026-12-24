@@ -28,6 +28,7 @@ interface CostoModulacionDriveBrowserModalProps {
   onImported: (result: {
     modulos: CostoModuloRecord[];
     sourceFileName: string;
+    folderImages: Array<{ id: string; name: string; url: string }>;
   }) => void;
 }
 
@@ -203,13 +204,22 @@ export function CostoModulacionDriveBrowserModal({
             ? folderData?.folderName
             : undefined;
       const siblingImg = pickSiblingImageUrl(file, folderData?.files ?? []);
+      const folderImages = (folderData?.files ?? [])
+        .filter(isImageFile)
+        .map((img) => ({
+          id: img.id,
+          name: img.name,
+          url:
+            img.thumbnailUrl ||
+            `https://drive.google.com/thumbnail?id=${img.id}&sz=w800`,
+        }));
       const parsed = await parseDriveCostoModulacionFile({
         fileId: file.id,
         fileName: file.name,
         fallbackLinea: lineaCandidate,
         fallbackImageUrl: siblingImg,
       });
-      onImported(parsed);
+      onImported({ ...parsed, folderImages });
     } catch (err) {
       setError(
         err instanceof Error

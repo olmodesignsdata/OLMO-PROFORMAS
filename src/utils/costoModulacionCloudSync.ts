@@ -369,6 +369,31 @@ function mapRawRowToModulo(
     raw.updatedAt
   );
 
+  const familiaIdRaw = firstNonEmptyString(
+    raw.familiaId,
+    raw.Familia_ID,
+    raw.familia_id,
+    moduloJson?.familiaId,
+    moduloJson?.Familia_ID,
+    moduloJson?.familia_id
+  );
+  const familiaNombreRaw = firstNonEmptyString(
+    raw.familiaNombre,
+    raw.Familia_Nombre,
+    raw.familia_nombre,
+    moduloJson?.familiaNombre,
+    moduloJson?.Familia_Nombre,
+    moduloJson?.familia_nombre
+  );
+  const familiaImagenRaw = firstNonEmptyString(
+    raw.familiaImagenUrl,
+    raw.Familia_Imagen_Url,
+    raw.familia_imagen_url,
+    moduloJson?.familiaImagenUrl,
+    moduloJson?.Familia_Imagen_Url,
+    moduloJson?.familia_imagen_url
+  );
+
   return {
     idModulo,
     linea,
@@ -396,6 +421,13 @@ function mapRawRowToModulo(
     volumenTotalM3,
     bultosTotal,
     imagenUrl: normalizeDriveImageUrl(imgCandidate),
+    ...(familiaIdRaw ? { familiaId: familiaIdRaw } : {}),
+    ...(familiaNombreRaw
+      ? { familiaNombre: repairAranworldText(familiaNombreRaw) }
+      : {}),
+    ...(familiaImagenRaw
+      ? { familiaImagenUrl: normalizeDriveImageUrl(familiaImagenRaw) }
+      : {}),
     componentes,
     fechaCreacion: rawFechaCreacion || undefined,
     actorEmail:
@@ -411,6 +443,68 @@ function mapRawRowToModulo(
         ? String(raw.actualizadoEn ?? raw.Actualizado ?? raw.updatedAt).trim()
         : undefined,
   };
+}
+
+export interface CostoFamiliaOption {
+  familiaId: string;
+  familiaNombre: string;
+  familiaImagenUrl?: string;
+  count: number;
+}
+
+export function generateFamiliaId(nombre: string): string {
+  const clean = nombre
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 48);
+  return `FAM-${clean || Date.now().toString(36).toUpperCase()}`;
+}
+
+export function extractExistingFamilias(
+  modulos: CostoModuloRecord[]
+): CostoFamiliaOption[] {
+  const map = new Map<string, CostoFamiliaOption & { hasExplicitImg: boolean }>();
+  modulos.forEach((m) => {
+    const id = m.familiaId?.trim();
+    if (!id) return;
+    const existing = map.get(id);
+    const nombre = m.familiaNombre?.trim() || id;
+    const explicitImg = m.familiaImagenUrl
+      ? normalizeDriveImageUrl(m.familiaImagenUrl)
+      : '';
+    const fallbackImg = m.imagenUrl ? normalizeDriveImageUrl(m.imagenUrl) : '';
+    const candidateImg = explicitImg || fallbackImg;
+    if (existing) {
+      existing.count += 1;
+      if (explicitImg && !existing.hasExplicitImg) {
+        existing.familiaImagenUrl = explicitImg;
+        existing.hasExplicitImg = true;
+      } else if (!existing.familiaImagenUrl && candidateImg) {
+        existing.familiaImagenUrl = candidateImg;
+      }
+      if (existing.familiaNombre === id && nombre !== id) {
+        existing.familiaNombre = nombre;
+      }
+    } else {
+      map.set(id, {
+        familiaId: id,
+        familiaNombre: nombre,
+        ...(candidateImg ? { familiaImagenUrl: candidateImg } : {}),
+        count: 1,
+        hasExplicitImg: Boolean(explicitImg),
+      });
+    }
+  });
+  return Array.from(map.values())
+    .map(({ hasExplicitImg: _hasExplicitImg, ...opt }) => opt)
+    .sort((a, b) =>
+      a.familiaNombre.localeCompare(b.familiaNombre, 'es', {
+        sensitivity: 'base',
+      })
+    );
 }
 
 async function parseJsonSafe(res: Response): Promise<Record<string, unknown> | null> {
@@ -1006,6 +1100,12 @@ export async function saveModuloToSheet(
     modulo.actualizadoEn?.trim() ||
     new Date().toISOString();
 
+  const familiaId = modulo.familiaId?.trim() || '';
+  const familiaNombre = familiaId ? modulo.familiaNombre?.trim() || familiaId : '';
+  const familiaImagenUrl = familiaId
+    ? isSafeImageSrc(modulo.familiaImagenUrl) ?? ''
+    : '';
+
   const normalizedPayload = {
     ...modulo,
     linea,
@@ -1013,6 +1113,9 @@ export async function saveModuloToSheet(
     importeNeto,
     precioVenta,
     imagenUrl: safeImagen,
+    familiaId,
+    familiaNombre,
+    familiaImagenUrl,
     fechaCreacion,
     componentes: modulo.componentes ?? [],
   };
@@ -1040,6 +1143,9 @@ export async function saveModuloToSheet(
       bultosTotal: Number(modulo.bultosTotal) || 0,
       cantBase: 1,
       imagenUrl: safeImagen,
+      familiaId,
+      familiaNombre,
+      familiaImagenUrl,
       componentes: normalizedPayload.componentes,
       componentesJson: JSON.stringify(normalizedPayload.componentes),
       modulo: normalizedPayload,

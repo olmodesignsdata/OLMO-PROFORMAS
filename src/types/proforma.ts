@@ -752,6 +752,9 @@ export interface CostoModuloRecord {
   volumenTotalM3: number;
   bultosTotal: number;
   imagenUrl?: string;
+  familiaId?: string;
+  familiaNombre?: string;
+  familiaImagenUrl?: string;
   componentes: ModuloComponente[];
   fechaCreacion?: string;
   actorEmail?: string;

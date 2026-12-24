@@ -21,11 +21,18 @@ import {
   sumComponentesTotals,
 } from '../utils/aranworldParser';
 import {
+  CostoFamiliaOption,
   findModuloImageInDrive,
   normalizeDriveImageUrl,
 } from '../utils/costoModulacionCloudSync';
 import { compressImageDataUrl, processProductImageFile } from '../utils/logoUtils';
 import { isSafeHttpUrl } from '../utils/securityApi';
+import {
+  CostoFamiliaPickerSection,
+  DriveFolderImageOption,
+  FamiliaPickerValue,
+  resolveFamiliaFromPicker,
+} from './CostoFamiliaPickerSection';
 import { ResilientImage } from './ResilientImage';
 
 interface CostoModuloModalProps {
@@ -33,6 +40,8 @@ interface CostoModuloModalProps {
   mode: 'create' | 'edit' | 'import';
   initialModulo: CostoModuloRecord;
   availableLineas: string[];
+  existingFamilias: CostoFamiliaOption[];
+  driveFolderImages?: DriveFolderImageOption[];
   importMeta?: {
     sourceFileName: string;
     detectedEncoding?: string;
@@ -65,6 +74,8 @@ export function CostoModuloModal({
   mode,
   initialModulo,
   availableLineas,
+  existingFamilias,
+  driveFolderImages = [],
   importMeta,
   isSaving,
   saveError,
@@ -100,6 +111,12 @@ export function CostoModuloModal({
   const [componentes, setComponentes] = useState<ModuloComponente[]>(
     initialModulo.componentes ?? []
   );
+  const [familiaPicker, setFamiliaPicker] = useState<FamiliaPickerValue>(() => ({
+    mode: initialModulo.familiaId ? 'existing' : 'none',
+    selectedFamiliaId: initialModulo.familiaId ?? '',
+    newNombre: '',
+    newImagenUrl: initialModulo.familiaImagenUrl ?? initialModulo.imagenUrl ?? '',
+  }));
   const [localError, setLocalError] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -142,6 +159,21 @@ export function CostoModuloModal({
     setIsSearchingDriveImg(false);
     setComponentes(
       (initialModulo.componentes ?? []).map((c) => ({ ...c }))
+    );
+    setFamiliaPicker(
+      initialModulo.familiaId
+        ? {
+            mode: 'existing',
+            selectedFamiliaId: initialModulo.familiaId,
+            newNombre: '',
+            newImagenUrl: initialModulo.familiaImagenUrl ?? preloadedImg,
+          }
+        : {
+            mode: 'none',
+            selectedFamiliaId: '',
+            newNombre: '',
+            newImagenUrl: preloadedImg,
+          }
     );
     setLocalError(null);
   }, [isOpen, initialModulo]);
@@ -359,6 +391,15 @@ export function CostoModuloModal({
         importeNeto: Math.max(0, Number(c.importeNeto) || 0),
       }));
 
+    const familiaResolved = resolveFamiliaFromPicker(
+      familiaPicker,
+      existingFamilias
+    );
+    if (!familiaResolved.ok) {
+      setLocalError(familiaResolved.error);
+      return;
+    }
+
     const safeFactor =
       initialModulo.factor > 0 ? initialModulo.factor : DEFAULT_FACTOR_MODULACION;
     const cleanNeto = roundTo(Math.max(0, numNeto), 2);
@@ -384,6 +425,9 @@ export function CostoModuloModal({
       volumenTotalM3: roundTo(Math.max(0, Number(volumenTotalM3) || 0), 4),
       bultosTotal: roundTo(Math.max(0, Number(bultosTotal) || 0), 2),
       imagenUrl: imagenUrl.trim() || undefined,
+      familiaId: familiaResolved.familiaId,
+      familiaNombre: familiaResolved.familiaNombre,
+      familiaImagenUrl: familiaResolved.familiaImagenUrl,
       componentes: cleanComponentes,
       fechaCreacion,
     });
@@ -666,6 +710,16 @@ export function CostoModuloModal({
               )}
             </div>
           </div>
+
+          {/* Persistent Family Grouping Question */}
+          <CostoFamiliaPickerSection
+            value={familiaPicker}
+            onChange={setFamiliaPicker}
+            existingFamilias={existingFamilias}
+            currentModuleImageUrl={imagenUrl.trim() || undefined}
+            driveFolderImages={driveFolderImages}
+            highlight={mode === 'import'}
+          />
 
           {/* Pricing (Importe Neto only) & Physical Totals */}
           <div className="grid grid-cols-2 gap-3 rounded-xl border border-[#E5E4DF] bg-[#FAF9F6] p-3.5 sm:grid-cols-4 dark:border-zinc-800 dark:bg-zinc-800/40">
