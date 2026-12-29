@@ -5,6 +5,7 @@ import {
   Database,
   FileSignature,
   FileText,
+  Layers,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import {
@@ -12,6 +13,7 @@ import {
   CostoModulacionSendProformaItem,
   DocumentTranslationOptions,
   LogoAsset,
+  ProductLineItem,
   ProformaData,
   ProformaFollowUpData,
   ProjectFocusTarget,
@@ -25,6 +27,7 @@ import { ContractsWorkspace } from './ContractsWorkspace';
 import { CostoModulacionWorkspace } from './CostoModulacionWorkspace';
 import { DashboardView } from './DashboardView';
 import { mergeProformaHistoryRecords } from './HistoryView';
+import { OtrosWorkspace } from './OtrosWorkspace';
 import {
   ProjectsControlWorkspace,
   ProjectsSubView,
@@ -35,7 +38,8 @@ export type ActiveToolModule =
   | 'contracts'
   | 'projects'
   | 'stats'
-  | 'costo_modulacion';
+  | 'costo_modulacion'
+  | 'otros';
 
 export interface ToolsHubViewProps {
   proforma: ProformaData;
@@ -94,6 +98,10 @@ export interface ToolsHubViewProps {
   onOpenProformaRecord?: (record: SavedProformaRecord) => void;
   onSendCostoModulacionToProforma?: (
     items: CostoModulacionSendProformaItem[]
+  ) => void;
+  onSendExtractedItemsToProforma?: (
+    items: ProductLineItem[],
+    sourceLabel: string
   ) => void;
 }
 
@@ -206,6 +214,16 @@ export function ToolsHubView(props: ToolsHubViewProps) {
     );
   }
 
+  if (activeTool === 'otros') {
+    return (
+      <OtrosWorkspace
+        onBackToHub={() => setActiveTool('hub')}
+        onNotify={props.onNotify}
+        onSendItemsToProforma={props.onSendExtractedItemsToProforma}
+      />
+    );
+  }
+
   const cards = [
     {
       id: 'database',
@@ -272,6 +290,17 @@ export function ToolsHubView(props: ToolsHubViewProps) {
       watermarkHover:
         'group-hover:text-emerald-900/[0.11] dark:group-hover:text-emerald-400/[0.12]',
       onClick: () => setActiveTool('costo_modulacion'),
+    },
+    {
+      id: 'otros',
+      title: 'Otros',
+      datum: 'Extractor de proformas PDF',
+      icon: Layers,
+      borderClass:
+        'border-violet-700/70 hover:border-violet-700 dark:border-violet-400/75 dark:hover:border-violet-300',
+      watermarkHover:
+        'group-hover:text-violet-700/[0.11] dark:group-hover:text-violet-300/[0.12]',
+      onClick: () => setActiveTool('otros'),
     },
   ];
 

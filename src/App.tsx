@@ -5976,7 +5976,7 @@ export default function App() {
           ],
         };
       }
-      if (activeToolModule === 'costo_modulacion') {
+      if (activeToolModule === 'costo_modulacion' || activeToolModule === 'otros') {
         return { ariaLabel: 'Navegación de módulo', items: [] };
       }
       return { ariaLabel: 'Navegación de módulo', items: [] };
@@ -6491,6 +6491,7 @@ export default function App() {
       if (activeToolModule === 'projects') return 'Control de Proyectos';
       if (activeToolModule === 'stats') return 'Estadísticas y Control de Proformas';
       if (activeToolModule === 'costo_modulacion') return 'Costo Modulación';
+      if (activeToolModule === 'otros') return 'Otros';
       return 'Inicio';
     }
     return 'OLMO APP';
@@ -7386,6 +7387,39 @@ export default function App() {
               initialStatsViewMode={sessionNav.lastStatsViewMode}
               onStatsViewModeChange={handleStatsViewModeChange}
               onNotify={showToast}
+              onSendExtractedItemsToProforma={(items, sourceLabel) => {
+                if (!items.length) return;
+                void (async () => {
+                  const nextNum = await refreshRemoteAndComputeNextConsecutivo();
+                  const fresh = createInitialProforma(nextNum, true);
+                  fresh.isDraft = false;
+                  fresh.consecutivo = nextNum;
+                  fresh.proformaType = 'mobiliario';
+                  fresh.company = loadSavedCompanyDefaults();
+                  fresh.bankAccount = loadSavedBankDefaults();
+                  fresh.signatures.representanteNombre =
+                    latestProformaRef.current.signatures.representanteNombre;
+                  fresh.items = items;
+                  const tracedFresh = applyProformaTraceability(
+                    fresh,
+                    activeActorNameRef.current,
+                    'crear',
+                    `Importado desde ${sourceLabel} (${items.length} línea(s))`,
+                    activeAuthSessionRef.current?.email
+                  );
+                  setReturnOriginState(captureCurrentReturnOrigin());
+                  setSessionAutoOverwrite(null);
+                  setSyncedBaselineForProforma(null);
+                  confirmActiveProforma();
+                  hasEditedSinceLoadRef.current = true;
+                  resetProforma(tracedFresh);
+                  saveDraftProforma(tracedFresh);
+                  setActiveSection('editor');
+                  showToast(
+                    `${items.length} línea(s) enviadas a nueva proforma desde ${sourceLabel}.`
+                  );
+                })();
+              }}
               onSendCostoModulacionToProforma={(
                 quotedItems: CostoModulacionSendProformaItem[]
               ) => {

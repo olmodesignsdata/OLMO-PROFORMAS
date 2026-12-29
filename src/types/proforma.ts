@@ -718,7 +718,7 @@ export interface ProjectFocusTarget {
 
 export interface ToolsNavigationTarget {
   token: number;
-  tool: 'hub' | 'contracts' | 'projects' | 'stats' | 'costo_modulacion';
+  tool: 'hub' | 'contracts' | 'projects' | 'stats' | 'costo_modulacion' | 'otros';
   projectFocus?: ProjectFocusTarget;
 }
 

@@ -337,17 +337,24 @@ export function parseProductMatrix(
         'codigoproducto',
       ].includes(h)
     );
-    const valIdx = normalizedCells.findIndex((h) =>
-      [
-        'valor',
-        'valorusd',
-        'precio',
-        'monto',
-        'total',
-        'value',
-        'price',
-      ].includes(h)
+    const ventaIdx = normalizedCells.findIndex((h) =>
+      ['precioventausd', 'precioventa', 'ventausd'].includes(h)
     );
+    const valIdx =
+      ventaIdx !== -1
+        ? ventaIdx
+        : normalizedCells.findIndex((h) =>
+            [
+              'valor',
+              'valorusd',
+              'precio',
+              'monto',
+              'total',
+              'value',
+              'price',
+              'precioproveedorusd',
+            ].includes(h)
+          );
 
     if (prodIdx !== -1 && valIdx !== -1) {
       headerRowIdx = r;
@@ -374,7 +381,7 @@ export function parseProductMatrix(
           ['valorunitario', 'preciounitario', 'unitario'].includes(h)
         ),
         imagen: normalizedCells.findIndex((h) =>
-          ['imagen', 'image', 'foto', 'urlimagen'].includes(h)
+          ['imagen', 'image', 'foto', 'urlimagen', 'imagenref'].includes(h)
         ),
       };
       break;
@@ -425,8 +432,11 @@ export function parseProductMatrix(
       colMap.valorUnitario >= 0 ? row[colMap.valorUnitario] : null;
     const unitParsed =
       unitRaw !== null ? parseStrictNumericValue(unitRaw) : null;
-    const imagen =
+    const rawImagen =
       colMap.imagen >= 0 ? String(row[colMap.imagen] ?? '').trim() : '';
+    const imagen = /^(?:https?:\/\/|data:image\/)/i.test(rawImagen)
+      ? rawImagen
+      : '';
 
     items.push({
       id: `item-imp-${Date.now()}-${r}-${Math.random().toString(36).slice(2, 5)}`,

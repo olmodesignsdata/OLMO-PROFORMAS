@@ -6,6 +6,7 @@ import {
   FileText,
   FolderKanban,
   Home,
+  Layers,
   LogOut,
   Plug,
   Settings,
@@ -110,6 +111,13 @@ export function CaudalSidebar({
       active: isToolsSection && activeToolModule === 'costo_modulacion',
       Icon: Calculator,
       onClick: () => onNavigateTool('costo_modulacion'),
+    },
+    {
+      id: 'otros',
+      label: 'Otros',
+      active: isToolsSection && activeToolModule === 'otros',
+      Icon: Layers,
+      onClick: () => onNavigateTool('otros'),
     },
   ];
 
