@@ -70,6 +70,7 @@ export interface ToolsHubViewProps {
   onGoToHistory: () => void;
   onGoToDatabase: () => void;
   onGoToDatabaseProjects?: () => void;
+  onGoToDatabaseModulacion?: () => void;
   onGoToEditor: () => void;
   projects: ProjectRecord[];
   onProjectsChange: (next: ProjectRecord[]) => void;
@@ -197,7 +198,9 @@ export function ToolsHubView(props: ToolsHubViewProps) {
   if (activeTool === 'costo_modulacion') {
     return (
       <CostoModulacionWorkspace
+        mode="quoter"
         onBackToHub={() => setActiveTool('hub')}
+        onGoToCatalogManager={props.onGoToDatabaseModulacion}
         onNotify={props.onNotify}
         onSendToProforma={props.onSendCostoModulacionToProforma}
       />
@@ -289,7 +292,7 @@ export function ToolsHubView(props: ToolsHubViewProps) {
     <div className="space-y-4">
       <section className="rounded-2xl border border-[#E3E1DA] bg-white p-4 shadow-2xs sm:p-5 dark:border-zinc-800 dark:bg-zinc-900">
         <div className="flex flex-col gap-1.5 border-b border-[#ECEAE3] pb-3.5 dark:border-zinc-800">
-          <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+          <div className="caudal-workspace-title flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
             <Home className="h-3.5 w-3.5 text-[#8C5A32] dark:text-[#D59B69]" aria-hidden="true" />
             <span>Inicio</span>
           </div>
@@ -319,7 +322,7 @@ export function ToolsHubView(props: ToolsHubViewProps) {
                 key={id}
                 type="button"
                 onClick={onClick}
-                className={`group relative flex min-h-[146px] flex-col justify-between gap-3 overflow-hidden rounded-xl border p-4 text-left transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md cursor-pointer ${cardClass}`}
+                className={`caudal-hub-card group relative flex min-h-[146px] flex-col justify-between gap-3 overflow-hidden rounded-xl border p-4 text-left transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md cursor-pointer ${cardClass}`}
               >
                 {/* Background watermark icon */}
                 <div className="pointer-events-none absolute -bottom-3 -right-3 flex items-center justify-center">
@@ -331,12 +334,12 @@ export function ToolsHubView(props: ToolsHubViewProps) {
                 </div>
 
                 <div className="relative z-10 flex items-center justify-between gap-2">
-                  <p className={`text-[10px] font-bold uppercase tracking-wider ${accentText}`}>
+                  <p className={`caudal-hub-accent text-[10px] font-bold uppercase tracking-wider ${accentText}`}>
                     {subtitle}
                   </p>
                   <ArrowRight
                     aria-hidden="true"
-                    className={`h-3.5 w-3.5 shrink-0 transition-transform duration-200 group-hover:translate-x-0.5 ${accentText}`}
+                    className={`caudal-hub-accent h-3.5 w-3.5 shrink-0 transition-transform duration-200 group-hover:translate-x-0.5 ${accentText}`}
                   />
                 </div>
 
@@ -353,7 +356,7 @@ export function ToolsHubView(props: ToolsHubViewProps) {
                   <span className="text-zinc-600 dark:text-zinc-400 tabular-nums">
                     {meta}
                   </span>
-                  <span className={accentText}>Abrir →</span>
+                  <span className={`caudal-hub-accent ${accentText}`}>Abrir →</span>
                 </div>
               </button>
             )

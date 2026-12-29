@@ -30,6 +30,7 @@ import {
   SaveTerminoTemplateOptions,
 } from './components/ClientsView';
 import { BlockingLoadingOverlay } from './components/BlockingLoadingOverlay';
+import { CaudalSidebar } from './components/CaudalSidebar';
 import { EditorPanel } from './components/EditorPanel';
 import { HistoryView, mergeProformaHistoryRecords } from './components/HistoryView';
 import { ImportFromSheetModal } from './components/ImportFromSheetModal';
@@ -194,6 +195,7 @@ import {
   replaceSavedProjectsCache,
   loadTerminosTemplatesCache,
   loadThemeMode,
+  loadUiThemePreset,
   normalizeProjectDirectoryList,
   registerSavedProject,
   saveActiveProformaConfirmed,
@@ -218,7 +220,9 @@ import {
   saveSheetShortcutUrls,
   saveTerminosTemplatesCache,
   saveThemeMode,
+  saveUiThemePreset,
   setNextConsecutivo,
+  UiThemePreset,
 } from './utils/storage';
 
 function isUntouchedLegacySampleDraft(draft: ProformaData): boolean {
@@ -640,7 +644,8 @@ function loadSessionNavMemory(): SessionNavMemory {
       parsed.lastDatabaseTab === 'clientes' ||
       parsed.lastDatabaseTab === 'proyectos' ||
       parsed.lastDatabaseTab === 'terminos' ||
-      parsed.lastDatabaseTab === 'especificaciones'
+      parsed.lastDatabaseTab === 'especificaciones' ||
+      parsed.lastDatabaseTab === 'modulacion'
         ? parsed.lastDatabaseTab
         : 'clientes';
     const lastProjectsSubView: ProjectsSubView =
@@ -894,6 +899,10 @@ export default function App() {
   const latestSplitPctRef = useRef(splitEditorPct);
   latestSplitPctRef.current = splitEditorPct;
   const [themeMode, setThemeMode] = useState<ThemeMode>(() => loadThemeMode());
+  const [uiTheme, setUiTheme] = useState<UiThemePreset>(() =>
+    loadUiThemePreset()
+  );
+  const [isCaudalSidebarOpen, setIsCaudalSidebarOpen] = useState(false);
   const [autoRefreshMinutes, setAutoRefreshMinutes] =
     useState<AutoRefreshMinutes>(() => loadAutoRefreshMinutes());
   const [isSendingToSheet, setIsSendingToSheet] = useState(false);
@@ -1288,9 +1297,22 @@ export default function App() {
   // Aplicar tema activo en <html> (claro, oscuro o escala de grises, sin afectar el documento PDF)
   useEffect(() => {
     const root = document.documentElement;
-    root.classList.toggle('dark', themeMode === 'dark');
+    const isDark = themeMode === 'dark';
+    root.classList.toggle('dark', isDark);
     root.classList.toggle('theme-grayscale', themeMode === 'grayscale');
+    root.setAttribute('data-dark', isDark ? 'true' : 'false');
   }, [themeMode]);
+
+  // Aplicar sistema visual no destructivo ("original" | "caudal") persistido en olmo_ui_theme
+  useEffect(() => {
+    const root = document.documentElement;
+    if (uiTheme === 'caudal') {
+      root.setAttribute('data-theme', 'caudal');
+    } else {
+      root.removeAttribute('data-theme');
+      setIsCaudalSidebarOpen(false);
+    }
+  }, [uiTheme]);
 
   // Exclusividad de acceso y bloqueo de Editor/Vista Previa sin proforma activa
   useEffect(() => {
@@ -5655,6 +5677,11 @@ export default function App() {
     saveThemeMode(next);
   };
 
+  const handleChangeUiTheme = useCallback((next: UiThemePreset) => {
+    setUiTheme(next);
+    saveUiThemePreset(next);
+  }, []);
+
   const handleSaveSheetShortcutUrls = useCallback((next: SheetShortcutUrls) => {
     setSheetShortcutUrls(next);
     saveSheetShortcutUrls(next);
@@ -5873,17 +5900,7 @@ export default function App() {
         };
       }
       if (activeToolModule === 'costo_modulacion') {
-        return {
-          ariaLabel: 'Sub-navegación de Costo Modulación',
-          items: [
-            {
-              id: 'costo-modulacion-main',
-              label: 'COSTO MODULACIÓN',
-              isActive: true,
-              onClick: () => {},
-            },
-          ],
-        };
+        return { ariaLabel: 'Navegación de módulo', items: [] };
       }
       return { ariaLabel: 'Navegación de módulo', items: [] };
     }
@@ -5986,6 +6003,16 @@ export default function App() {
             onClick: () =>
               setPendingDatabaseTab({
                 tab: 'especificaciones',
+                token: Date.now() + Math.random(),
+              }),
+          },
+          {
+            id: 'db-modulacion',
+            label: 'MODULACIÓN',
+            isActive: activeDatabaseTab === 'modulacion',
+            onClick: () =>
+              setPendingDatabaseTab({
+                tab: 'modulacion',
                 token: Date.now() + Math.random(),
               }),
           },
@@ -6373,8 +6400,42 @@ export default function App() {
     foregroundAranSyncCount,
   ]);
 
+  const isCaudalActive = uiTheme === 'caudal' && authState.isAuthenticated;
+
+  const caudalPageTitle = (() => {
+    if (activeSection === 'clients') return 'Base de Datos';
+    if (activeSection === 'history') return 'Proformas';
+    if (activeSection === 'editor') return 'Editor de Proforma';
+    if (activeSection === 'preview') return 'Vista Previa';
+    if (activeSection === 'integration') return 'Integración';
+    if (activeSection === 'tools' || activeSection === 'dashboard') {
+      if (activeToolModule === 'contracts') return 'Contratos';
+      if (activeToolModule === 'projects') return 'Control de Proyectos';
+      if (activeToolModule === 'stats') return 'Estadísticas y Control de Proformas';
+      if (activeToolModule === 'costo_modulacion') return 'Costo Modulación';
+      return 'Inicio';
+    }
+    return 'OLMO APP';
+  })();
+
+  const handleCaudalNavigateTool = (tool: ActiveToolModule) => {
+    setReturnOriginState(null);
+    setProformasNavContext(false);
+    if (tool === 'hub') {
+      handleGoHome();
+      return;
+    }
+    setActiveToolModule(tool);
+    setPendingToolsTarget({
+      tool,
+      token: Date.now() + Math.random(),
+    });
+    setActiveSection('tools');
+  };
+
   return (
     <div
+      id="olmo-app-shell"
       style={
         {
           '--olmo-header-h': `${stickyHeaderHeight}px`,
@@ -6386,6 +6447,46 @@ export default function App() {
       }
       className="min-h-screen bg-[#F3F2EE] text-zinc-900 transition-colors duration-150 dark:bg-zinc-950 dark:text-zinc-100"
     >
+      {isCaudalActive && (
+        <CaudalSidebar
+          isOpenMobile={isCaudalSidebarOpen}
+          onCloseMobile={() => setIsCaudalSidebarOpen(false)}
+          activeSection={activeSection}
+          activeToolModule={activeToolModule}
+          showIntegrationTab={showIntegrationTab}
+          activeActorName={activeActorName}
+          onOpenTeamAdmin={() => setShowTeamAdminModal(true)}
+          onLogoutLock={handleLogoutLock}
+          onNavigateHome={handleGoHome}
+          onNavigateDatabase={() => {
+            setProformasNavContext(false);
+            setPendingDatabaseTab({
+              tab: sessionNavRef.current.lastDatabaseTab,
+              token: Date.now() + Math.random(),
+            });
+            setActiveSection('clients');
+          }}
+          onNavigateProformas={() => {
+            setProformasNavContext(true);
+            const last = sessionNavRef.current.lastProformasSection;
+            const safeTarget =
+              !latestIsProformaConfirmedRef.current &&
+              (last === 'editor' || last === 'preview')
+                ? 'history'
+                : last;
+            setActiveSection(safeTarget);
+          }}
+          onNavigateTool={handleCaudalNavigateTool}
+          onNavigateIntegration={() => {
+            setReturnOriginState(captureCurrentReturnOrigin());
+            setShowIntegrationTab(true);
+            saveIntegrationTabEnabled(true);
+            setActiveSection('integration');
+          }}
+        />
+      )}
+
+      <div className={isCaudalActive ? 'lg:pl-[252px]' : undefined}>
       <TopBar
         activeSection={activeSection}
         onSelectSection={handleSelectSection}
@@ -6436,9 +6537,19 @@ export default function App() {
         onLogoutLock={handleLogoutLock}
         activeActorName={activeActorName}
         onOpenTeamAdmin={() => setShowTeamAdminModal(true)}
+        uiTheme={uiTheme}
+        onChangeUiTheme={handleChangeUiTheme}
+        onOpenCaudalSidebar={() => setIsCaudalSidebarOpen(true)}
+        caudalPageTitle={caudalPageTitle}
       />
 
-      <main className="mx-auto max-w-[1440px] px-4 py-5 sm:px-6">
+      <main
+        className={
+          isCaudalActive
+            ? 'w-full px-4 py-5 sm:px-6'
+            : 'mx-auto max-w-[1440px] px-4 py-5 sm:px-6'
+        }
+      >
         {/* Desglose superior sticky siempre visible en todas las pestañas excepto ACCESO e INTEGRACIÓN */}
         {shouldShowWorkingBar && (
           <section
@@ -7082,6 +7193,15 @@ export default function App() {
                 });
                 setActiveSection('clients');
               }}
+              onGoToDatabaseModulacion={() => {
+                setReturnOriginState(captureCurrentReturnOrigin());
+                setProformasNavContext(false);
+                setPendingDatabaseTab({
+                  tab: 'modulacion',
+                  token: Date.now() + Math.random(),
+                });
+                setActiveSection('clients');
+              }}
               onGoToEditor={() => {
                 setReturnOriginState(captureCurrentReturnOrigin());
                 handleSelectSection('editor');
@@ -7188,6 +7308,7 @@ export default function App() {
             />
           )}
       </main>
+      </div>
 
       {showNewQuoteConfirm && (
         <div

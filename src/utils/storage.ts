@@ -925,6 +925,30 @@ export function saveThemeMode(mode: ThemeMode): void {
   }
 }
 
+export type UiThemePreset = 'original' | 'caudal';
+
+const UI_THEME_STORAGE_KEY = 'olmo_ui_theme';
+
+export function loadUiThemePreset(): UiThemePreset {
+  try {
+    const raw = localStorage.getItem(UI_THEME_STORAGE_KEY);
+    if (raw === 'caudal' || raw === 'original') {
+      return raw;
+    }
+    return 'caudal';
+  } catch {
+    return 'caudal';
+  }
+}
+
+export function saveUiThemePreset(preset: UiThemePreset): void {
+  try {
+    localStorage.setItem(UI_THEME_STORAGE_KEY, preset);
+  } catch {
+    // ignore
+  }
+}
+
 export function loadTerminosTemplatesCache(): TerminoTemplate[] {
   try {
     const raw = localStorage.getItem(KEYS.TERMINOS_TEMPLATES_CACHE);

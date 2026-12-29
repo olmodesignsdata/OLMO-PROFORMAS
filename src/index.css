@@ -98,6 +98,186 @@
     filter: grayscale(100%);
   }
 
+  /* =========================================================================
+     Sistema visual "Caudal" (NO destructivo: solo activo con data-theme="caudal")
+     No afecta el tema "original" ni la impresión / exportación a PDF.
+     ========================================================================= */
+  html[data-theme="caudal"] {
+    --caudal-bg: #ffffff;
+    --caudal-surface: #ffffff;
+    --caudal-surface-subtle: #f9fafb;
+    --caudal-sidebar-bg: #fafafa;
+    --caudal-border: #e5e7eb;
+    --caudal-border-strong: #d1d5db;
+    --caudal-text: #0f172a;
+    --caudal-text-muted: #475569;
+    --caudal-accent: #047857;
+    --caudal-accent-hover: #065f46;
+    --caudal-accent-soft: #ecfdf5;
+    --caudal-accent-soft-border: #a7f3d0;
+    --caudal-accent-soft-text: #065f46;
+    --caudal-kpi-font: Arial, "Helvetica Neue", sans-serif;
+  }
+
+  html[data-theme="caudal"][data-dark="true"] {
+    --caudal-bg: #0b0f0e;
+    --caudal-surface: #111615;
+    --caudal-surface-subtle: #161c1a;
+    --caudal-sidebar-bg: #0d1210;
+    --caudal-border: #1f2926;
+    --caudal-border-strong: #2e3d38;
+    --caudal-text: #f3f6f5;
+    --caudal-text-muted: #9caea8;
+    --caudal-accent: #10b981;
+    --caudal-accent-hover: #34d399;
+    --caudal-accent-soft: rgba(16, 185, 129, 0.14);
+    --caudal-accent-soft-border: rgba(16, 185, 129, 0.35);
+    --caudal-accent-soft-text: #6ee7b7;
+  }
+
+  html[data-theme="caudal"] body,
+  html[data-theme="caudal"] #olmo-app-shell {
+    background-color: var(--caudal-bg);
+    color: var(--caudal-text);
+  }
+
+  html[data-theme="caudal"] #caudal-sidebar {
+    background-color: var(--caudal-sidebar-bg);
+    border-color: var(--caudal-border);
+    color: var(--caudal-text);
+  }
+
+  html[data-theme="caudal"] #app-topbar-header {
+    background-color: var(--caudal-surface);
+    border-bottom: 1px solid var(--caudal-border);
+    box-shadow: none;
+    backdrop-filter: none;
+  }
+
+  html[data-theme="caudal"] #app-topbar-header .caudal-topbar-subbar {
+    background-color: var(--caudal-surface-subtle);
+    border-top: 1px solid var(--caudal-border);
+  }
+
+  html[data-theme="caudal"] main {
+    max-width: none;
+    width: 100%;
+  }
+
+  /* Superficies y tarjetas planas con borde gris tenue, sin sombras cargadas */
+  html[data-theme="caudal"] main section:not(.proforma-sheet) {
+    background-color: var(--caudal-surface);
+    border: 1px solid var(--caudal-border);
+    box-shadow: none;
+    border-radius: 0.75rem;
+  }
+
+  /* Botones de módulos en Inicio (ToolsHub) con estética limpia Caudal */
+  html[data-theme="caudal"] main .caudal-hub-card {
+    background-color: var(--caudal-surface);
+    border: 1px solid var(--caudal-border);
+    box-shadow: none;
+    transform: none;
+  }
+
+  html[data-theme="caudal"] main .caudal-hub-card:hover {
+    border-color: var(--caudal-accent);
+    background-color: var(--caudal-accent-soft);
+    box-shadow: none;
+    transform: none;
+  }
+
+  html[data-theme="caudal"] main .caudal-hub-card .caudal-hub-accent {
+    color: var(--caudal-accent-soft-text);
+  }
+
+  /* Encabezados y filas de tabla más limpios y compactos (sin alterar lógica) */
+  html[data-theme="caudal"] main table:not(.proforma-sheet table) {
+    border-color: var(--caudal-border);
+  }
+
+  html[data-theme="caudal"] main table:not(.proforma-sheet table) thead {
+    background-color: var(--caudal-surface-subtle);
+    border-bottom: 1px solid var(--caudal-border);
+    color: var(--caudal-text-muted);
+  }
+
+  html[data-theme="caudal"] main table:not(.proforma-sheet table) tbody tr {
+    border-color: var(--caudal-border);
+  }
+
+  /* Controles de formulario y botones con foco verde esmeralda */
+  html[data-theme="caudal"] :is(button, a, input, select, textarea):focus-visible {
+    outline: 2px solid var(--caudal-accent);
+    outline-offset: 2px;
+  }
+
+  /* Barra inferior sticky en Costo Modulación y modales con superficie limpia */
+  html[data-theme="caudal"] main section.sticky.bottom-3 {
+    background-color: var(--caudal-surface);
+    border: 1px solid var(--caudal-border);
+    box-shadow: 0 -1px 0 var(--caudal-border);
+    backdrop-filter: none;
+  }
+
+  html[data-theme="caudal"] [role="dialog"] > div {
+    border: 1px solid var(--caudal-border);
+    box-shadow: 0 12px 32px rgba(15, 23, 42, 0.14);
+  }
+
+  /* Botones primarios oscuros adoptan acento esmeralda/bosque en Caudal */
+  html[data-theme="caudal"] main button.bg-\[\#1A1A1A\] {
+    background-color: var(--caudal-accent);
+    color: #ffffff;
+    border: 1px solid var(--caudal-accent);
+    box-shadow: none;
+  }
+
+  html[data-theme="caudal"] main button.bg-\[\#1A1A1A\]:hover:not(:disabled) {
+    background-color: var(--caudal-accent-hover);
+    border-color: var(--caudal-accent-hover);
+  }
+
+  html[data-theme="caudal"][data-dark="true"] main button.bg-\[\#1A1A1A\],
+  html[data-theme="caudal"][data-dark="true"] main button.dark\:bg-\[\#C68B59\] {
+    background-color: var(--caudal-accent);
+    border-color: var(--caudal-accent);
+    color: #052e16;
+  }
+
+  html[data-theme="caudal"][data-dark="true"] main button.bg-\[\#1A1A1A\]:hover:not(:disabled),
+  html[data-theme="caudal"][data-dark="true"] main button.dark\:bg-\[\#C68B59\]:hover:not(:disabled) {
+    background-color: var(--caudal-accent-hover);
+    border-color: var(--caudal-accent-hover);
+  }
+
+  /* Enfoque limpio en tarjetas de selección de la sub-barra Caudal */
+  html[data-theme="caudal"] #app-topbar-header .caudal-subnav-active {
+    background-color: var(--caudal-accent-soft);
+    color: var(--caudal-accent-soft-text);
+    box-shadow: none;
+  }
+
+  html[data-theme="caudal"] #app-topbar-header .caudal-subnav-indicator {
+    background-color: var(--caudal-accent);
+  }
+
+  /* Tipografía limpia y tabular para KPIs, totales y montos */
+  .caudal-kpi-num {
+    font-family: Arial, "Helvetica Neue", sans-serif;
+    font-variant-numeric: tabular-nums;
+  }
+
+  html[data-theme="caudal"] .caudal-kpi-num {
+    font-family: var(--caudal-kpi-font);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Evitar título duplicado en área de trabajo cuando la barra superior Caudal ya lo muestra */
+  html[data-theme="caudal"] .caudal-workspace-title {
+    display: none;
+  }
+
 }
 
 /* Estilos de impresión nativa para respaldo con window.print() */

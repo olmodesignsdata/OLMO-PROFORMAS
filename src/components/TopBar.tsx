@@ -19,7 +19,9 @@ import {
   Loader2,
   Lock,
   LogOut,
+  Menu,
   Moon,
+  PanelLeft,
   Plus,
   Redo2,
   SlidersHorizontal,
@@ -37,6 +39,7 @@ import {
   ThemeMode,
 } from '../types/proforma';
 import { getConnectionButtonClasses } from '../utils/connectionStyles';
+import { UiThemePreset } from '../utils/storage';
 import { OlmoAppBrand } from './OlmoAppBrand';
 import { PdfIcon } from './PdfIcon';
 
@@ -96,6 +99,10 @@ interface TopBarProps {
   onLogoutLock?: () => void;
   activeActorName?: string;
   onOpenTeamAdmin?: () => void;
+  uiTheme?: UiThemePreset;
+  onChangeUiTheme?: (preset: UiThemePreset) => void;
+  onOpenCaudalSidebar?: () => void;
+  caudalPageTitle?: string;
 }
 
 export function TopBar({
@@ -139,6 +146,10 @@ export function TopBar({
   onLogoutLock,
   activeActorName,
   onOpenTeamAdmin,
+  uiTheme = 'original',
+  onChangeUiTheme,
+  onOpenCaudalSidebar,
+  caudalPageTitle,
 }: TopBarProps) {
   const [showNotifPanel, setShowNotifPanel] = useState(false);
   const [showReminderForm, setShowReminderForm] = useState(false);
@@ -250,7 +261,32 @@ export function TopBar({
       className="no-print sticky top-0 z-30 border-b border-[#E3E1DA] bg-white/95 shadow-[0_1px_2px_rgba(24,24,27,0.03)] backdrop-blur-md transition-colors duration-150 dark:border-zinc-800 dark:bg-zinc-900/95 dark:shadow-none"
     >
       {/* Fila 1: Cabecera principal (OLMO APP + INICIO destacado a la izquierda, utilidades a la derecha) */}
-      <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-4 px-4 py-2.5 sm:px-6">
+      <div
+        className={`mx-auto flex items-center justify-between gap-4 px-4 sm:px-6 ${
+          uiTheme === 'caudal'
+            ? 'h-14 max-w-none'
+            : 'max-w-[1440px] py-2.5'
+        }`}
+      >
+        {uiTheme === 'caudal' && isAuthenticated ? (
+          <div className="flex min-w-0 items-center gap-2.5">
+            {onOpenCaudalSidebar && (
+              <button
+                type="button"
+                onClick={onOpenCaudalSidebar}
+                aria-label="Abrir menú lateral"
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800 lg:hidden cursor-pointer"
+              >
+                <Menu className="h-4 w-4" aria-hidden="true" />
+              </button>
+            )}
+            <div className="min-w-0">
+              <p className="truncate font-display text-sm font-semibold text-slate-900 dark:text-zinc-100">
+                {caudalPageTitle || 'Inicio'}
+              </p>
+            </div>
+          </div>
+        ) : (
         <div className="flex items-center gap-3 shrink-0">
           <button
             type="button"
@@ -295,6 +331,7 @@ export function TopBar({
             </>
           )}
         </div>
+        )}
 
         {/* Zona derecha: Volver a origen + Campana de notificaciones + Deshacer/Rehacer + Menú Archivo + Bloquear (solo autenticado) */}
         {isAuthenticated && (
@@ -961,6 +998,54 @@ export function TopBar({
                   </>
                 )}
 
+                {/* Selector de estilo visual Original / Caudal (NO destructivo) */}
+                {onChangeUiTheme && (
+                  <div className="mt-1.5 border-t border-[#E5E4DF] px-2 pt-2 pb-1 dark:border-zinc-800">
+                    <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-zinc-700 dark:text-zinc-300">
+                      <span className="inline-flex items-center gap-1.5">
+                        <PanelLeft
+                          className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400"
+                          aria-hidden="true"
+                        />
+                        <span>Estilo de interfaz</span>
+                      </span>
+                      <span className="text-[10px] font-normal text-zinc-500 dark:text-zinc-400">
+                        Reversible
+                      </span>
+                    </div>
+                    <div
+                      role="group"
+                      aria-label="Seleccionar estilo de interfaz"
+                      className="mt-1.5 grid grid-cols-2 gap-1 rounded-lg border border-[#DCDAD3] bg-[#FAF9F6] p-0.5 dark:border-zinc-700 dark:bg-zinc-800"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => onChangeUiTheme('original')}
+                        aria-pressed={uiTheme === 'original'}
+                        className={`rounded-md px-2 py-1.5 text-[11px] font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                          uiTheme === 'original'
+                            ? 'bg-white text-zinc-900 shadow-xs dark:bg-zinc-950 dark:text-zinc-100'
+                            : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
+                        }`}
+                      >
+                        Clásico / Original
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onChangeUiTheme('caudal')}
+                        aria-pressed={uiTheme === 'caudal'}
+                        className={`rounded-md px-2 py-1.5 text-[11px] font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                          uiTheme === 'caudal'
+                            ? 'bg-emerald-700 text-white shadow-xs dark:bg-emerald-500 dark:text-emerald-950'
+                            : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
+                        }`}
+                      >
+                        Caudal
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 {/* Alternancia de Tema (Claro / Oscuro / Escala de grises / Personalizable) dentro de Archivo */}
                 <div className="mt-1.5 border-t border-[#E5E4DF] px-2 pt-2 pb-1 dark:border-zinc-800">
                   <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-zinc-700 dark:text-zinc-300">
@@ -1117,10 +1202,12 @@ export function TopBar({
 
       {/* Fila 2: Sub-barra contextual condicional (oculta cuando se está en Inicio) */}
       {isAuthenticated && secondaryNavItems.length > 0 && (
-        <div className="border-t border-[#ECEAE3] bg-[#FAF9F6] transition-colors duration-150 dark:border-zinc-800 dark:bg-zinc-950/75">
+        <div className="caudal-topbar-subbar border-t border-[#ECEAE3] bg-[#FAF9F6] transition-colors duration-150 dark:border-zinc-800 dark:bg-zinc-950/75">
           <nav
             aria-label={secondaryNavAriaLabel}
-            className="mx-auto flex max-w-[1440px] flex-nowrap items-center gap-1 overflow-x-auto overflow-y-hidden px-4 py-1.5 sm:gap-1.5 sm:px-6"
+            className={`mx-auto flex flex-nowrap items-center gap-1 overflow-x-auto overflow-y-hidden px-4 py-1.5 sm:gap-1.5 sm:px-6 ${
+              uiTheme === 'caudal' ? 'max-w-none' : 'max-w-[1440px]'
+            }`}
           >
             {secondaryNavItems.map((item) => (
               <button
@@ -1132,7 +1219,7 @@ export function TopBar({
                 title={item.title ?? item.label}
                 className={`relative inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-xs leading-tight tracking-wide whitespace-nowrap shrink-0 transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8C5A32] cursor-pointer ${
                   item.isActive
-                    ? 'bg-white font-semibold text-zinc-900 shadow-[0_1px_2px_rgba(24,24,27,0.06)] dark:bg-zinc-800 dark:text-zinc-100'
+                    ? 'caudal-subnav-active bg-white font-semibold text-zinc-900 shadow-[0_1px_2px_rgba(24,24,27,0.06)] dark:bg-zinc-800 dark:text-zinc-100'
                     : item.isLocked
                       ? 'font-medium text-zinc-400 hover:bg-zinc-100/80 hover:text-zinc-600 dark:text-zinc-500 dark:hover:bg-zinc-800/50 dark:hover:text-zinc-300'
                       : 'font-medium text-zinc-600 hover:bg-white/80 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800/60 dark:hover:text-zinc-100'
@@ -1156,7 +1243,7 @@ export function TopBar({
                 {item.isActive && (
                   <span
                     aria-hidden="true"
-                    className="pointer-events-none absolute inset-x-1.5 bottom-0 h-[2px] rounded-full bg-[#8C5A32] dark:bg-[#C68B59]"
+                    className="caudal-subnav-indicator pointer-events-none absolute inset-x-1.5 bottom-0 h-[2px] rounded-full bg-[#8C5A32] dark:bg-[#C68B59]"
                   />
                 )}
               </button>

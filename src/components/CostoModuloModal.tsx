@@ -13,11 +13,18 @@ import {
 import { ChangeEvent, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CategoriaModulo,
-  CATEGORIA_MODULO_OPTIONS,
   CostoModuloRecord,
-  DEFAULT_CATEGORIA_MODULO,
+  HierarchyNode,
   ModuloComponente,
 } from '../types/proforma';
+import {
+  DEFAULT_HIERARCHY_NODES,
+  getNivel1Options,
+  getNivel2Options,
+  getNivel3Options,
+  inferCategoriaFromNivel1,
+  resolveModuleHierarchyPath,
+} from '../utils/modulacionHierarchy';
 import {
   DEFAULT_FACTOR_MODULACION,
   DEFAULT_LINEA_MODULACION,
@@ -48,6 +55,7 @@ interface CostoModuloModalProps {
   initialModulo: CostoModuloRecord;
   availableLineas: string[];
   existingFamilias: CostoFamiliaOption[];
+  hierarchyNodes?: HierarchyNode[];
   driveFolderImages?: DriveFolderImageOption[];
   importMeta?: {
     sourceFileName: string;
@@ -82,6 +90,7 @@ export function CostoModuloModal({
   initialModulo,
   availableLineas,
   existingFamilias,
+  hierarchyNodes = DEFAULT_HIERARCHY_NODES,
   driveFolderImages = [],
   importMeta,
   isSaving,
@@ -95,9 +104,16 @@ export function CostoModuloModal({
   const [lineaSelect, setLineaSelect] = useState(
     initialModulo.linea || DEFAULT_LINEA_MODULACION
   );
-  const [categoriaModulo, setCategoriaModulo] = useState<CategoriaModulo>(() =>
-    normalizeCategoriaModulo(initialModulo.categoriaModulo)
+  const initialPath = useMemo(
+    () => resolveModuleHierarchyPath(initialModulo, hierarchyNodes),
+    [initialModulo, hierarchyNodes]
   );
+  const [categoriaModulo, setCategoriaModulo] = useState<CategoriaModulo>(
+    initialPath.categoriaBase
+  );
+  const [nivel1, setNivel1] = useState<string>(initialPath.nivel1);
+  const [nivel2, setNivel2] = useState<string>(initialPath.nivel2 ?? '');
+  const [nivel3, setNivel3] = useState<string>(initialPath.nivel3 ?? '');
   const [isCustomLinea, setIsCustomLinea] = useState(false);
   const [customLineaInput, setCustomLineaInput] = useState('');
   const [importeNeto, setImporteNeto] = useState(
@@ -152,7 +168,11 @@ export function CostoModuloModal({
       initialModulo.linea || DEFAULT_LINEA_MODULACION
     );
     setLineaSelect(initLinea);
-    setCategoriaModulo(normalizeCategoriaModulo(initialModulo.categoriaModulo));
+    const resolvedPath = resolveModuleHierarchyPath(initialModulo, hierarchyNodes);
+    setNivel1(resolvedPath.nivel1);
+    setNivel2(resolvedPath.nivel2 ?? '');
+    setNivel3(resolvedPath.nivel3 ?? '');
+    setCategoriaModulo(resolvedPath.categoriaBase);
     setIsCustomLinea(false);
     setCustomLineaInput('');
     setImporteNeto(String(initialModulo.importeNeto ?? 0));
@@ -187,7 +207,7 @@ export function CostoModuloModal({
           }
     );
     setLocalError(null);
-  }, [isOpen, initialModulo]);
+  }, [isOpen, initialModulo, hierarchyNodes]);
 
   // Automatically look up <CODIGO>.jpg / .png in Drive whenever modal loads without an image or CODIGO changes
   useEffect(() => {
@@ -417,13 +437,21 @@ export function CostoModuloModal({
     const fechaCreacion =
       initialModulo.fechaCreacion?.trim() || new Date().toISOString();
 
+    const inferredCategoria = inferCategoriaFromNivel1(
+      nivel1,
+      normalizeCategoriaModulo(categoriaModulo)
+    );
+
     await onSave({
       ...initialModulo,
       idModulo:
         initialModulo.idModulo ||
         `MOD-${cleanCodigo.replace(/[^A-Z0-9_-]/gi, '')}-${Date.now().toString(36).toUpperCase().slice(-5)}`,
       linea: resolvedLinea,
-      categoriaModulo: categoriaModulo || DEFAULT_CATEGORIA_MODULO,
+      categoriaModulo: inferredCategoria,
+      nivel1: nivel1.trim() || undefined,
+      nivel2: nivel2.trim() || undefined,
+      nivel3: nivel3.trim() || undefined,
       codigo: cleanCodigo,
       dimensiones: dimensiones.trim() || undefined,
       descripcion: cleanDesc || cleanCodigo,
@@ -547,78 +575,156 @@ export function CostoModuloModal({
                 />
               </div>
 
-              {/* Jerarquía: Línea + Categoría */}
-              <div className="grid grid-cols-1 gap-3 rounded-xl border border-[#E5E4DF] bg-[#FAF9F6] p-3 sm:grid-cols-2 dark:border-zinc-800 dark:bg-zinc-800/40">
-                <div>
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <label className="text-[11px] font-semibold uppercase tracking-wide text-zinc-600 dark:text-zinc-400">
-                      Línea *
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsCustomLinea((prev) => !prev);
-                        setCustomLineaInput('');
-                      }}
-                      className="text-[11px] font-semibold text-[#8C5A32] hover:underline dark:text-[#D59B69] cursor-pointer"
-                    >
-                      {isCustomLinea ? 'Usar existente' : '+ Nueva línea'}
-                    </button>
-                  </div>
-                  {isCustomLinea ? (
-                    <div className="mt-2 space-y-1">
-                      <input
-                        type="text"
-                        value={customLineaInput}
-                        onChange={(e) => setCustomLineaInput(e.target.value)}
-                        placeholder="Ej. LAB13_LACA"
-                        className="w-full rounded-lg border border-[#DCDAD3] bg-white px-3 py-2 text-xs text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
-                      />
-                      <p className="text-[10.5px] text-zinc-500 dark:text-zinc-400">
-                        Pestaña:{' '}
-                        <strong className="font-mono">{resolvedLinea}</strong>
-                      </p>
+              {/* Jerarquía en cascada: Línea + Nivel 1 -> Nivel 2 -> Nivel 3 */}
+              <div className="space-y-3 rounded-xl border border-[#E5E4DF] bg-[#FAF9F6] p-3 dark:border-zinc-800 dark:bg-zinc-800/40">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label className="text-[11px] font-semibold uppercase tracking-wide text-zinc-600 dark:text-zinc-400">
+                        Línea *
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsCustomLinea((prev) => !prev);
+                          setCustomLineaInput('');
+                        }}
+                        className="text-[11px] font-semibold text-[#8C5A32] hover:underline dark:text-[#D59B69] cursor-pointer"
+                      >
+                        {isCustomLinea ? 'Usar existente' : '+ Nueva línea'}
+                      </button>
                     </div>
-                  ) : (
-                    <select
-                      value={lineaSelect}
-                      onChange={(e) => setLineaSelect(e.target.value)}
-                      className="mt-2 w-full rounded-lg border border-[#DCDAD3] bg-white px-3 py-2 text-xs font-medium text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                    {isCustomLinea ? (
+                      <div className="mt-1.5 space-y-1">
+                        <input
+                          type="text"
+                          value={customLineaInput}
+                          onChange={(e) => setCustomLineaInput(e.target.value)}
+                          placeholder="Ej. LAB13_LACA"
+                          className="w-full rounded-lg border border-[#DCDAD3] bg-white px-3 py-2 text-xs text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                        />
+                        <p className="text-[10.5px] text-zinc-500 dark:text-zinc-400">
+                          Pestaña:{' '}
+                          <strong className="font-mono">{resolvedLinea}</strong>
+                        </p>
+                      </div>
+                    ) : (
+                      <select
+                        value={lineaSelect}
+                        onChange={(e) => setLineaSelect(e.target.value)}
+                        className="mt-1.5 w-full rounded-lg border border-[#DCDAD3] bg-white px-3 py-2 text-xs font-medium text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                      >
+                        {mergedLineas.map((l) => (
+                          <option key={l} value={l}>
+                            {l}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="costo-modulo-nivel1"
+                      className="block text-[11px] font-semibold uppercase tracking-wide text-zinc-600 dark:text-zinc-400"
                     >
-                      {mergedLineas.map((l) => (
-                        <option key={l} value={l}>
-                          {l}
+                      Grupo principal *
+                    </label>
+                    <select
+                      id="costo-modulo-nivel1"
+                      value={nivel1}
+                      onChange={(e) => {
+                        const nextN1 = e.target.value;
+                        setNivel1(nextN1);
+                        setNivel2('');
+                        setNivel3('');
+                        const match = getNivel1Options(hierarchyNodes).find(
+                          (n) => n.label === nextN1
+                        );
+                        setCategoriaModulo(
+                          match?.categoriaBase ?? inferCategoriaFromNivel1(nextN1)
+                        );
+                      }}
+                      className="mt-1.5 w-full rounded-lg border border-[#DCDAD3] bg-white px-3 py-2 text-xs font-medium text-zinc-900 focus:border-emerald-700 focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                    >
+                      {getNivel1Options(hierarchyNodes).map((n) => (
+                        <option key={n.id} value={n.label}>
+                          {n.label}
                         </option>
                       ))}
+                      {nivel1 &&
+                        !getNivel1Options(hierarchyNodes).some(
+                          (n) => n.label === nivel1
+                        ) && (
+                          <option value={nivel1}>{nivel1}</option>
+                        )}
                     </select>
-                  )}
+                  </div>
                 </div>
 
-                <div>
-                  <label
-                    htmlFor="costo-modulo-categoria"
-                    className="block text-[11px] font-semibold uppercase tracking-wide text-zinc-600 dark:text-zinc-400"
-                  >
-                    Categoría *
-                  </label>
-                  <select
-                    id="costo-modulo-categoria"
-                    value={categoriaModulo}
-                    onChange={(e) =>
-                      setCategoriaModulo(normalizeCategoriaModulo(e.target.value))
-                    }
-                    className="mt-2 w-full rounded-lg border border-[#DCDAD3] bg-white px-3 py-2 text-xs font-medium text-zinc-900 focus:border-cyan-700 focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
-                  >
-                    {CATEGORIA_MODULO_OPTIONS.map((cat) => (
-                      <option key={cat} value={cat}>
-                        {cat}
-                      </option>
-                    ))}
-                  </select>
-                  <p className="mt-1 text-[10.5px] text-zinc-500 dark:text-zinc-400">
-                    Nivel 2 dentro de {resolvedLinea}.
-                  </p>
-                </div>
+                {(() => {
+                  const n2Options = getNivel2Options(hierarchyNodes, nivel1);
+                  const n3Options = getNivel3Options(hierarchyNodes, nivel1, nivel2);
+                  return (
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <div>
+                        <label
+                          htmlFor="costo-modulo-nivel2"
+                          className="block text-[11px] font-semibold uppercase tracking-wide text-zinc-600 dark:text-zinc-400"
+                        >
+                          Subgrupo
+                        </label>
+                        <select
+                          id="costo-modulo-nivel2"
+                          value={nivel2}
+                          onChange={(e) => {
+                            setNivel2(e.target.value);
+                            setNivel3('');
+                          }}
+                          className="mt-1.5 w-full rounded-lg border border-[#DCDAD3] bg-white px-3 py-2 text-xs font-medium text-zinc-900 focus:border-emerald-700 focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                        >
+                          <option value="">— Sin subgrupo —</option>
+                          {n2Options.map((n) => (
+                            <option key={n.id} value={n.label}>
+                              {n.label}
+                            </option>
+                          ))}
+                          {nivel2 &&
+                            !n2Options.some((n) => n.label === nivel2) && (
+                              <option value={nivel2}>{nivel2}</option>
+                            )}
+                        </select>
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor="costo-modulo-nivel3"
+                          className="block text-[11px] font-semibold uppercase tracking-wide text-zinc-600 dark:text-zinc-400"
+                        >
+                          Subnivel
+                        </label>
+                        <select
+                          id="costo-modulo-nivel3"
+                          value={nivel3}
+                          disabled={!nivel2}
+                          onChange={(e) => setNivel3(e.target.value)}
+                          className="mt-1.5 w-full rounded-lg border border-[#DCDAD3] bg-white px-3 py-2 text-xs font-medium text-zinc-900 focus:border-emerald-700 focus:outline-none disabled:cursor-not-allowed disabled:bg-zinc-100 disabled:text-zinc-400 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:disabled:bg-zinc-800/70"
+                        >
+                          <option value="">— Sin subnivel —</option>
+                          {n3Options.map((n) => (
+                            <option key={n.id} value={n.label}>
+                              {n.label}
+                            </option>
+                          ))}
+                          {nivel3 &&
+                            !n3Options.some((n) => n.label === nivel3) && (
+                              <option value={nivel3}>{nivel3}</option>
+                            )}
+                        </select>
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
 
             </div>

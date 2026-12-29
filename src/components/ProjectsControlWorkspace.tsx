@@ -885,13 +885,13 @@ export function ProjectsControlWorkspace({
       <section className="rounded-xl border border-[#E3E1DA] bg-white p-5 shadow-2xs dark:border-zinc-800 dark:bg-zinc-900">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="space-y-1">
-            <div className="flex items-center gap-2">
+            <div className="caudal-workspace-title flex items-center gap-2">
               <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#8C5A32] dark:text-[#D59B69]">
                 <FolderKanban className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Control de Proyectos</span>
               </span>
             </div>
-            <h1 className="font-display text-xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
+            <h1 className="caudal-workspace-title font-display text-xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
               Control Operativo de Proyectos
             </h1>
             <p className="w-full max-w-none text-xs leading-snug text-zinc-600 dark:text-zinc-400">

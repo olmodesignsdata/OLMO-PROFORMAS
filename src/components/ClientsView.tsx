@@ -44,6 +44,7 @@ import {
   fetchAndParseGoogleSheetClients,
   SpreadsheetSheetNotFoundError,
 } from '../utils/googleSheets';
+import { CostoModulacionWorkspace } from './CostoModulacionWorkspace';
 import { DatabaseProjectsPanel } from './DatabaseProjectsPanel';
 import { GoogleSheetShortcutButton } from './GoogleSheetShortcutButton';
 
@@ -75,7 +76,8 @@ export type DatabaseSectionTab =
   | 'clientes'
   | 'proyectos'
   | 'terminos'
-  | 'especificaciones';
+  | 'especificaciones'
+  | 'modulacion';
 
 interface ClientsViewProps {
   clients: SavedClient[];
@@ -1840,6 +1842,17 @@ export function ClientsView({
           onProjectsChange={(next) => onProjectsChange?.(next)}
           onNotify={(text, isError) => onNotify?.(text, isError)}
           onOpenProjectInControl={onOpenProjectInControl}
+        />
+      )}
+
+      {/* ==================================================================
+          BLOQUE: MODULACIÓN (CATÁLOGO COSTO_MODULACION)
+          ================================================================== */}
+      {activeBlock === 'modulacion' && (
+        <CostoModulacionWorkspace
+          mode="catalog"
+          onBackToHub={() => setActiveBlock('clientes')}
+          onNotify={(text, isError) => onNotify?.(text, isError)}
         />
       )}
 

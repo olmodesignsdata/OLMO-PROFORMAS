@@ -571,11 +571,11 @@ export function ContractsWorkspace({
               className="h-4 w-4 shrink-0 text-[#8C5A32] dark:text-[#D59B69]"
               aria-hidden="true"
             />
-            <h1 className="font-display truncate text-sm font-bold text-zinc-900 dark:text-zinc-100">
+            <h1 className="caudal-workspace-title font-display truncate text-sm font-bold text-zinc-900 dark:text-zinc-100">
               Contratos
             </h1>
-            <span className="text-zinc-300 dark:text-zinc-700">·</span>
-            <span className="font-mono text-xs font-semibold tabular-nums text-[#8C5A32] dark:text-[#D59B69]">
+            <span className="caudal-workspace-title text-zinc-300 dark:text-zinc-700">·</span>
+            <span className="caudal-kpi-num text-xs font-semibold text-[#8C5A32] dark:text-[#D59B69]">
               {contract.codigoContrato || 'CTO-001'}
             </span>
           </div>

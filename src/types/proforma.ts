@@ -745,10 +745,28 @@ export type CategoriaModulo = (typeof CATEGORIA_MODULO_OPTIONS)[number];
 
 export const DEFAULT_CATEGORIA_MODULO: CategoriaModulo = 'Módulos bajos';
 
+export interface HierarchyNode {
+  id: string;
+  label: string;
+  level: 1 | 2 | 3;
+  parentId?: string;
+  order: number;
+  categoriaBase?: CategoriaModulo;
+}
+
+export interface ModulacionHierarchyConfig {
+  version: number;
+  updatedAt: string;
+  nodes: HierarchyNode[];
+}
+
 export interface CostoModuloRecord {
   idModulo: string;
   linea: string;
   categoriaModulo?: CategoriaModulo;
+  nivel1?: string;
+  nivel2?: string;
+  nivel3?: string;
   codigo: string;
   dimensiones?: string;
   descripcion: string;

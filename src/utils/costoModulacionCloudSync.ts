@@ -6,7 +6,14 @@ import {
   CostoModuloRecord,
   DEFAULT_CATEGORIA_MODULO,
   ModuloComponente,
+  ModulacionHierarchyConfig,
 } from '../types/proforma';
+import {
+  createHierarchyConfigRecord,
+  extractHierarchyConfigFromRawRow,
+  inferCategoriaFromNivel1,
+  isHierarchyConfigRawRow,
+} from './modulacionHierarchy';
 import {
   DEFAULT_FACTOR_MODULACION,
   DEFAULT_LINEA_MODULACION,
@@ -27,6 +34,7 @@ export { COSTO_MODULACION_WEBAPP_URL };
 export interface CostoCatalogResult {
   lineas: string[];
   modulos: CostoModuloRecord[];
+  hierarchyConfig?: ModulacionHierarchyConfig | null;
 }
 
 export interface CostoMutationResult {
@@ -409,11 +417,41 @@ function mapRawRowToModulo(
     moduloJson?.categoria_modulo,
     moduloJson?.categoria
   );
+  const nivel1Raw = firstNonEmptyString(
+    raw.nivel1,
+    raw.Nivel_1,
+    raw.nivel_1,
+    moduloJson?.nivel1,
+    moduloJson?.Nivel_1,
+    moduloJson?.nivel_1
+  );
+  const nivel2Raw = firstNonEmptyString(
+    raw.nivel2,
+    raw.Nivel_2,
+    raw.nivel_2,
+    moduloJson?.nivel2,
+    moduloJson?.Nivel_2,
+    moduloJson?.nivel_2
+  );
+  const nivel3Raw = firstNonEmptyString(
+    raw.nivel3,
+    raw.Nivel_3,
+    raw.nivel_3,
+    moduloJson?.nivel3,
+    moduloJson?.Nivel_3,
+    moduloJson?.nivel_3
+  );
+  const resolvedCategoria = nivel1Raw
+    ? inferCategoriaFromNivel1(nivel1Raw, normalizeCategoriaModulo(categoriaRaw))
+    : normalizeCategoriaModulo(categoriaRaw);
 
   return {
     idModulo,
     linea,
-    categoriaModulo: normalizeCategoriaModulo(categoriaRaw),
+    categoriaModulo: resolvedCategoria,
+    ...(nivel1Raw ? { nivel1: repairAranworldText(nivel1Raw) } : {}),
+    ...(nivel2Raw ? { nivel2: repairAranworldText(nivel2Raw) } : {}),
+    ...(nivel3Raw ? { nivel3: repairAranworldText(nivel3Raw) } : {}),
     codigo: codigo || idModulo,
     ...(rawDim ? { dimensiones: rawDim } : {}),
     descripcion: repairAranworldText(
@@ -611,19 +649,48 @@ export async function fetchCostoModulacionCatalog(
   }
 
   const modulos: CostoModuloRecord[] = [];
+  let hierarchyConfig: ModulacionHierarchyConfig | null = null;
+  const pickNewestConfig = (candidate: ModulacionHierarchyConfig | null) => {
+    if (!candidate) return;
+    if (!hierarchyConfig) {
+      hierarchyConfig = candidate;
+      return;
+    }
+    const prevTs = Date.parse(hierarchyConfig.updatedAt) || 0;
+    const nextTs = Date.parse(candidate.updatedAt) || 0;
+    if (nextTs >= prevTs) {
+      hierarchyConfig = candidate;
+    }
+  };
+
+  const processRawRow = (
+    rowObj: Record<string, unknown>,
+    fallbackLinea: string,
+    idx: number
+  ) => {
+    if (isHierarchyConfigRawRow(rowObj)) {
+      pickNewestConfig(extractHierarchyConfigFromRawRow(rowObj));
+      return;
+    }
+    const mapped = mapRawRowToModulo(rowObj, fallbackLinea, idx);
+    if (mapped) {
+      if (mapped.idModulo === '__OLMO_HIERARCHY_V1__' || mapped.codigo === '__OLMO_HIERARCHY_V1__') {
+        return;
+      }
+      lineasSet.add(mapped.linea);
+      modulos.push(mapped);
+    }
+  };
+
   const rawModulos = json.modulos ?? json.items ?? json.rows ?? json.data;
   if (Array.isArray(rawModulos)) {
     rawModulos.forEach((row, idx) => {
       if (!row || typeof row !== 'object' || Array.isArray(row)) return;
-      const mapped = mapRawRowToModulo(
+      processRawRow(
         row as Record<string, unknown>,
         linea && linea !== 'ALL' ? linea : DEFAULT_LINEA_MODULACION,
         idx
       );
-      if (mapped) {
-        lineasSet.add(mapped.linea);
-        modulos.push(mapped);
-      }
     });
   }
 
@@ -636,12 +703,7 @@ export async function fetchCostoModulacionCatalog(
       if (Array.isArray(rows)) {
         rows.forEach((row, idx) => {
           if (!row || typeof row !== 'object' || Array.isArray(row)) return;
-          const mapped = mapRawRowToModulo(
-            row as Record<string, unknown>,
-            cleanSheet,
-            idx
-          );
-          if (mapped) modulos.push(mapped);
+          processRawRow(row as Record<string, unknown>, cleanSheet, idx);
         });
       }
     });
@@ -650,6 +712,7 @@ export async function fetchCostoModulacionCatalog(
   return {
     lineas: Array.from(lineasSet),
     modulos,
+    hierarchyConfig,
   };
 }
 
@@ -1143,7 +1206,12 @@ export async function saveModuloToSheet(
     modulo.actualizadoEn?.trim() ||
     new Date().toISOString();
 
-  const categoriaModulo = normalizeCategoriaModulo(modulo.categoriaModulo);
+  const nivel1 = modulo.nivel1?.trim() || '';
+  const nivel2 = modulo.nivel2?.trim() || '';
+  const nivel3 = modulo.nivel3?.trim() || '';
+  const categoriaModulo = nivel1
+    ? inferCategoriaFromNivel1(nivel1, normalizeCategoriaModulo(modulo.categoriaModulo))
+    : normalizeCategoriaModulo(modulo.categoriaModulo);
   const familiaId = modulo.familiaId?.trim() || '';
   const familiaNombre = familiaId ? modulo.familiaNombre?.trim() || familiaId : '';
   const familiaImagenUrl = familiaId
@@ -1154,6 +1222,9 @@ export async function saveModuloToSheet(
     ...modulo,
     linea,
     categoriaModulo,
+    ...(nivel1 ? { nivel1 } : {}),
+    ...(nivel2 ? { nivel2 } : {}),
+    ...(nivel3 ? { nivel3 } : {}),
     factor,
     importeNeto,
     precioVenta,
@@ -1170,6 +1241,9 @@ export async function saveModuloToSheet(
       action: 'saveModulo',
       linea,
       categoriaModulo,
+      ...(nivel1 ? { nivel1 } : {}),
+      ...(nivel2 ? { nivel2 } : {}),
+      ...(nivel3 ? { nivel3 } : {}),
       idModulo: modulo.idModulo,
       codigo: modulo.codigo.trim().toUpperCase(),
       dimensiones: modulo.dimensiones?.trim() || '',
@@ -1198,6 +1272,48 @@ export async function saveModuloToSheet(
       ...(actorEmail ? { actorEmail: actorEmail.trim().toLowerCase() } : {}),
     },
     `guardar ${modulo.codigo} en ${linea}`
+  );
+}
+
+export async function saveHierarchyConfigToSheet(
+  config: ModulacionHierarchyConfig,
+  targetLinea?: string,
+  actorEmail?: string
+): Promise<CostoMutationResult> {
+  const cleanLinea = sanitizeLineaName(targetLinea || DEFAULT_LINEA_MODULACION);
+  const record = createHierarchyConfigRecord(config, cleanLinea);
+  const serializedConfig = {
+    version: config.version || 1,
+    updatedAt: config.updatedAt || new Date().toISOString(),
+    nodes: config.nodes,
+  };
+  return postCostoAction(
+    {
+      action: 'saveModulo',
+      linea: cleanLinea,
+      categoriaModulo: 'Otros',
+      idModulo: record.idModulo,
+      codigo: record.codigo,
+      dimensiones: '',
+      descripcion: record.descripcion,
+      vigencia: record.vigencia,
+      factor: record.factor,
+      importeNeto: 0,
+      precioVenta: 0,
+      pesoTotalKg: 0,
+      volumenTotalM3: 0,
+      bultosTotal: 0,
+      cantBase: 1,
+      imagenUrl: '',
+      componentes: record.componentes,
+      componentesJson: JSON.stringify(record.componentes),
+      modulo: {
+        ...record,
+        hierarchyConfig: serializedConfig,
+      },
+      ...(actorEmail ? { actorEmail: actorEmail.trim().toLowerCase() } : {}),
+    },
+    'guardar jerarquía compartida'
   );
 }
 
