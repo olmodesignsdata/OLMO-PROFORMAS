@@ -9,6 +9,7 @@ import {
   FilePlus2,
   FileSpreadsheet,
   Filter,
+  MoreHorizontal,
   RefreshCw,
   Search,
   Settings2,
@@ -289,6 +290,8 @@ export function HistoryView({
   const [maxTotal, setMaxTotal] = useState('');
   const [selectedCompareKeys, setSelectedCompareKeys] = useState<string[]>([]);
   const [showCompareModal, setShowCompareModal] = useState(false);
+  const [showFilters, setShowFilters] = useState(false);
+  const [openRowMenuKey, setOpenRowMenuKey] = useState<string | null>(null);
 
   const getRecordRowKey = (rec: SavedProformaRecord) =>
     `${rec.source ?? 'local'}-${rec.id}-${rec.consecutivo}`;
@@ -478,15 +481,14 @@ export function HistoryView({
       <div className="space-y-3">
         <div>
           <h1 className="font-display text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
-            Historial de Cotizaciones
+            Historial de Proformas
           </h1>
           <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
-            Consulta cotizaciones guardadas localmente en este navegador y
-            sincroniza los registros de la hoja{' '}
+            Consulta las proformas guardadas en este navegador y sincroniza los registros de{' '}
             <strong className="font-semibold text-zinc-800 dark:text-zinc-200">
               Registro_Proformas_OLMO
-            </strong>{' '}
-            (pestaña <span className="font-mono text-xs">PROFORMAS</span>).
+            </strong>
+            .
           </p>
           <div className="mt-3">
             <button
@@ -606,140 +608,149 @@ export function HistoryView({
         </div>
       </div>
 
-      {/* Barra de búsqueda y filtros por cliente, fecha y rango de totales */}
-      <div className={`p-4 ${cardSurface}`}>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-12">
-          {/* Búsqueda general */}
-          <div className="lg:col-span-4">
-            <label
-              htmlFor="history-search"
-              className="mb-1 block text-[11px] font-semibold text-zinc-600 dark:text-zinc-400"
-            >
-              Buscar cotización
-            </label>
-            <div className="relative">
-              <Search
-                className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400 dark:text-zinc-500"
-                aria-hidden="true"
-              />
-              <input
-                id="history-search"
-                type="text"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Nº, cliente, proyecto, contacto o ítem..."
-                className="w-full rounded-md border border-[#DCDAD3] bg-white py-1.5 pl-8 pr-8 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[#8C5A32] focus:outline-none focus:ring-2 focus:ring-[#8C5A32]/15 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:border-amber-500"
-              />
-              {query && (
-                <button
-                  type="button"
-                  onClick={() => setQuery('')}
-                  aria-label="Limpiar búsqueda"
-                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:text-zinc-500 dark:hover:bg-zinc-800 dark:hover:text-zinc-200 cursor-pointer"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              )}
-            </div>
+      {/* Barra de búsqueda con filtros plegables */}
+      <div className={`p-3.5 ${cardSurface}`}>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="relative min-w-[220px] flex-1">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400 dark:text-zinc-500"
+              aria-hidden="true"
+            />
+            <input
+              id="history-search"
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Buscar Nº, cliente, proyecto, contacto o ítem..."
+              className="w-full rounded-md border border-zinc-300 bg-white py-1.5 pl-8 pr-8 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-500"
+            />
+            {query && (
+              <button
+                type="button"
+                onClick={() => setQuery('')}
+                aria-label="Limpiar búsqueda"
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:text-zinc-500 dark:hover:bg-zinc-800 dark:hover:text-zinc-200 cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
           </div>
 
-          {/* Filtro por cliente */}
-          <div className="lg:col-span-3">
-            <label
-              htmlFor="history-client-filter"
-              className="mb-1 block text-[11px] font-semibold text-zinc-600 dark:text-zinc-400"
-            >
-              Cliente
-            </label>
-            <select
-              id="history-client-filter"
-              value={clientFilter}
-              onChange={(e) => setClientFilter(e.target.value)}
-              className="w-full rounded-md border border-[#DCDAD3] bg-white px-2.5 py-1.5 text-xs text-zinc-900 focus:border-[#8C5A32] focus:outline-none focus:ring-2 focus:ring-[#8C5A32]/15 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:focus:border-amber-500"
-            >
-              <option value="">Todos los clientes ({uniqueClients.length})</option>
-              {uniqueClients.map((c) => (
-                <option key={c.value} value={c.value}>
-                  {c.label}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Filtro por rango de fechas */}
-          <div className="grid grid-cols-2 gap-2 lg:col-span-3">
-            <div>
-              <label
-                htmlFor="history-date-from"
-                className="mb-1 block text-[11px] font-semibold text-zinc-600 dark:text-zinc-400"
-              >
-                Fecha desde
-              </label>
-              <input
-                id="history-date-from"
-                type="date"
-                value={dateFrom}
-                onChange={(e) => setDateFrom(e.target.value)}
-                className="w-full rounded-md border border-[#DCDAD3] bg-white px-2 py-1.5 text-xs text-zinc-900 focus:border-[#8C5A32] focus:outline-none focus:ring-2 focus:ring-[#8C5A32]/15 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:focus:border-amber-500"
-              />
-            </div>
-            <div>
-              <label
-                htmlFor="history-date-to"
-                className="mb-1 block text-[11px] font-semibold text-zinc-600 dark:text-zinc-400"
-              >
-                Fecha hasta
-              </label>
-              <input
-                id="history-date-to"
-                type="date"
-                value={dateTo}
-                onChange={(e) => setDateTo(e.target.value)}
-                className="w-full rounded-md border border-[#DCDAD3] bg-white px-2 py-1.5 text-xs text-zinc-900 focus:border-[#8C5A32] focus:outline-none focus:ring-2 focus:ring-[#8C5A32]/15 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:focus:border-amber-500"
-              />
-            </div>
-          </div>
-
-          {/* Filtro por rango de totales */}
-          <div className="grid grid-cols-2 gap-2 lg:col-span-2">
-            <div>
-              <label
-                htmlFor="history-total-min"
-                className="mb-1 block text-[11px] font-semibold text-zinc-600 dark:text-zinc-400"
-              >
-                Total mín.
-              </label>
-              <input
-                id="history-total-min"
-                type="number"
-                min="0"
-                step="any"
-                placeholder="0.00"
-                value={minTotal}
-                onChange={(e) => setMinTotal(e.target.value)}
-                className="w-full rounded-md border border-[#DCDAD3] bg-white px-2 py-1.5 font-mono text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[#8C5A32] focus:outline-none focus:ring-2 focus:ring-[#8C5A32]/15 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:border-amber-500"
-              />
-            </div>
-            <div>
-              <label
-                htmlFor="history-total-max"
-                className="mb-1 block text-[11px] font-semibold text-zinc-600 dark:text-zinc-400"
-              >
-                Total máx.
-              </label>
-              <input
-                id="history-total-max"
-                type="number"
-                min="0"
-                step="any"
-                placeholder="Sin límite"
-                value={maxTotal}
-                onChange={(e) => setMaxTotal(e.target.value)}
-                className="w-full rounded-md border border-[#DCDAD3] bg-white px-2 py-1.5 font-mono text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[#8C5A32] focus:outline-none focus:ring-2 focus:ring-[#8C5A32]/15 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:border-amber-500"
-              />
-            </div>
-          </div>
+          <button
+            type="button"
+            onClick={() => setShowFilters((prev) => !prev)}
+            aria-expanded={showFilters}
+            className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+              showFilters || hasActiveFilters
+                ? 'border-[#3F4D36] bg-[#F2F4EF] text-[#2F3B27] dark:border-[#9AB089] dark:bg-[#232B1E] dark:text-[#C9D8BC]'
+                : 'border-zinc-300 bg-white text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800'
+            }`}
+          >
+            <Filter className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Filtros</span>
+          </button>
         </div>
+
+        {showFilters && (
+          <div className="mt-3 grid grid-cols-1 gap-3 border-t border-zinc-200 pt-3 sm:grid-cols-2 lg:grid-cols-8 dark:border-zinc-800">
+            {/* Filtro por cliente */}
+            <div className="lg:col-span-3">
+              <label
+                htmlFor="history-client-filter"
+                className="mb-1 block text-[11px] font-medium text-zinc-600 dark:text-zinc-400"
+              >
+                Cliente
+              </label>
+              <select
+                id="history-client-filter"
+                value={clientFilter}
+                onChange={(e) => setClientFilter(e.target.value)}
+                className="w-full rounded-md border border-zinc-300 bg-white px-2.5 py-1.5 text-xs text-zinc-900 focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+              >
+                <option value="">Todos los clientes ({uniqueClients.length})</option>
+                {uniqueClients.map((c) => (
+                  <option key={c.value} value={c.value}>
+                    {c.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Filtro por rango de fechas */}
+            <div className="grid grid-cols-2 gap-2 lg:col-span-3">
+              <div>
+                <label
+                  htmlFor="history-date-from"
+                  className="mb-1 block text-[11px] font-medium text-zinc-600 dark:text-zinc-400"
+                >
+                  Fecha desde
+                </label>
+                <input
+                  id="history-date-from"
+                  type="date"
+                  value={dateFrom}
+                  onChange={(e) => setDateFrom(e.target.value)}
+                  className="w-full rounded-md border border-zinc-300 bg-white px-2 py-1.5 text-xs text-zinc-900 focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="history-date-to"
+                  className="mb-1 block text-[11px] font-medium text-zinc-600 dark:text-zinc-400"
+                >
+                  Fecha hasta
+                </label>
+                <input
+                  id="history-date-to"
+                  type="date"
+                  value={dateTo}
+                  onChange={(e) => setDateTo(e.target.value)}
+                  className="w-full rounded-md border border-zinc-300 bg-white px-2 py-1.5 text-xs text-zinc-900 focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                />
+              </div>
+            </div>
+
+            {/* Filtro por rango de totales */}
+            <div className="grid grid-cols-2 gap-2 lg:col-span-2">
+              <div>
+                <label
+                  htmlFor="history-total-min"
+                  className="mb-1 block text-[11px] font-medium text-zinc-600 dark:text-zinc-400"
+                >
+                  Total mín.
+                </label>
+                <input
+                  id="history-total-min"
+                  type="number"
+                  min="0"
+                  step="any"
+                  placeholder="0.00"
+                  value={minTotal}
+                  onChange={(e) => setMinTotal(e.target.value)}
+                  className="w-full rounded-md border border-zinc-300 bg-white px-2 py-1.5 text-xs tabular-nums text-zinc-900 placeholder:text-zinc-400 focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-500"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="history-total-max"
+                  className="mb-1 block text-[11px] font-medium text-zinc-600 dark:text-zinc-400"
+                >
+                  Total máx.
+                </label>
+                <input
+                  id="history-total-max"
+                  type="number"
+                  min="0"
+                  step="any"
+                  placeholder="Sin límite"
+                  value={maxTotal}
+                  onChange={(e) => setMaxTotal(e.target.value)}
+                  className="w-full rounded-md border border-zinc-300 bg-white px-2 py-1.5 text-xs tabular-nums text-zinc-900 placeholder:text-zinc-400 focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-500"
+                />
+              </div>
+            </div>
+          </div>
+        )}
 
         {(hasActiveFilters || combinedRecords.length > 0) && (
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#F0EFEA] pt-2.5 text-xs text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
@@ -1044,82 +1055,103 @@ export function HistoryView({
                     </td>
                     <td className="px-4 py-3.5">
                       <div
-                        className="flex items-center justify-end gap-1"
+                        className="relative flex items-center justify-end gap-1"
                         onClick={(e) => e.stopPropagation()}
                       >
                         <button
                           type="button"
                           onClick={() => onOpenRecord(rec)}
-                          title="Leer Datos_JSON y cargar todos los datos editables en el formulario principal"
-                          className="inline-flex items-center gap-1 rounded border border-[#DCDAD3] bg-[#FAF9F6] px-2.5 py-1.5 text-xs font-semibold text-zinc-800 hover:bg-zinc-100 hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 whitespace-nowrap cursor-pointer"
+                          title="Editar proforma"
+                          className="inline-flex items-center gap-1 rounded-md border border-zinc-300 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-800 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 whitespace-nowrap cursor-pointer"
                         >
-                          <Edit3
-                            className="h-3.5 w-3.5 text-[#8C5A32] dark:text-amber-400"
-                            aria-hidden="true"
-                          />
-                          <span>Cargar / Editar</span>
+                          <Edit3 className="h-3.5 w-3.5 text-zinc-500" aria-hidden="true" />
+                          <span>Editar</span>
                         </button>
+
                         <button
                           type="button"
-                          onClick={() => onDuplicateRecord(rec)}
-                          title="Duplicar con siguiente consecutivo"
-                          className="inline-flex items-center gap-1 rounded border border-[#E5E4DF] bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 whitespace-nowrap cursor-pointer"
-                        >
-                          <CopyPlus
-                            className="h-3.5 w-3.5"
-                            aria-hidden="true"
-                          />
-                          <span>Duplicar</span>
-                        </button>
-                        <button
-                          type="button"
+                          aria-label="Más acciones"
+                          aria-expanded={openRowMenuKey === getRecordRowKey(rec)}
                           onClick={() => {
-                            if (onDownloadRecordPDF) {
-                              onDownloadRecordPDF(rec);
-                              return;
-                            }
-                            generateProformaPDF(
-                              rec.data,
-                              totals,
-                              undefined,
-                              resolveFooterLogosForData(rec.data, footerLogos)
-                            );
+                            const rowKey = getRecordRowKey(rec);
+                            setOpenRowMenuKey((prev) => (prev === rowKey ? null : rowKey));
                           }}
-                          title="Descargar PDF"
-                          aria-label={`Descargar PDF Proforma ${formatProformaNumberLabel(rec)}`}
-                          className="rounded border border-black bg-black p-1.5 text-white hover:bg-zinc-800 dark:border-zinc-700 dark:bg-black dark:hover:bg-zinc-900 cursor-pointer"
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700 cursor-pointer"
                         >
-                          <PdfIcon className="h-4 w-4" />
+                          <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
                         </button>
-                        <button
-                          type="button"
-                          disabled
-                          aria-disabled="true"
-                          title="Exportar .json (no disponible por ahora)"
-                          aria-label={`Exportar .json Proforma ${formatProformaNumberLabel(rec)} (no disponible por ahora)`}
-                          className="rounded border border-[#E5E4DF] bg-zinc-100 p-1.5 text-zinc-400 opacity-50 cursor-not-allowed dark:border-zinc-800 dark:bg-zinc-800/60 dark:text-zinc-500"
-                        >
-                          <FileJson className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          disabled
-                          aria-disabled="true"
-                          title="Exportar CSV (no disponible por ahora)"
-                          aria-label={`Exportar CSV Proforma ${formatProformaNumberLabel(rec)} (no disponible por ahora)`}
-                          className="rounded border border-[#E5E4DF] bg-zinc-100 p-1.5 text-zinc-400 opacity-50 cursor-not-allowed dark:border-zinc-800 dark:bg-zinc-800/60 dark:text-zinc-500"
-                        >
-                          <FileSpreadsheet className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onDeleteRecord(rec.id)}
-                          title="Eliminar del historial y del Google Sheet PROFORMAS"
-                          aria-label={`Eliminar Proforma ${formatProformaNumberLabel(rec)}`}
-                          className="rounded border border-[#E5E4DF] bg-white p-1.5 text-zinc-500 hover:border-red-200 hover:bg-red-50 hover:text-red-700 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-400 dark:hover:border-red-800 dark:hover:bg-red-950/60 dark:hover:text-red-300 cursor-pointer"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
+
+                        {openRowMenuKey === getRecordRowKey(rec) && (
+                          <div
+                            role="menu"
+                            className="absolute right-0 top-full z-40 mt-1 w-44 rounded-md border border-zinc-200 bg-white p-1 shadow-lg dark:border-zinc-700 dark:bg-zinc-900"
+                          >
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                setOpenRowMenuKey(null);
+                                onDuplicateRecord(rec);
+                              }}
+                              className="flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left text-xs text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800 cursor-pointer"
+                            >
+                              <CopyPlus className="h-3.5 w-3.5 text-zinc-500" aria-hidden="true" />
+                              <span>Duplicar</span>
+                            </button>
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                setOpenRowMenuKey(null);
+                                if (onDownloadRecordPDF) {
+                                  onDownloadRecordPDF(rec);
+                                  return;
+                                }
+                                generateProformaPDF(
+                                  rec.data,
+                                  totals,
+                                  undefined,
+                                  resolveFooterLogosForData(rec.data, footerLogos)
+                                );
+                              }}
+                              className="flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left text-xs text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800 cursor-pointer"
+                            >
+                              <PdfIcon className="h-3.5 w-3.5" />
+                              <span>Descargar PDF</span>
+                            </button>
+                            <button
+                              type="button"
+                              role="menuitem"
+                              disabled
+                              className="flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left text-xs text-zinc-400 cursor-not-allowed"
+                            >
+                              <FileJson className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>Exportar .json</span>
+                            </button>
+                            <button
+                              type="button"
+                              role="menuitem"
+                              disabled
+                              className="flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left text-xs text-zinc-400 cursor-not-allowed"
+                            >
+                              <FileSpreadsheet className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>Exportar CSV</span>
+                            </button>
+                            <div className="my-1 border-t border-zinc-200 dark:border-zinc-800" />
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                setOpenRowMenuKey(null);
+                                onDeleteRecord(rec.id);
+                              }}
+                              className="flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left text-xs text-red-700 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/50 cursor-pointer"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>Eliminar</span>
+                            </button>
+                          </div>
+                        )}
                       </div>
                     </td>
                   </tr>

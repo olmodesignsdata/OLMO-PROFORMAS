@@ -479,7 +479,8 @@ export type AppSection =
   | 'history'
   | 'dashboard'
   | 'tools'
-  | 'integration';
+  | 'integration'
+  | 'settings';
 export type EditorTab =
   | 'cliente'
   | 'productos'
@@ -760,6 +761,13 @@ export interface ModulacionHierarchyConfig {
   nodes: HierarchyNode[];
 }
 
+export type ModuloIconId =
+  | 'bajo_1_puerta'
+  | 'bajo_2_puertas'
+  | 'bajo_2_gavetas'
+  | 'bajo_3_gavetas'
+  | 'filler';
+
 export interface CostoModuloRecord {
   idModulo: string;
   linea: string;
@@ -783,9 +791,12 @@ export interface CostoModuloRecord {
   volumenTotalM3: number;
   bultosTotal: number;
   imagenUrl?: string;
+  iconoModulo?: ModuloIconId;
   familiaId?: string;
   familiaNombre?: string;
   familiaImagenUrl?: string;
+  familiaIcono?: ModuloIconId;
+  usarImagenPropia?: boolean;
   componentes: ModuloComponente[];
   fechaCreacion?: string;
   actorEmail?: string;

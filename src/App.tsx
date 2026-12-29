@@ -31,6 +31,7 @@ import {
 } from './components/ClientsView';
 import { BlockingLoadingOverlay } from './components/BlockingLoadingOverlay';
 import { CaudalSidebar } from './components/CaudalSidebar';
+import { CostoWallVisualizer } from './components/CostoWallVisualizer';
 import { EditorPanel } from './components/EditorPanel';
 import { HistoryView, mergeProformaHistoryRecords } from './components/HistoryView';
 import { ImportFromSheetModal } from './components/ImportFromSheetModal';
@@ -49,11 +50,18 @@ import {
   DEFAULT_COMPARE_PREVIEW_ZOOM,
   PreviewZoomControls,
 } from './components/PreviewZoomControls';
+import { ProformaHistoryPreviewView } from './components/ProformaHistoryPreviewView';
 import { ProformaPreview } from './components/ProformaPreview';
 import { ProjectsSubView } from './components/ProjectsControlWorkspace';
+import { SettingsView } from './components/SettingsView';
 import { TeamAdminModal } from './components/TeamAdminModal';
 import { ActiveToolModule, ToolsHubView } from './components/ToolsHubView';
 import { NavReturnOrigin, SecondaryNavItem, TopBar } from './components/TopBar';
+import {
+  loadVisualizerModulesSnapshot,
+  VISUALIZER_MODULES_STORAGE_KEY,
+  VisualizerModuleSnapshotItem,
+} from './utils/modulacionCatalogClassifier';
 import {
   createEmptyProductLine,
   createInitialProforma,
@@ -195,6 +203,7 @@ import {
   replaceSavedProjectsCache,
   loadTerminosTemplatesCache,
   loadThemeMode,
+  loadUiFontScale,
   loadUiThemePreset,
   normalizeProjectDirectoryList,
   registerSavedProject,
@@ -220,8 +229,10 @@ import {
   saveSheetShortcutUrls,
   saveTerminosTemplatesCache,
   saveThemeMode,
+  saveUiFontScale,
   saveUiThemePreset,
   setNextConsecutivo,
+  UiFontScale,
   UiThemePreset,
 } from './utils/storage';
 
@@ -902,7 +913,52 @@ export default function App() {
   const [uiTheme, setUiTheme] = useState<UiThemePreset>(() =>
     loadUiThemePreset()
   );
+  const [fontScale, setFontScale] = useState<UiFontScale>(() =>
+    loadUiFontScale()
+  );
   const [isCaudalSidebarOpen, setIsCaudalSidebarOpen] = useState(false);
+  const isStandaloneVisualizer = useMemo(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      return new URLSearchParams(window.location.search).get('view') === 'visualizador';
+    } catch {
+      return false;
+    }
+  }, []);
+  const [isKitchenVisualizerOpen, setIsKitchenVisualizerOpen] = useState(false);
+  const [visualizerModules, setVisualizerModules] = useState<
+    VisualizerModuleSnapshotItem[]
+  >(() => loadVisualizerModulesSnapshot());
+
+  useEffect(() => {
+    const syncFromStorage = () => {
+      setVisualizerModules(loadVisualizerModulesSnapshot());
+    };
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === VISUALIZER_MODULES_STORAGE_KEY) {
+        syncFromStorage();
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    if (isKitchenVisualizerOpen || isStandaloneVisualizer) {
+      syncFromStorage();
+    }
+    return () => {
+      window.removeEventListener('storage', onStorage);
+    };
+  }, [isKitchenVisualizerOpen, isStandaloneVisualizer]);
+
+  const kitchenVisualizerHref = useMemo(() => {
+    if (typeof window === 'undefined') return '?view=visualizador';
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.set('view', 'visualizador');
+      return url.toString();
+    } catch {
+      return '?view=visualizador';
+    }
+  }, []);
+
   const [autoRefreshMinutes, setAutoRefreshMinutes] =
     useState<AutoRefreshMinutes>(() => loadAutoRefreshMinutes());
   const [isSendingToSheet, setIsSendingToSheet] = useState(false);
@@ -1045,6 +1101,8 @@ export default function App() {
     mode: 'import',
     initialRecord: null,
   });
+  const [historyPreviewRecord, setHistoryPreviewRecord] =
+    useState<SavedProformaRecord | null>(null);
   const [showNewQuoteConfirm, setShowNewQuoteConfirm] = useState(false);
   const [showCreateOrLoadModal, setShowCreateOrLoadModal] = useState(false);
   const [showCloseQuoteConfirm, setShowCloseQuoteConfirm] = useState(false);
@@ -1314,6 +1372,14 @@ export default function App() {
     }
   }, [uiTheme]);
 
+  // Aplicar escala tipográfica de pantalla (--olmo-font-scale) sin afectar impresión PDF
+  useEffect(() => {
+    document.documentElement.style.setProperty(
+      '--olmo-font-scale',
+      String(fontScale)
+    );
+  }, [fontScale]);
+
   // Exclusividad de acceso y bloqueo de Editor/Vista Previa sin proforma activa
   useEffect(() => {
     if (!authState.isAuthenticated && activeSection !== 'auth') {
@@ -1471,10 +1537,12 @@ export default function App() {
 
   const shouldShowWorkingBar =
     authState.isAuthenticated &&
+    isProformaConfirmed &&
     activeSection !== 'integration' &&
     activeSection !== 'tools' &&
     activeSection !== 'auth' &&
-    activeSection !== 'clients';
+    activeSection !== 'clients' &&
+    activeSection !== 'settings';
 
   useEffect(() => {
     const headerEl = document.getElementById('app-topbar-header');
@@ -1774,7 +1842,8 @@ export default function App() {
         pendingLoadDraft ||
         showSendToSheetConfirm ||
         pendingDeleteProforma ||
-        sheetPreviewModal.isOpen
+        sheetPreviewModal.isOpen ||
+        Boolean(historyPreviewRecord)
       ) {
         return;
       }
@@ -1812,6 +1881,7 @@ export default function App() {
     showSendToSheetConfirm,
     pendingDeleteProforma,
     sheetPreviewModal.isOpen,
+    historyPreviewRecord,
     canUndo,
     canRedo,
     handleUndo,
@@ -5530,13 +5600,15 @@ export default function App() {
     }
   }, [handleSyncHistoryFromSheet]);
 
+  useEffect(() => {
+    if (activeSection !== 'history' && historyPreviewRecord) {
+      setHistoryPreviewRecord(null);
+    }
+  }, [activeSection, historyPreviewRecord]);
+
   const handlePreviewHistoryRecord = useCallback(
     (record: SavedProformaRecord) => {
-      setSheetPreviewModal({
-        isOpen: true,
-        mode: 'history',
-        initialRecord: record,
-      });
+      setHistoryPreviewRecord(record);
     },
     []
   );
@@ -5680,6 +5752,11 @@ export default function App() {
   const handleChangeUiTheme = useCallback((next: UiThemePreset) => {
     setUiTheme(next);
     saveUiThemePreset(next);
+  }, []);
+
+  const handleChangeFontScale = useCallback((next: UiFontScale) => {
+    setFontScale(next);
+    saveUiFontScale(next);
   }, []);
 
   const handleSaveSheetShortcutUrls = useCallback((next: SheetShortcutUrls) => {
@@ -6408,6 +6485,7 @@ export default function App() {
     if (activeSection === 'editor') return 'Editor de Proforma';
     if (activeSection === 'preview') return 'Vista Previa';
     if (activeSection === 'integration') return 'Integración';
+    if (activeSection === 'settings') return 'Configuración';
     if (activeSection === 'tools' || activeSection === 'dashboard') {
       if (activeToolModule === 'contracts') return 'Contratos';
       if (activeToolModule === 'projects') return 'Control de Proyectos';
@@ -6433,6 +6511,39 @@ export default function App() {
     setActiveSection('tools');
   };
 
+  if (isStandaloneVisualizer) {
+    return (
+      <div className="min-h-screen bg-white text-[#1A1A18] dark:bg-zinc-950 dark:text-zinc-100">
+        <CostoWallVisualizer
+          modules={visualizerModules}
+          standalone
+          onClose={() => {
+            try {
+              const url = new URL(window.location.href);
+              url.searchParams.delete('view');
+              window.location.assign(url.toString());
+            } catch {
+              window.location.assign('/');
+            }
+          }}
+        />
+      </div>
+    );
+  }
+
+  if (!authState.isAuthenticated) {
+    return (
+      <AuthView
+        mainLogo={mainLogo}
+        isAuthenticated={false}
+        activeSession={null}
+        onLoginSuccess={handleLoginSuccess}
+        onLogoutLock={handleLogoutLock}
+        onNavigateSection={handleSelectSection}
+      />
+    );
+  }
+
   return (
     <div
       id="olmo-app-shell"
@@ -6445,7 +6556,7 @@ export default function App() {
           }px`,
         } as CSSProperties
       }
-      className="min-h-screen bg-[#F3F2EE] text-zinc-900 transition-colors duration-150 dark:bg-zinc-950 dark:text-zinc-100"
+      className="min-h-screen bg-[#F7F7F6] text-zinc-900 transition-colors duration-150 dark:bg-zinc-950 dark:text-zinc-100"
     >
       {isCaudalActive && (
         <CaudalSidebar
@@ -6483,6 +6594,11 @@ export default function App() {
             saveIntegrationTabEnabled(true);
             setActiveSection('integration');
           }}
+          onNavigateSettings={() => {
+            setReturnOriginState(null);
+            setProformasNavContext(false);
+            setActiveSection('settings');
+          }}
         />
       )}
 
@@ -6490,42 +6606,17 @@ export default function App() {
       <TopBar
         activeSection={activeSection}
         onSelectSection={handleSelectSection}
-        onGoHome={handleGoHome}
-        isHomeActive={isHomeActive}
         secondaryNavItems={secondaryNavConfig.items}
         secondaryNavAriaLabel={secondaryNavConfig.ariaLabel}
         returnOrigin={topBarReturnOrigin}
         toast={toast}
-        onDownloadPDF={() => void handleDownloadPDF()}
-        onSendToSheet={() => void handleSendProformaToSheet()}
-        onImportDraftFile={(file) => void handleImportDraftFile(file)}
-        onOpenImportFromSheet={handleOpenImportFromSheetModal}
         onUndo={handleUndo}
         onRedo={handleRedo}
         canUndo={canUndo}
         canRedo={canRedo}
         undoCount={undoCount}
         redoCount={redoCount}
-        autoRefreshMinutes={autoRefreshMinutes}
-        onChangeAutoRefreshMinutes={handleChangeAutoRefreshMinutes}
-        showIntegrationTab={showIntegrationTab}
-        onToggleIntegrationTab={() => {
-          setShowIntegrationTab((prev) => {
-            const next = !prev;
-            saveIntegrationTabEnabled(next);
-            if (!next && activeSection === 'integration') {
-              setActiveSection(authState.isAuthenticated ? 'history' : 'auth');
-            }
-            return next;
-          });
-        }}
         isProformaConfirmed={isProformaConfirmed}
-        autosaveStatus={autosaveStatus}
-        lastLocalSavedAt={lastLocalSavedAt}
-        isSendingToSheet={isSendingToSheet}
-        isSheetWebhookConnected={isSheetWebhookConnected}
-        themeMode={themeMode}
-        onChangeThemeMode={handleChangeThemeMode}
         notificationsEnabled={notificationsEnabled}
         onToggleNotificationsEnabled={handleToggleNotificationsEnabled}
         notifications={appNotifications}
@@ -6534,14 +6625,25 @@ export default function App() {
         onActivateNotification={handleActivateNotification}
         onAddReminder={handleAddReminder}
         isAuthenticated={authState.isAuthenticated}
-        onLogoutLock={handleLogoutLock}
-        activeActorName={activeActorName}
-        onOpenTeamAdmin={() => setShowTeamAdminModal(true)}
         uiTheme={uiTheme}
-        onChangeUiTheme={handleChangeUiTheme}
         onOpenCaudalSidebar={() => setIsCaudalSidebarOpen(true)}
         caudalPageTitle={caudalPageTitle}
       />
+
+      {isKitchenVisualizerOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Visualizador de cocina aislado"
+          className="fixed inset-0 z-[150] overflow-y-auto bg-white dark:bg-zinc-950"
+        >
+          <CostoWallVisualizer
+            modules={visualizerModules}
+            standalone
+            onClose={() => setIsKitchenVisualizerOpen(false)}
+          />
+        </div>
+      )}
 
       <main
         className={
@@ -7096,32 +7198,51 @@ export default function App() {
         )}
 
         {authState.isAuthenticated && activeSection === 'history' && (
-          <HistoryView
-            records={history}
-            remoteRecords={remoteHistory}
-            activeProformaId={isProformaConfirmed ? proforma.id : ''}
-            hasAppsScriptUrl={Boolean(cloudConfig.webhookUrl.trim())}
-            isSyncingSheet={isSyncingRemoteHistory}
-            lastSheetSyncAt={lastRemoteHistorySyncAt}
-            sheetSyncFeedback={remoteHistoryFeedback}
-            onSyncFromSheet={() => void handleSyncHistoryFromSheet(false)}
-            onGoToIntegration={() => {
-              setReturnOriginState(captureCurrentReturnOrigin());
-              setShowIntegrationTab(true);
-              saveIntegrationTabEnabled(true);
-              setActiveSection('integration');
-            }}
-            onPreviewRecord={handlePreviewHistoryRecord}
-            onOpenRecord={handleOpenRecord}
-            onDuplicateRecord={handleDuplicateRecord}
-            onDeleteRecord={handleRequestDeleteRecord}
-            onDownloadRecordPDF={handleDownloadRecordPDF}
-            onGoToEditor={() => setActiveSection('editor')}
-            onNewProforma={handleRequestNewProforma}
-            proformasSheetUrl={sheetShortcutUrls.proformasSheetUrl}
-            mainLogo={mainLogo}
-            footerLogos={[]}
-          />
+          <>
+            <HistoryView
+              records={history}
+              remoteRecords={remoteHistory}
+              activeProformaId={isProformaConfirmed ? proforma.id : ''}
+              hasAppsScriptUrl={Boolean(cloudConfig.webhookUrl.trim())}
+              isSyncingSheet={isSyncingRemoteHistory}
+              lastSheetSyncAt={lastRemoteHistorySyncAt}
+              sheetSyncFeedback={remoteHistoryFeedback}
+              onSyncFromSheet={() => void handleSyncHistoryFromSheet(false)}
+              onGoToIntegration={() => {
+                setReturnOriginState(captureCurrentReturnOrigin());
+                setShowIntegrationTab(true);
+                saveIntegrationTabEnabled(true);
+                setActiveSection('integration');
+              }}
+              onPreviewRecord={handlePreviewHistoryRecord}
+              onOpenRecord={handleOpenRecord}
+              onDuplicateRecord={handleDuplicateRecord}
+              onDeleteRecord={handleRequestDeleteRecord}
+              onDownloadRecordPDF={handleDownloadRecordPDF}
+              onGoToEditor={() => setActiveSection('editor')}
+              onNewProforma={handleRequestNewProforma}
+              proformasSheetUrl={sheetShortcutUrls.proformasSheetUrl}
+              mainLogo={mainLogo}
+              footerLogos={[]}
+            />
+            {historyPreviewRecord && (
+              <ProformaHistoryPreviewView
+                initialRecord={historyPreviewRecord}
+                records={mergedHistoryForModal}
+                mainLogo={mainLogo}
+                footerLogos={[]}
+                isLoading={isSyncingRemoteHistory}
+                hasWebhookUrl={Boolean(cloudConfig.webhookUrl.trim())}
+                onBack={() => setHistoryPreviewRecord(null)}
+                onEditRecord={(record) => {
+                  handleOpenRecord(record);
+                }}
+                onDuplicateRecord={handleDuplicateRecord}
+                onDeleteRecord={handleRequestDeleteRecord}
+                onRefreshList={() => void handleSyncHistoryFromSheet(false)}
+              />
+            )}
+          </>
         )}
 
         {authState.isAuthenticated && activeSection === 'integration' && (
@@ -7134,6 +7255,42 @@ export default function App() {
             terminosTemplatesCount={terminosTemplates.length}
             sheetShortcutUrls={sheetShortcutUrls}
             onSaveSheetShortcutUrls={handleSaveSheetShortcutUrls}
+          />
+        )}
+
+        {authState.isAuthenticated && activeSection === 'settings' && (
+          <SettingsView
+            isProformaConfirmed={isProformaConfirmed}
+            isSendingToSheet={isSendingToSheet}
+            isSheetWebhookConnected={isSheetWebhookConnected}
+            showIntegrationTab={showIntegrationTab}
+            onToggleIntegrationTab={() => {
+              setShowIntegrationTab((prev) => {
+                const next = !prev;
+                saveIntegrationTabEnabled(next);
+                return next;
+              });
+            }}
+            onDownloadPDF={() => void handleDownloadPDF()}
+            onSendToSheet={() => void handleSendProformaToSheet()}
+            onImportDraftFile={(file) => void handleImportDraftFile(file)}
+            onOpenImportFromSheet={handleOpenImportFromSheetModal}
+            onOpenKitchenVisualizer={() => {
+              setVisualizerModules(loadVisualizerModulesSnapshot());
+              setIsKitchenVisualizerOpen(true);
+            }}
+            kitchenVisualizerHref={kitchenVisualizerHref}
+            uiTheme={uiTheme}
+            onChangeUiTheme={handleChangeUiTheme}
+            themeMode={themeMode}
+            onChangeThemeMode={handleChangeThemeMode}
+            fontScale={fontScale}
+            onChangeFontScale={handleChangeFontScale}
+            autoRefreshMinutes={autoRefreshMinutes}
+            onChangeAutoRefreshMinutes={handleChangeAutoRefreshMinutes}
+            activeActorName={activeActorName}
+            onOpenTeamAdmin={() => setShowTeamAdminModal(true)}
+            onLogoutLock={handleLogoutLock}
           />
         )}
 
@@ -7206,6 +7363,8 @@ export default function App() {
                 setReturnOriginState(captureCurrentReturnOrigin());
                 handleSelectSection('editor');
               }}
+              onNewProforma={handleRequestNewProforma}
+              onOpenProformaRecord={handleOpenRecord}
               projects={projectsCache}
               onProjectsChange={handleProjectsCacheChange}
               driveCatalog={driveCatalog}

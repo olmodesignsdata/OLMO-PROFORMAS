@@ -5,12 +5,13 @@
   --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
   --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --font-catalog: "Source Sans 3", ui-sans-serif, system-ui, sans-serif;
 }
 
 @layer base {
   body {
     font-family: var(--font-sans);
-    background-color: #f3f2ee;
+    background-color: #f7f7f6;
     color: #18181b;
   }
 
@@ -28,12 +29,138 @@
   font-variant-numeric: tabular-nums;
 }
 
+.font-catalog {
+  font-family: var(--font-catalog);
+}
+
+/* Textura sutil de papel blanco (sin dependencias externas ni errores 404) */
+.olmo-paper-texture {
+  background-color: #fbfbfa;
+  background-image:
+    radial-gradient(ellipse at 18% 12%, rgba(255, 255, 255, 0.92) 0%, rgba(244, 243, 239, 0.42) 60%, rgba(236, 235, 231, 0.52) 100%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220' viewBox='0 0 220 220'%3E%3Cfilter id='p'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23p)' opacity='0.045'/%3E%3C/svg%3E");
+  background-size: cover, 220px 220px;
+}
+
+.dark .olmo-paper-texture {
+  background-color: #111214;
+  background-image:
+    radial-gradient(ellipse at 20% 10%, rgba(255, 255, 255, 0.03) 0%, rgba(17, 18, 20, 0) 65%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220' viewBox='0 0 220 220'%3E%3Cfilter id='p'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23p)' opacity='0.035'/%3E%3C/svg%3E");
+  background-size: cover, 220px 220px;
+}
+
 /* Mejora visual y de fluidez exclusiva de la interfaz de trabajo (nunca afecta el documento final ni PDF) */
 @media screen {
+  html {
+    font-size: 16px;
+  }
+
+  body {
+    font-size: calc(16px * var(--olmo-font-scale, 1.2));
+  }
+
+  /* Aislamiento estricto para hojas PDF / vista previa de proformas y contratos */
+  .proforma-sheet,
+  .olmo-schedule-print-root,
+  .olmo-pdf-fixed {
+    --olmo-font-scale: 1 !important;
+    font-size: 16px;
+  }
+
+  /* Escala global real en pantalla para TODO texto de UI (tablas, formularios, menús, paneles, modales y etiquetas) */
+  .text-xs:not(.proforma-sheet):not(.proforma-sheet *):not(.olmo-schedule-print-root):not(.olmo-schedule-print-root *):not(.olmo-pdf-fixed):not(.olmo-pdf-fixed *) {
+    font-size: calc(12px * var(--olmo-font-scale, 1.2));
+  }
+  .text-sm:not(.proforma-sheet):not(.proforma-sheet *):not(.olmo-schedule-print-root):not(.olmo-schedule-print-root *):not(.olmo-pdf-fixed):not(.olmo-pdf-fixed *) {
+    font-size: calc(14px * var(--olmo-font-scale, 1.2));
+  }
+  .text-base:not(.proforma-sheet):not(.proforma-sheet *):not(.olmo-schedule-print-root):not(.olmo-schedule-print-root *):not(.olmo-pdf-fixed):not(.olmo-pdf-fixed *) {
+    font-size: calc(16px * var(--olmo-font-scale, 1.2));
+  }
+  .text-lg:not(.proforma-sheet):not(.proforma-sheet *):not(.olmo-schedule-print-root):not(.olmo-schedule-print-root *):not(.olmo-pdf-fixed):not(.olmo-pdf-fixed *) {
+    font-size: calc(18px * var(--olmo-font-scale, 1.2));
+  }
+  .text-xl:not(.proforma-sheet):not(.proforma-sheet *):not(.olmo-schedule-print-root):not(.olmo-schedule-print-root *):not(.olmo-pdf-fixed):not(.olmo-pdf-fixed *) {
+    font-size: calc(20px * var(--olmo-font-scale, 1.2));
+  }
+  .text-2xl:not(.proforma-sheet):not(.proforma-sheet *):not(.olmo-schedule-print-root):not(.olmo-schedule-print-root *):not(.olmo-pdf-fixed):not(.olmo-pdf-fixed *) {
+    font-size: calc(24px * var(--olmo-font-scale, 1.2));
+  }
+  .text-3xl:not(.proforma-sheet):not(.proforma-sheet *):not(.olmo-schedule-print-root):not(.olmo-schedule-print-root *):not(.olmo-pdf-fixed):not(.olmo-pdf-fixed *) {
+    font-size: calc(30px * var(--olmo-font-scale, 1.2));
+  }
+  .text-\[8px\]:not(.proforma-sheet):not(.proforma-sheet *):not(.olmo-schedule-print-root):not(.olmo-schedule-print-root *):not(.olmo-pdf-fixed):not(.olmo-pdf-fixed *) {
+    font-size: calc(8px * var(--olmo-font-scale, 1.2));
+  }
+  .text-\[9px\]:not(.proforma-sheet):not(.proforma-sheet *):not(.olmo-schedule-print-root):not(.olmo-schedule-print-root *):not(.olmo-pdf-fixed):not(.olmo-pdf-fixed *) {
+    font-size: calc(9px * var(--olmo-font-scale, 1.2));
+  }
+  .text-\[9\.5px\]:not(.proforma-sheet):not(.proforma-sheet *):not(.olmo-schedule-print-root):not(.olmo-schedule-print-root *):not(.olmo-pdf-fixed):not(.olmo-pdf-fixed *) {
+    font-size: calc(9.5px * var(--olmo-font-scale, 1.2));
+  }
+  .text-\[10px\]:not(.proforma-sheet):not(.proforma-sheet *):not(.olmo-schedule-print-root):not(.olmo-schedule-print-root *):not(.olmo-pdf-fixed):not(.olmo-pdf-fixed *) {
+    font-size: calc(10px * var(--olmo-font-scale, 1.2));
+  }
+  .text-\[10\.5px\]:not(.proforma-sheet):not(.proforma-sheet *):not(.olmo-schedule-print-root):not(.olmo-schedule-print-root *):not(.olmo-pdf-fixed):not(.olmo-pdf-fixed *) {
+    font-size: calc(10.5px * var(--olmo-font-scale, 1.2));
+  }
+  .text-\[11px\]:not(.proforma-sheet):not(.proforma-sheet *):not(.olmo-schedule-print-root):not(.olmo-schedule-print-root *):not(.olmo-pdf-fixed):not(.olmo-pdf-fixed *) {
+    font-size: calc(11px * var(--olmo-font-scale, 1.2));
+  }
+  .text-\[11\.2px\]:not(.proforma-sheet):not(.proforma-sheet *):not(.olmo-schedule-print-root):not(.olmo-schedule-print-root *):not(.olmo-pdf-fixed):not(.olmo-pdf-fixed *) {
+    font-size: calc(11.2px * var(--olmo-font-scale, 1.2));
+  }
+  .text-\[11\.5px\]:not(.proforma-sheet):not(.proforma-sheet *):not(.olmo-schedule-print-root):not(.olmo-schedule-print-root *):not(.olmo-pdf-fixed):not(.olmo-pdf-fixed *) {
+    font-size: calc(11.5px * var(--olmo-font-scale, 1.2));
+  }
+  .text-\[12px\]:not(.proforma-sheet):not(.proforma-sheet *):not(.olmo-schedule-print-root):not(.olmo-schedule-print-root *):not(.olmo-pdf-fixed):not(.olmo-pdf-fixed *) {
+    font-size: calc(12px * var(--olmo-font-scale, 1.2));
+  }
+  .text-\[12\.5px\]:not(.proforma-sheet):not(.proforma-sheet *):not(.olmo-schedule-print-root):not(.olmo-schedule-print-root *):not(.olmo-pdf-fixed):not(.olmo-pdf-fixed *) {
+    font-size: calc(12.5px * var(--olmo-font-scale, 1.2));
+  }
+  .text-\[13px\]:not(.proforma-sheet):not(.proforma-sheet *):not(.olmo-schedule-print-root):not(.olmo-schedule-print-root *):not(.olmo-pdf-fixed):not(.olmo-pdf-fixed *) {
+    font-size: calc(13px * var(--olmo-font-scale, 1.2));
+  }
+  .text-\[13\.5px\]:not(.proforma-sheet):not(.proforma-sheet *):not(.olmo-schedule-print-root):not(.olmo-schedule-print-root *):not(.olmo-pdf-fixed):not(.olmo-pdf-fixed *) {
+    font-size: calc(13.5px * var(--olmo-font-scale, 1.2));
+  }
+  .text-\[14px\]:not(.proforma-sheet):not(.proforma-sheet *):not(.olmo-schedule-print-root):not(.olmo-schedule-print-root *):not(.olmo-pdf-fixed):not(.olmo-pdf-fixed *) {
+    font-size: calc(14px * var(--olmo-font-scale, 1.2));
+  }
+  .text-\[14\.5px\]:not(.proforma-sheet):not(.proforma-sheet *):not(.olmo-schedule-print-root):not(.olmo-schedule-print-root *):not(.olmo-pdf-fixed):not(.olmo-pdf-fixed *) {
+    font-size: calc(14.5px * var(--olmo-font-scale, 1.2));
+  }
+  .text-\[15px\]:not(.proforma-sheet):not(.proforma-sheet *):not(.olmo-schedule-print-root):not(.olmo-schedule-print-root *):not(.olmo-pdf-fixed):not(.olmo-pdf-fixed *) {
+    font-size: calc(15px * var(--olmo-font-scale, 1.2));
+  }
+  .text-\[16px\]:not(.proforma-sheet):not(.proforma-sheet *):not(.olmo-schedule-print-root):not(.olmo-schedule-print-root *):not(.olmo-pdf-fixed):not(.olmo-pdf-fixed *) {
+    font-size: calc(16px * var(--olmo-font-scale, 1.2));
+  }
+  .text-\[18px\]:not(.proforma-sheet):not(.proforma-sheet *):not(.olmo-schedule-print-root):not(.olmo-schedule-print-root *):not(.olmo-pdf-fixed):not(.olmo-pdf-fixed *) {
+    font-size: calc(18px * var(--olmo-font-scale, 1.2));
+  }
+  .text-\[24px\]:not(.proforma-sheet):not(.proforma-sheet *):not(.olmo-schedule-print-root):not(.olmo-schedule-print-root *):not(.olmo-pdf-fixed):not(.olmo-pdf-fixed *) {
+    font-size: calc(24px * var(--olmo-font-scale, 1.2));
+  }
+  .text-\[0\.75rem\]:not(.proforma-sheet):not(.proforma-sheet *):not(.olmo-schedule-print-root):not(.olmo-schedule-print-root *):not(.olmo-pdf-fixed):not(.olmo-pdf-fixed *) {
+    font-size: calc(12px * var(--olmo-font-scale, 1.2));
+  }
+  .text-\[0\.8125rem\]:not(.proforma-sheet):not(.proforma-sheet *):not(.olmo-schedule-print-root):not(.olmo-schedule-print-root *):not(.olmo-pdf-fixed):not(.olmo-pdf-fixed *) {
+    font-size: calc(13px * var(--olmo-font-scale, 1.2));
+  }
+  .text-\[0\.875rem\]:not(.proforma-sheet):not(.proforma-sheet *):not(.olmo-schedule-print-root):not(.olmo-schedule-print-root *):not(.olmo-pdf-fixed):not(.olmo-pdf-fixed *) {
+    font-size: calc(14px * var(--olmo-font-scale, 1.2));
+  }
+  .text-\[0\.9375rem\]:not(.proforma-sheet):not(.proforma-sheet *):not(.olmo-schedule-print-root):not(.olmo-schedule-print-root *):not(.olmo-pdf-fixed):not(.olmo-pdf-fixed *) {
+    font-size: calc(15px * var(--olmo-font-scale, 1.2));
+  }
+
   .olmo-editor-scroll {
     scroll-behavior: smooth;
     scrollbar-width: thin;
-    scrollbar-color: #d6d3cb transparent;
+    scrollbar-color: #d4d4d8 transparent;
   }
 
   .dark .olmo-editor-scroll {
@@ -49,7 +176,7 @@
   }
 
   .olmo-editor-scroll::-webkit-scrollbar-thumb {
-    background-color: #d6d3cb;
+    background-color: #d4d4d8;
     border-radius: 9999px;
   }
 
@@ -58,7 +185,7 @@
   }
 
   .olmo-editor-scroll::-webkit-scrollbar-thumb:hover {
-    background-color: #b8b3a8;
+    background-color: #a1a1aa;
   }
 
   .dark .olmo-editor-scroll::-webkit-scrollbar-thumb:hover {
@@ -67,15 +194,15 @@
 
   @keyframes olmoUndoFlash {
     0% {
-      box-shadow: 0 0 0 3px rgba(140, 90, 50, 0.55);
-      background-color: rgba(245, 158, 11, 0.16);
+      box-shadow: 0 0 0 3px rgba(63, 77, 54, 0.45);
+      background-color: rgba(63, 77, 54, 0.12);
     }
     55% {
-      box-shadow: 0 0 0 3px rgba(140, 90, 50, 0.35);
-      background-color: rgba(245, 158, 11, 0.08);
+      box-shadow: 0 0 0 3px rgba(63, 77, 54, 0.25);
+      background-color: rgba(63, 77, 54, 0.06);
     }
     100% {
-      box-shadow: 0 0 0 0 rgba(140, 90, 50, 0);
+      box-shadow: 0 0 0 0 rgba(63, 77, 54, 0);
       background-color: transparent;
     }
   }
@@ -87,7 +214,7 @@
 
   /* Tema Escala de grises (solo en pantalla, sin afectar sticky/fixed ni la impresión PDF) */
   html.theme-grayscale body {
-    background-color: #efefef;
+    background-color: #f3f4f6;
     color: #18181b;
   }
 
@@ -99,40 +226,41 @@
   }
 
   /* =========================================================================
-     Sistema visual "Caudal" (NO destructivo: solo activo con data-theme="caudal")
-     No afecta el tema "original" ni la impresión / exportación a PDF.
+     Sistema visual neutro OLMO / Caudal (NO destructivo: activo con data-theme="caudal")
+     Blanco, grises neutros, texto casi negro y oliva oscuro solo en acciones/selección.
+     No afecta la impresión ni la exportación a PDF.
      ========================================================================= */
   html[data-theme="caudal"] {
-    --caudal-bg: #ffffff;
+    --caudal-bg: #f7f7f6;
     --caudal-surface: #ffffff;
-    --caudal-surface-subtle: #f9fafb;
-    --caudal-sidebar-bg: #fafafa;
+    --caudal-surface-subtle: #f3f4f6;
+    --caudal-sidebar-bg: #ffffff;
     --caudal-border: #e5e7eb;
     --caudal-border-strong: #d1d5db;
-    --caudal-text: #0f172a;
-    --caudal-text-muted: #475569;
-    --caudal-accent: #047857;
-    --caudal-accent-hover: #065f46;
-    --caudal-accent-soft: #ecfdf5;
-    --caudal-accent-soft-border: #a7f3d0;
-    --caudal-accent-soft-text: #065f46;
-    --caudal-kpi-font: Arial, "Helvetica Neue", sans-serif;
+    --caudal-text: #18181b;
+    --caudal-text-muted: #6b7280;
+    --caudal-accent: #3f4d36;
+    --caudal-accent-hover: #313c2a;
+    --caudal-accent-soft: #f2f4ef;
+    --caudal-accent-soft-border: #c5ceb9;
+    --caudal-accent-soft-text: #2f3b27;
+    --caudal-kpi-font: var(--font-catalog), "Source Sans 3", system-ui, sans-serif;
   }
 
   html[data-theme="caudal"][data-dark="true"] {
-    --caudal-bg: #0b0f0e;
-    --caudal-surface: #111615;
-    --caudal-surface-subtle: #161c1a;
-    --caudal-sidebar-bg: #0d1210;
-    --caudal-border: #1f2926;
-    --caudal-border-strong: #2e3d38;
-    --caudal-text: #f3f6f5;
-    --caudal-text-muted: #9caea8;
-    --caudal-accent: #10b981;
-    --caudal-accent-hover: #34d399;
-    --caudal-accent-soft: rgba(16, 185, 129, 0.14);
-    --caudal-accent-soft-border: rgba(16, 185, 129, 0.35);
-    --caudal-accent-soft-text: #6ee7b7;
+    --caudal-bg: #0f1011;
+    --caudal-surface: #17181a;
+    --caudal-surface-subtle: #1f2023;
+    --caudal-sidebar-bg: #131416;
+    --caudal-border: #27272a;
+    --caudal-border-strong: #3f3f46;
+    --caudal-text: #f4f4f5;
+    --caudal-text-muted: #a1a1aa;
+    --caudal-accent: #9ab089;
+    --caudal-accent-hover: #aec19f;
+    --caudal-accent-soft: rgba(154, 176, 137, 0.14);
+    --caudal-accent-soft-border: rgba(154, 176, 137, 0.35);
+    --caudal-accent-soft-text: #c9d8bc;
   }
 
   html[data-theme="caudal"] body,
@@ -169,29 +297,10 @@
     background-color: var(--caudal-surface);
     border: 1px solid var(--caudal-border);
     box-shadow: none;
-    border-radius: 0.75rem;
+    border-radius: 0.5rem;
   }
 
-  /* Botones de módulos en Inicio (ToolsHub) con estética limpia Caudal */
-  html[data-theme="caudal"] main .caudal-hub-card {
-    background-color: var(--caudal-surface);
-    border: 1px solid var(--caudal-border);
-    box-shadow: none;
-    transform: none;
-  }
-
-  html[data-theme="caudal"] main .caudal-hub-card:hover {
-    border-color: var(--caudal-accent);
-    background-color: var(--caudal-accent-soft);
-    box-shadow: none;
-    transform: none;
-  }
-
-  html[data-theme="caudal"] main .caudal-hub-card .caudal-hub-accent {
-    color: var(--caudal-accent-soft-text);
-  }
-
-  /* Encabezados y filas de tabla más limpios y compactos (sin alterar lógica) */
+  /* Encabezados y filas de tabla limpios */
   html[data-theme="caudal"] main table:not(.proforma-sheet table) {
     border-color: var(--caudal-border);
   }
@@ -206,13 +315,13 @@
     border-color: var(--caudal-border);
   }
 
-  /* Controles de formulario y botones con foco verde esmeralda */
+  /* Controles de formulario y botones con foco oliva */
   html[data-theme="caudal"] :is(button, a, input, select, textarea):focus-visible {
     outline: 2px solid var(--caudal-accent);
     outline-offset: 2px;
   }
 
-  /* Barra inferior sticky en Costo Modulación y modales con superficie limpia */
+  /* Barra inferior sticky y modales con superficie limpia */
   html[data-theme="caudal"] main section.sticky.bottom-3 {
     background-color: var(--caudal-surface);
     border: 1px solid var(--caudal-border);
@@ -222,10 +331,10 @@
 
   html[data-theme="caudal"] [role="dialog"] > div {
     border: 1px solid var(--caudal-border);
-    box-shadow: 0 12px 32px rgba(15, 23, 42, 0.14);
+    box-shadow: 0 12px 32px rgba(24, 24, 27, 0.12);
   }
 
-  /* Botones primarios oscuros adoptan acento esmeralda/bosque en Caudal */
+  /* Botones primarios adoptan oliva oscuro */
   html[data-theme="caudal"] main button.bg-\[\#1A1A1A\] {
     background-color: var(--caudal-accent);
     color: #ffffff;
@@ -242,7 +351,7 @@
   html[data-theme="caudal"][data-dark="true"] main button.dark\:bg-\[\#C68B59\] {
     background-color: var(--caudal-accent);
     border-color: var(--caudal-accent);
-    color: #052e16;
+    color: #141910;
   }
 
   html[data-theme="caudal"][data-dark="true"] main button.bg-\[\#1A1A1A\]:hover:not(:disabled),
@@ -251,7 +360,7 @@
     border-color: var(--caudal-accent-hover);
   }
 
-  /* Enfoque limpio en tarjetas de selección de la sub-barra Caudal */
+  /* Sub-barra activa con oliva sutil */
   html[data-theme="caudal"] #app-topbar-header .caudal-subnav-active {
     background-color: var(--caudal-accent-soft);
     color: var(--caudal-accent-soft-text);
@@ -264,7 +373,7 @@
 
   /* Tipografía limpia y tabular para KPIs, totales y montos */
   .caudal-kpi-num {
-    font-family: Arial, "Helvetica Neue", sans-serif;
+    font-family: var(--font-catalog), "Source Sans 3", system-ui, sans-serif;
     font-variant-numeric: tabular-nums;
   }
 
@@ -273,11 +382,21 @@
     font-variant-numeric: tabular-nums;
   }
 
-  /* Evitar título duplicado en área de trabajo cuando la barra superior Caudal ya lo muestra */
+  /* Evitar título duplicado en área de trabajo cuando la barra superior ya lo muestra */
   html[data-theme="caudal"] .caudal-workspace-title {
     display: none;
   }
 
+  /* Neutralizar tonos beige/crema residuales en la UI (sin tocar hojas impresas ni vista previa de documento) */
+  html[data-theme="caudal"] main :is(.bg-\[\#F6F5F2\], .bg-\[\#FAF9F6\], .bg-\[\#FAF6F1\], .bg-\[\#FDF7F0\], .bg-\[\#F3F2EE\], .bg-\[\#ECEAE3\]):not(.proforma-sheet):not(.proforma-sheet *):not(.contract-sheet):not(.contract-sheet *) {
+    background-color: var(--caudal-surface-subtle);
+  }
+  html[data-theme="caudal"] main :is(.border-\[\#E3E1DA\], .border-\[\#DCDAD3\], .border-\[\#ECEAE3\], .border-\[\#D9C7B5\], .border-\[\#E5E4DF\]):not(.proforma-sheet):not(.proforma-sheet *):not(.contract-sheet):not(.contract-sheet *) {
+    border-color: var(--caudal-border);
+  }
+  html[data-theme="caudal"] main :is(.text-\[\#8C5A32\], .hover\:text-\[\#8C5A32\]:hover):not(.proforma-sheet):not(.proforma-sheet *):not(.contract-sheet):not(.contract-sheet *) {
+    color: var(--caudal-accent);
+  }
 }
 
 /* Estilos de impresión nativa para respaldo con window.print() */
@@ -287,7 +406,14 @@
     margin: 12mm;
   }
 
+  :root,
+  html {
+    font-size: 16px !important;
+    --olmo-font-scale: 1 !important;
+  }
+
   body {
+    font-size: 16px !important;
     background: #ffffff !important;
     color: #18181b !important;
   }

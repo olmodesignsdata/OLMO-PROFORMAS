@@ -16,6 +16,7 @@ import {
   CostoModuloRecord,
   HierarchyNode,
   ModuloComponente,
+  ModuloIconId,
 } from '../types/proforma';
 import {
   DEFAULT_HIERARCHY_NODES,
@@ -47,6 +48,7 @@ import {
   FamiliaPickerValue,
   resolveFamiliaFromPicker,
 } from './CostoFamiliaPickerSection';
+import { MODULO_ICON_OPTIONS, ModuloIconSvg } from './ModuloIcon';
 import { ResilientImage } from './ResilientImage';
 
 interface CostoModuloModalProps {
@@ -129,6 +131,12 @@ export function CostoModuloModal({
     String(initialModulo.bultosTotal ?? 0)
   );
   const [imagenUrl, setImagenUrl] = useState(initialModulo.imagenUrl ?? '');
+  const [usarImagenPropia, setUsarImagenPropia] = useState(
+    Boolean(initialModulo.usarImagenPropia)
+  );
+  const [iconoModulo, setIconoModulo] = useState<ModuloIconId | ''>(
+    initialModulo.iconoModulo ?? ''
+  );
   const [imageUrlInput, setImageUrlInput] = useState('');
   const [imageFeedback, setImageFeedback] = useState<string | null>(null);
   const [isProcessingImg, setIsProcessingImg] = useState(false);
@@ -180,6 +188,8 @@ export function CostoModuloModal({
     setVolumenTotalM3(String(initialModulo.volumenTotalM3 ?? 0));
     setBultosTotal(String(initialModulo.bultosTotal ?? 0));
     setImagenUrl(preloadedImg);
+    setUsarImagenPropia(Boolean(initialModulo.usarImagenPropia));
+    setIconoModulo(initialModulo.iconoModulo ?? '');
     setImageUrlInput('');
     setImageFeedback(
       preloadedImg && /drive\.google\.com\/thumbnail/i.test(preloadedImg)
@@ -465,9 +475,12 @@ export function CostoModuloModal({
       volumenTotalM3: roundTo(Math.max(0, Number(volumenTotalM3) || 0), 4),
       bultosTotal: roundTo(Math.max(0, Number(bultosTotal) || 0), 2),
       imagenUrl: imagenUrl.trim() || undefined,
+      usarImagenPropia: usarImagenPropia ? true : undefined,
+      iconoModulo: iconoModulo || undefined,
       familiaId: familiaResolved.familiaId,
       familiaNombre: familiaResolved.familiaNombre,
       familiaImagenUrl: familiaResolved.familiaImagenUrl,
+      familiaIcono: familiaResolved.familiaIcono,
       componentes: cleanComponentes,
       fechaCreacion,
     });
@@ -853,6 +866,75 @@ export function CostoModuloModal({
                   {imageFeedback}
                 </p>
               )}
+              <label className="mt-2.5 flex cursor-pointer items-start gap-2 text-[12px] text-zinc-700 dark:text-zinc-300">
+                <input
+                  type="checkbox"
+                  checked={usarImagenPropia}
+                  onChange={(e) => setUsarImagenPropia(e.target.checked)}
+                  className="mt-0.5 h-3.5 w-3.5 rounded accent-[#3F4D36] cursor-pointer dark:accent-[#9AB089]"
+                />
+                <span>Usar imagen propia (no heredar la de la familia)</span>
+              </label>
+            </div>
+          </div>
+
+          {/* Visual Module Icon Selector (persisted in Modulo_JSON) */}
+          <div className="space-y-2 rounded-xl border border-[#E5E4DF] bg-[#FAF9F6] p-3.5 dark:border-zinc-800 dark:bg-zinc-800/40">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-xs font-bold text-zinc-900 dark:text-zinc-100">
+                  Ícono visual del módulo
+                </p>
+                <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                  Se guarda en <span className="font-mono">Modulo_JSON</span> y permite anular el ícono heredado de la familia. Si eliges &ldquo;Sin ícono&rdquo;, usará el de la familia.
+                </p>
+              </div>
+              {iconoModulo && (
+                <button
+                  type="button"
+                  onClick={() => setIconoModulo('')}
+                  className="text-[11px] font-semibold text-zinc-600 hover:underline dark:text-zinc-300 cursor-pointer"
+                >
+                  Usar ícono de familia
+                </button>
+              )}
+            </div>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-6">
+              <button
+                type="button"
+                onClick={() => setIconoModulo('')}
+                className={`flex flex-col items-center justify-center gap-1 rounded-lg border px-2 py-2.5 text-[11px] font-semibold transition-colors cursor-pointer ${
+                  iconoModulo === ''
+                    ? 'border-emerald-600 bg-white text-emerald-900 ring-1 ring-emerald-600/30 dark:border-emerald-400 dark:bg-zinc-900 dark:text-emerald-200'
+                    : 'border-[#DCDAD3] bg-white/80 text-zinc-500 hover:border-zinc-400 dark:border-zinc-700 dark:bg-zinc-900/60 dark:text-zinc-400'
+                }`}
+              >
+                <span className="flex h-6 w-6 items-center justify-center rounded border border-dashed border-zinc-300 text-[10px] dark:border-zinc-600">
+                  —
+                </span>
+                <span className="text-center leading-tight">Sin ícono</span>
+              </button>
+              {MODULO_ICON_OPTIONS.map((opt) => {
+                const active = iconoModulo === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setIconoModulo(opt.id)}
+                    className={`flex flex-col items-center justify-center gap-1 rounded-lg border px-2 py-2.5 text-[11px] font-semibold transition-colors cursor-pointer ${
+                      active
+                        ? 'border-emerald-600 bg-emerald-50/70 text-emerald-950 ring-1 ring-emerald-600/30 dark:border-emerald-400 dark:bg-emerald-950/35 dark:text-emerald-100'
+                        : 'border-[#DCDAD3] bg-white text-zinc-700 hover:border-emerald-400/70 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200'
+                    }`}
+                  >
+                    <ModuloIconSvg
+                      id={opt.id}
+                      className={`h-6 w-6 ${active ? 'text-emerald-700 dark:text-emerald-300' : 'text-zinc-600 dark:text-zinc-300'}`}
+                    />
+                    <span className="text-center leading-tight">{opt.label}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
 

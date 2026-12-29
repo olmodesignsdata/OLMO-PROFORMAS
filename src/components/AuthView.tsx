@@ -1,19 +1,4 @@
-import React, { useState } from 'react';
-import {
-  ArrowRight,
-  Check,
-  CheckCircle2,
-  Copy,
-  Eye,
-  EyeOff,
-  KeyRound,
-  Loader2,
-  Lock,
-  LogOut,
-  Mail,
-  ShieldCheck,
-  UserPlus,
-} from 'lucide-react';
+import React, { useRef, useState } from 'react';
 import { DEFAULT_OLMO_MAIN_LOGO } from '../data/defaults';
 import {
   AppSection,
@@ -32,6 +17,7 @@ import {
 type AuthMode = 'login' | 'register' | 'recovery';
 
 const REMEMBERED_EMAIL_KEY = 'olmo_app_last_email_v1';
+const LOGIN_HERO_IMAGE_KEY = 'olmo_login_hero_image_v1';
 
 function loadRememberedEmail(): string {
   try {
@@ -51,6 +37,47 @@ function saveRememberedEmail(email: string, remember: boolean): void {
   } catch {
     // Ignore storage issues
   }
+}
+
+function loadHeroImage(): string | null {
+  try {
+    const val = window.localStorage.getItem(LOGIN_HERO_IMAGE_KEY);
+    return val && val.startsWith('data:image/') ? val : null;
+  } catch {
+    return null;
+  }
+}
+
+function compressImageToDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('No se pudo leer la imagen.'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Archivo de imagen no válido.'));
+      img.onload = () => {
+        const maxDim = 1600;
+        let { width, height } = img;
+        if (width > maxDim || height > maxDim) {
+          const ratio = Math.min(maxDim / width, maxDim / height);
+          width = Math.round(width * ratio);
+          height = Math.round(height * ratio);
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          reject(new Error('No se pudo procesar la imagen.'));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        resolve(canvas.toDataURL('image/jpeg', 0.82));
+      };
+      img.src = String(reader.result || '');
+    };
+    reader.readAsDataURL(file);
+  });
 }
 
 interface AuthViewProps {
@@ -79,6 +106,9 @@ export const AuthView: React.FC<AuthViewProps> = ({
   const [rememberEmail, setRememberEmail] = useState(Boolean(initialEmail));
   const [showPassword, setShowPassword] = useState(false);
 
+  const [heroImage, setHeroImage] = useState<string | null>(() => loadHeroImage());
+  const heroInputRef = useRef<HTMLInputElement | null>(null);
+
   // Recovery flow state
   const [recoveryTokenInput, setRecoveryTokenInput] = useState('');
   const [newResetPassword, setNewResetPassword] = useState('');
@@ -102,6 +132,31 @@ export const AuthView: React.FC<AuthViewProps> = ({
     setPassword('');
     setConfirmPassword('');
     setNewResetPassword('');
+  };
+
+  const handleUploadHeroImage = async (file: File) => {
+    try {
+      const dataUrl = await compressImageToDataUrl(file);
+      try {
+        window.localStorage.setItem(LOGIN_HERO_IMAGE_KEY, dataUrl);
+      } catch {
+        setErrorMsg('La imagen es demasiado grande para guardarla localmente.');
+        return;
+      }
+      setHeroImage(dataUrl);
+      setErrorMsg(null);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'No se pudo cargar la foto.');
+    }
+  };
+
+  const handleRemoveHeroImage = () => {
+    try {
+      window.localStorage.removeItem(LOGIN_HERO_IMAGE_KEY);
+    } catch {
+      // ignore
+    }
+    setHeroImage(null);
   };
 
   const handleCopy = async (key: string, value: string) => {
@@ -161,7 +216,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
       setConfirmPassword('');
       setSuccessMsg(
         res.message ||
-          'Solicitud registrada. Tu cuenta queda en estado pendiente hasta que Josué o OLMO aprueben tu ingreso.'
+          'Solicitud registrada. Tu cuenta queda pendiente de aprobación.'
       );
     } finally {
       setIsSubmitting(false);
@@ -219,136 +274,125 @@ export const AuthView: React.FC<AuthViewProps> = ({
     }
   };
 
+  const inputClass =
+    'w-full rounded-md border border-zinc-300 bg-white px-3.5 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[#3F4D36] focus:outline-none focus:ring-1 focus:ring-[#3F4D36]';
+
   return (
-    <div className="min-h-[calc(100vh-110px)] flex items-center justify-center px-4 py-8">
-      <div className="w-full max-w-md rounded-2xl border border-[var(--olmo-border)] bg-[var(--olmo-surface)] shadow-xl overflow-hidden">
-        <div className="px-6 pt-7 pb-5 border-b border-[var(--olmo-border)] bg-[var(--olmo-surface-subtle)] flex flex-col items-center text-center">
-          <div className="h-16 px-4 py-2 rounded-xl bg-white border border-stone-200 shadow-xs flex items-center justify-center mb-4">
+    <div className="min-h-screen w-full grid grid-cols-1 lg:grid-cols-2 bg-white text-zinc-900">
+      {/* Mitad izquierda: textura de papel blanco o fotografía de cocina OLMO */}
+      <div className="olmo-paper-texture relative hidden lg:flex min-h-screen overflow-hidden items-end justify-start border-r border-zinc-200/80">
+        {heroImage && (
+          <img
+            src={heroImage}
+            alt="Cocina OLMO"
+            className="absolute inset-0 h-full w-full object-cover"
+          />
+        )}
+
+        <input
+          ref={heroInputRef}
+          type="file"
+          accept="image/*"
+          className="hidden"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = '';
+            if (file) void handleUploadHeroImage(file);
+          }}
+        />
+
+        <div className="relative z-20 m-6 flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => heroInputRef.current?.click()}
+            className="rounded-md border border-zinc-300/90 bg-white/95 px-3 py-1.5 text-xs font-medium text-zinc-800 shadow-xs backdrop-blur-xs hover:bg-white cursor-pointer"
+          >
+            {heroImage ? 'Cambiar foto' : 'Subir foto de cocina'}
+          </button>
+          {heroImage && (
+            <button
+              type="button"
+              onClick={handleRemoveHeroImage}
+              className="rounded-md border border-red-200 bg-white/95 px-3 py-1.5 text-xs font-medium text-red-700 shadow-xs backdrop-blur-xs hover:bg-white cursor-pointer"
+            >
+              Quitar
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Mitad derecha: logo y formulario directamente sobre fondo blanco */}
+      <div className="flex min-h-screen items-center justify-center bg-white px-6 py-12 sm:px-12">
+        <div className="w-full max-w-sm space-y-7">
+          <div>
             <img
               src={logoSrc}
               alt={mainLogo?.name || 'OLMO'}
-              className="max-h-11 w-auto object-contain"
+              className="h-11 w-auto object-contain"
             />
           </div>
-          <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-stone-500">
-            <ShieldCheck className="w-3.5 h-3.5 text-stone-700" />
-            ACCESO AL SISTEMA
-          </span>
-          <h2 className="mt-1 text-lg font-bold text-[var(--olmo-text)]">
-            {isAuthenticated
-              ? 'Sesión Activa — OLMO APP'
-              : mode === 'login'
-                ? 'Iniciar Sesión'
-                : mode === 'register'
-                  ? 'Crear Usuario'
-                  : 'Recuperar Contraseña'}
-          </h2>
-          <p className="mt-1 text-xs text-[var(--olmo-text-muted)] w-full max-w-xs leading-snug">
-            {isAuthenticated
-              ? 'Tu cuenta está verificada con el servicio de seguridad de OLMO.'
-              : mode === 'login'
-                ? 'Ingresa con tu correo autorizado y contraseña para acceder a OLMO APP.'
-                : mode === 'register'
-                  ? 'Registra un correo autorizado. Quedará pendiente hasta que Josué o OLMO aprueben tu ingreso.'
-                  : 'Genera un token temporal y actualiza tu contraseña.'}
-          </p>
-        </div>
 
-        {isAuthenticated ? (
-          <div className="p-6 space-y-4">
-            <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 flex items-start gap-3">
-              <CheckCircle2 className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5" />
-              <div className="text-xs text-emerald-900 space-y-1">
-                <p className="font-bold">
-                  {activeSession?.nombre || 'Usuario'} (
-                  {activeSession?.role === 'admin' ? 'Administrador' : 'Equipo'})
+          {isAuthenticated ? (
+            <div className="space-y-5">
+              <div className="text-sm text-zinc-800 space-y-0.5">
+                <p className="font-semibold">
+                  {activeSession?.nombre || 'Usuario'}
                 </p>
                 {activeSession?.email && (
-                  <p className="font-mono text-[11px] text-emerald-800">
-                    {activeSession.email}
-                  </p>
+                  <p className="text-xs text-zinc-500">{activeSession.email}</p>
                 )}
               </div>
-            </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <button
-                type="button"
-                onClick={() => onNavigateSection('editor')}
-                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-stone-900 text-white text-xs font-bold hover:bg-stone-800 transition-colors cursor-pointer"
-              >
-                <span>Ir a PROFORMAS</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => onNavigateSection('tools')}
-                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg border border-stone-300 bg-white text-stone-800 text-xs font-semibold hover:bg-stone-100 transition-colors cursor-pointer"
-              >
-                <span>Ir a INICIO</span>
-              </button>
-            </div>
-
-            <div className="pt-2 border-t border-[var(--olmo-border)]">
-              <button
-                type="button"
-                onClick={onLogoutLock}
-                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg border border-red-300 bg-red-50 text-red-700 text-xs font-bold hover:bg-red-100 transition-colors cursor-pointer"
-              >
-                <LogOut className="w-4 h-4" />
-                <span>Cerrar sesión / Bloquear aplicación</span>
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div className="p-6 space-y-4">
-            {/* Mode Switcher */}
-            <div className="grid grid-cols-3 gap-1 rounded-xl border border-stone-200 bg-stone-100 p-1">
-              {(
-                [
-                  { id: 'login', label: 'Ingresar' },
-                  { id: 'register', label: 'Crear usuario' },
-                  { id: 'recovery', label: 'Recuperar' },
-                ] as Array<{ id: AuthMode; label: string }>
-              ).map((tab) => (
+              <div className="flex flex-col gap-2.5">
                 <button
-                  key={tab.id}
                   type="button"
-                  onClick={() => switchMode(tab.id)}
-                  className={`rounded-lg py-1.5 text-[11px] font-bold transition-colors cursor-pointer ${
-                    mode === tab.id
-                      ? 'bg-white text-stone-900 shadow-xs'
-                      : 'text-stone-600 hover:text-stone-900'
-                  }`}
+                  onClick={() => onNavigateSection('history')}
+                  className="w-full rounded-md bg-[#3F4D36] px-4 py-2.5 text-sm font-medium text-white hover:bg-[#313c2a] transition-colors cursor-pointer"
                 >
-                  {tab.label}
+                  Ir a Proformas
                 </button>
-              ))}
+                <button
+                  type="button"
+                  onClick={() => onNavigateSection('tools')}
+                  className="w-full rounded-md border border-zinc-300 bg-white px-4 py-2.5 text-sm font-medium text-zinc-800 hover:bg-zinc-50 transition-colors cursor-pointer"
+                >
+                  Ir a Inicio
+                </button>
+                <button
+                  type="button"
+                  onClick={onLogoutLock}
+                  className="w-full rounded-md border border-red-300 bg-white px-4 py-2.5 text-sm font-medium text-red-700 hover:bg-red-50 transition-colors cursor-pointer"
+                >
+                  Cerrar sesión
+                </button>
+              </div>
             </div>
+          ) : (
+            <div className="space-y-5">
+              {errorMsg && (
+                <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                  {errorMsg}
+                </div>
+              )}
 
-            {errorMsg && (
-              <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
-                {errorMsg}
-              </div>
-            )}
+              {successMsg && (
+                <div className="rounded-md border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs text-zinc-800">
+                  {successMsg}
+                </div>
+              )}
 
-            {successMsg && (
-              <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800">
-                {successMsg}
-              </div>
-            )}
-
-            {mode === 'login' && (
-              <form onSubmit={(e) => void handleLoginSubmit(e)} className="space-y-3.5">
-                <div>
-                  <label
-                    htmlFor="olmo-auth-email"
-                    className="block text-[11px] font-bold uppercase tracking-wider text-stone-600 mb-1"
-                  >
-                    Correo electrónico
-                  </label>
-                  <div className="relative">
-                    <Mail className="w-4 h-4 text-stone-500 absolute left-3 top-1/2 -translate-y-1/2" />
+              {mode === 'login' && (
+                <form
+                  onSubmit={(e) => void handleLoginSubmit(e)}
+                  className="space-y-4"
+                >
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="olmo-auth-email"
+                      className="block text-sm font-medium text-zinc-800"
+                    >
+                      Correo electrónico
+                    </label>
                     <input
                       id="olmo-auth-email"
                       type="email"
@@ -360,20 +404,26 @@ export const AuthView: React.FC<AuthViewProps> = ({
                       }}
                       placeholder="nombre@olmodesigns.com"
                       autoComplete="email"
-                      className="w-full pl-9 pr-3 py-2.5 text-sm rounded-lg border border-stone-300 bg-white text-stone-900 focus:outline-none focus:ring-2 focus:ring-stone-800"
+                      className={inputClass}
                     />
                   </div>
-                </div>
 
-                <div>
-                  <label
-                    htmlFor="olmo-auth-password"
-                    className="block text-[11px] font-bold uppercase tracking-wider text-stone-600 mb-1"
-                  >
-                    Contraseña
-                  </label>
-                  <div className="relative">
-                    <Lock className="w-4 h-4 text-stone-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <label
+                        htmlFor="olmo-auth-password"
+                        className="block text-sm font-medium text-zinc-800"
+                      >
+                        Contraseña
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((prev) => !prev)}
+                        className="text-xs text-zinc-500 hover:text-zinc-900 cursor-pointer"
+                      >
+                        {showPassword ? 'Ocultar' : 'Mostrar'}
+                      </button>
+                    </div>
                     <input
                       id="olmo-auth-password"
                       type={showPassword ? 'text' : 'password'}
@@ -385,286 +435,266 @@ export const AuthView: React.FC<AuthViewProps> = ({
                       }}
                       placeholder="Ingresa tu contraseña"
                       autoComplete="current-password"
-                      className="w-full pl-9 pr-10 py-2.5 text-sm rounded-lg border border-stone-300 bg-white text-stone-900 focus:outline-none focus:ring-2 focus:ring-stone-800"
+                      className={inputClass}
                     />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword((prev) => !prev)}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded text-stone-500 hover:text-stone-800 cursor-pointer"
-                      aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
-                    >
-                      {showPassword ? (
-                        <EyeOff className="w-4 h-4" />
-                      ) : (
-                        <Eye className="w-4 h-4" />
-                      )}
-                    </button>
                   </div>
-                </div>
 
-                <div className="flex items-center justify-between gap-2 text-xs">
-                  <label className="flex items-center gap-2 text-stone-600 cursor-pointer select-none">
+                  <label className="flex items-center gap-2 text-xs text-zinc-600 cursor-pointer select-none">
                     <input
                       type="checkbox"
                       checked={rememberEmail}
                       onChange={(e) => setRememberEmail(e.target.checked)}
-                      className="rounded border-stone-400 text-stone-900 focus:ring-stone-800"
+                      className="rounded border-zinc-400 text-[#3F4D36] focus:ring-[#3F4D36]"
                     />
                     <span>Recordar correo</span>
                   </label>
+
                   <button
-                    type="button"
-                    onClick={() => switchMode('recovery')}
-                    className="font-semibold text-[#8C5A32] hover:underline cursor-pointer"
+                    type="submit"
+                    disabled={isSubmitting}
+                    className="w-full rounded-md bg-[#3F4D36] px-4 py-2.5 text-sm font-medium text-white hover:bg-[#313c2a] disabled:opacity-60 transition-colors cursor-pointer"
                   >
-                    ¿Olvidaste tu clave?
+                    {isSubmitting ? 'Entrando...' : 'Entrar'}
                   </button>
-                </div>
 
-                <button
-                  type="submit"
-                  disabled={isSubmitting}
-                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-stone-900 text-white text-xs font-bold uppercase tracking-wider hover:bg-stone-800 disabled:opacity-60 transition-colors shadow-xs cursor-pointer"
+                  <div className="flex items-center justify-between pt-2 text-xs text-zinc-500">
+                    <button
+                      type="button"
+                      onClick={() => switchMode('register')}
+                      className="hover:text-zinc-900 hover:underline cursor-pointer"
+                    >
+                      Crear usuario
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => switchMode('recovery')}
+                      className="hover:text-zinc-900 hover:underline cursor-pointer"
+                    >
+                      Olvidé mi contraseña
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              {mode === 'register' && (
+                <form
+                  onSubmit={(e) => void handleRegisterSubmit(e)}
+                  className="space-y-4"
                 >
-                  {isSubmitting ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : (
-                    <Lock className="w-3.5 h-3.5" />
-                  )}
-                  <span>{isSubmitting ? 'Verificando...' : 'Iniciar sesión'}</span>
-                </button>
-              </form>
-            )}
-
-            {mode === 'register' && (
-              <form onSubmit={(e) => void handleRegisterSubmit(e)} className="space-y-3.5">
-                <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] leading-snug text-amber-900">
-                  Los usuarios nuevos quedan en estado <strong>pendiente</strong> hasta que{' '}
-                  <strong>Josué</strong> (josue.mora@olmodesigns.com) o{' '}
-                  <strong>OLMO</strong> (olmo.designs@gmail.com) aprueben su ingreso.
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="olmo-reg-name"
-                    className="block text-[11px] font-bold uppercase tracking-wider text-stone-600 mb-1"
-                  >
-                    Nombre
-                  </label>
-                  <input
-                    id="olmo-reg-name"
-                    type="text"
-                    value={nombre}
-                    onChange={(e) => setNombre(e.target.value)}
-                    placeholder="Ej: Ana"
-                    className="w-full px-3 py-2 text-sm rounded-lg border border-stone-300 bg-white text-stone-900 focus:outline-none focus:ring-2 focus:ring-stone-800"
-                  />
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="olmo-reg-email"
-                    className="block text-[11px] font-bold uppercase tracking-wider text-stone-600 mb-1"
-                  >
-                    Correo autorizado
-                  </label>
-                  <input
-                    id="olmo-reg-email"
-                    type="email"
-                    required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="usuario@olmodesigns.com"
-                    autoComplete="email"
-                    className="w-full px-3 py-2 text-sm rounded-lg border border-stone-300 bg-white text-stone-900 focus:outline-none focus:ring-2 focus:ring-stone-800"
-                  />
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="olmo-reg-password"
-                    className="block text-[11px] font-bold uppercase tracking-wider text-stone-600 mb-1"
-                  >
-                    Contraseña
-                  </label>
-                  <input
-                    id="olmo-reg-password"
-                    type={showPassword ? 'text' : 'password'}
-                    required
-                    minLength={6}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Mínimo 6 caracteres"
-                    autoComplete="new-password"
-                    className="w-full px-3 py-2 text-sm rounded-lg border border-stone-300 bg-white text-stone-900 focus:outline-none focus:ring-2 focus:ring-stone-800"
-                  />
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="olmo-reg-password-confirm"
-                    className="block text-[11px] font-bold uppercase tracking-wider text-stone-600 mb-1"
-                  >
-                    Confirmar contraseña
-                  </label>
-                  <input
-                    id="olmo-reg-password-confirm"
-                    type={showPassword ? 'text' : 'password'}
-                    required
-                    minLength={6}
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    placeholder="Repite la contraseña"
-                    autoComplete="new-password"
-                    className="w-full px-3 py-2 text-sm rounded-lg border border-stone-300 bg-white text-stone-900 focus:outline-none focus:ring-2 focus:ring-stone-800"
-                  />
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={isSubmitting}
-                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-stone-900 text-white text-xs font-bold uppercase tracking-wider hover:bg-stone-800 disabled:opacity-60 transition-colors cursor-pointer"
-                >
-                  {isSubmitting ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : (
-                    <UserPlus className="w-3.5 h-3.5" />
-                  )}
-                  <span>{isSubmitting ? 'Registrando...' : 'Solicitar acceso'}</span>
-                </button>
-              </form>
-            )}
-
-            {mode === 'recovery' && (
-              <div className="space-y-4">
-                <form onSubmit={(e) => void handleRequestToken(e)} className="space-y-2.5">
-                  <label
-                    htmlFor="olmo-rec-email"
-                    className="block text-[11px] font-bold uppercase tracking-wider text-stone-600"
-                  >
-                    1. Solicitar token temporal
-                  </label>
-                  <div className="flex gap-2">
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="olmo-reg-name"
+                      className="block text-sm font-medium text-zinc-800"
+                    >
+                      Nombre
+                    </label>
                     <input
-                      id="olmo-rec-email"
+                      id="olmo-reg-name"
+                      type="text"
+                      value={nombre}
+                      onChange={(e) => setNombre(e.target.value)}
+                      placeholder="Nombre completo"
+                      className={inputClass}
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="olmo-reg-email"
+                      className="block text-sm font-medium text-zinc-800"
+                    >
+                      Correo autorizado
+                    </label>
+                    <input
+                      id="olmo-reg-email"
                       type="email"
                       required
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      placeholder="correo@olmodesigns.com"
-                      className="min-w-0 flex-1 px-3 py-2 text-xs rounded-lg border border-stone-300 bg-white text-stone-900 focus:outline-none focus:ring-2 focus:ring-stone-800"
+                      placeholder="usuario@olmodesigns.com"
+                      autoComplete="email"
+                      className={inputClass}
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="olmo-reg-password"
+                      className="block text-sm font-medium text-zinc-800"
+                    >
+                      Contraseña
+                    </label>
+                    <input
+                      id="olmo-reg-password"
+                      type={showPassword ? 'text' : 'password'}
+                      required
+                      minLength={6}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="Mínimo 6 caracteres"
+                      autoComplete="new-password"
+                      className={inputClass}
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="olmo-reg-password-confirm"
+                      className="block text-sm font-medium text-zinc-800"
+                    >
+                      Confirmar contraseña
+                    </label>
+                    <input
+                      id="olmo-reg-password-confirm"
+                      type={showPassword ? 'text' : 'password'}
+                      required
+                      minLength={6}
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      placeholder="Repite la contraseña"
+                      autoComplete="new-password"
+                      className={inputClass}
+                    />
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={isSubmitting}
+                    className="w-full rounded-md bg-[#3F4D36] px-4 py-2.5 text-sm font-medium text-white hover:bg-[#313c2a] disabled:opacity-60 transition-colors cursor-pointer"
+                  >
+                    {isSubmitting ? 'Registrando...' : 'Solicitar acceso'}
+                  </button>
+
+                  <div className="pt-2 text-xs text-zinc-500">
+                    <button
+                      type="button"
+                      onClick={() => switchMode('login')}
+                      className="hover:text-zinc-900 hover:underline cursor-pointer"
+                    >
+                      Volver a iniciar sesión
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              {mode === 'recovery' && (
+                <div className="space-y-5">
+                  <form
+                    onSubmit={(e) => void handleRequestToken(e)}
+                    className="space-y-2.5"
+                  >
+                    <label
+                      htmlFor="olmo-rec-email"
+                      className="block text-sm font-medium text-zinc-800"
+                    >
+                      Correo electrónico
+                    </label>
+                    <div className="flex gap-2">
+                      <input
+                        id="olmo-rec-email"
+                        type="email"
+                        required
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        placeholder="correo@olmodesigns.com"
+                        className={`min-w-0 flex-1 ${inputClass}`}
+                      />
+                      <button
+                        type="submit"
+                        disabled={isSubmitting}
+                        className="shrink-0 rounded-md bg-[#3F4D36] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#313c2a] disabled:opacity-60 cursor-pointer"
+                      >
+                        {isSubmitting ? '...' : 'Generar'}
+                      </button>
+                    </div>
+                  </form>
+
+                  {issuedRecovery && (issuedRecovery.token || issuedRecovery.recoveryUrl) && (
+                    <div className="space-y-2 rounded-md border border-zinc-200 bg-zinc-50 p-3 text-xs text-zinc-800">
+                      {issuedRecovery.token && (
+                        <div className="flex items-center gap-2">
+                          <code className="min-w-0 flex-1 truncate rounded bg-white px-2 py-1 text-xs border border-zinc-200">
+                            {issuedRecovery.token}
+                          </code>
+                          <button
+                            type="button"
+                            onClick={() => void handleCopy('rec-tok', issuedRecovery.token!)}
+                            className="rounded border border-zinc-300 bg-white px-2 py-1 text-xs hover:bg-zinc-100 cursor-pointer"
+                          >
+                            {copiedKey === 'rec-tok' ? 'Copiado' : 'Copiar'}
+                          </button>
+                        </div>
+                      )}
+                      {issuedRecovery.recoveryUrl &&
+                        isSafeHttpUrl(issuedRecovery.recoveryUrl) && (
+                          <div className="flex items-center gap-2">
+                            <a
+                              href={issuedRecovery.recoveryUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="min-w-0 flex-1 truncate underline text-[#3F4D36]"
+                            >
+                              {issuedRecovery.recoveryUrl}
+                            </a>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void handleCopy('rec-url', issuedRecovery.recoveryUrl!)
+                              }
+                              className="rounded border border-zinc-300 bg-white px-2 py-1 text-xs hover:bg-zinc-100 cursor-pointer"
+                            >
+                              {copiedKey === 'rec-url' ? 'Copiado' : 'Copiar'}
+                            </button>
+                          </div>
+                        )}
+                    </div>
+                  )}
+
+                  <form
+                    onSubmit={(e) => void handleConfirmReset(e)}
+                    className="space-y-3 border-t border-zinc-200 pt-4"
+                  >
+                    <input
+                      type="text"
+                      required
+                      value={recoveryTokenInput}
+                      onChange={(e) => setRecoveryTokenInput(e.target.value)}
+                      placeholder="Token temporal"
+                      className={inputClass}
+                    />
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      required
+                      minLength={6}
+                      value={newResetPassword}
+                      onChange={(e) => setNewResetPassword(e.target.value)}
+                      placeholder="Nueva contraseña (mín. 6 caracteres)"
+                      autoComplete="new-password"
+                      className={inputClass}
                     />
                     <button
                       type="submit"
                       disabled={isSubmitting}
-                      className="shrink-0 inline-flex items-center gap-1.5 rounded-lg border border-stone-800 bg-stone-900 px-3 py-2 text-[11px] font-bold text-white hover:bg-stone-800 disabled:opacity-60 cursor-pointer"
+                      className="w-full rounded-md bg-[#3F4D36] px-4 py-2.5 text-sm font-medium text-white hover:bg-[#313c2a] disabled:opacity-60 transition-colors cursor-pointer"
                     >
-                      {isSubmitting ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      ) : (
-                        <KeyRound className="w-3.5 h-3.5" />
-                      )}
-                      <span>Generar</span>
+                      {isSubmitting ? 'Guardando...' : 'Actualizar contraseña'}
+                    </button>
+                  </form>
+
+                  <div className="pt-1 text-xs text-zinc-500">
+                    <button
+                      type="button"
+                      onClick={() => switchMode('login')}
+                      className="hover:text-zinc-900 hover:underline cursor-pointer"
+                    >
+                      Volver a iniciar sesión
                     </button>
                   </div>
-                </form>
-
-                {issuedRecovery && (issuedRecovery.token || issuedRecovery.recoveryUrl) && (
-                  <div className="rounded-lg border border-sky-200 bg-sky-50 p-3 space-y-2 text-[11px] text-sky-950">
-                    <p className="font-semibold">
-                      Sin envío automático de correo activo aún. Usa este token/enlace temporal:
-                    </p>
-                    {issuedRecovery.token && (
-                      <div className="flex items-center gap-2">
-                        <code className="min-w-0 flex-1 truncate rounded bg-white px-2 py-1 font-mono text-[11px] border border-sky-200">
-                          {issuedRecovery.token}
-                        </code>
-                        <button
-                          type="button"
-                          onClick={() => void handleCopy('rec-tok', issuedRecovery.token!)}
-                          className="rounded border border-sky-300 bg-white p-1.5 text-sky-800 hover:bg-sky-100 cursor-pointer"
-                          aria-label="Copiar token"
-                        >
-                          {copiedKey === 'rec-tok' ? (
-                            <Check className="w-3.5 h-3.5 text-emerald-600" />
-                          ) : (
-                            <Copy className="w-3.5 h-3.5" />
-                          )}
-                        </button>
-                      </div>
-                    )}
-                    {issuedRecovery.recoveryUrl &&
-                      isSafeHttpUrl(issuedRecovery.recoveryUrl) && (
-                        <div className="flex items-center gap-2">
-                          <a
-                            href={issuedRecovery.recoveryUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="min-w-0 flex-1 truncate underline font-mono text-[10.5px] text-sky-800"
-                          >
-                            {issuedRecovery.recoveryUrl}
-                          </a>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              void handleCopy('rec-url', issuedRecovery.recoveryUrl!)
-                            }
-                            className="rounded border border-sky-300 bg-white p-1.5 text-sky-800 hover:bg-sky-100 cursor-pointer"
-                            aria-label="Copiar enlace de recuperación"
-                          >
-                            {copiedKey === 'rec-url' ? (
-                              <Check className="w-3.5 h-3.5 text-emerald-600" />
-                            ) : (
-                              <Copy className="w-3.5 h-3.5" />
-                            )}
-                          </button>
-                        </div>
-                      )}
-                  </div>
-                )}
-
-                <form
-                  onSubmit={(e) => void handleConfirmReset(e)}
-                  className="space-y-2.5 border-t border-stone-200 pt-3"
-                >
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-stone-600">
-                    2. Confirmar nueva contraseña
-                  </p>
-                  <input
-                    type="text"
-                    required
-                    value={recoveryTokenInput}
-                    onChange={(e) => setRecoveryTokenInput(e.target.value)}
-                    placeholder="Pega aquí el token temporal"
-                    className="w-full px-3 py-2 text-xs font-mono rounded-lg border border-stone-300 bg-white text-stone-900 focus:outline-none focus:ring-2 focus:ring-stone-800"
-                  />
-                  <input
-                    type={showPassword ? 'text' : 'password'}
-                    required
-                    minLength={6}
-                    value={newResetPassword}
-                    onChange={(e) => setNewResetPassword(e.target.value)}
-                    placeholder="Nueva contraseña (mín. 6 caracteres)"
-                    autoComplete="new-password"
-                    className="w-full px-3 py-2 text-xs rounded-lg border border-stone-300 bg-white text-stone-900 focus:outline-none focus:ring-2 focus:ring-stone-800"
-                  />
-                  <button
-                    type="submit"
-                    disabled={isSubmitting}
-                    className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-[#8C5A32] px-4 py-2 text-xs font-bold text-white hover:bg-[#734725] disabled:opacity-60 transition-colors cursor-pointer"
-                  >
-                    {isSubmitting ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <ShieldCheck className="w-3.5 h-3.5" />
-                    )}
-                    <span>Actualizar contraseña</span>
-                  </button>
-                </form>
-              </div>
-            )}
-          </div>
-        )}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

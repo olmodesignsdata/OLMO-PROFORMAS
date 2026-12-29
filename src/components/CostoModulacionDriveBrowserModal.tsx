@@ -6,6 +6,7 @@ import {
   FileText,
   Folder,
   FolderOpen,
+  FolderPlus,
   Image as ImageIcon,
   Loader2,
   RefreshCw,
@@ -18,6 +19,8 @@ import {
   BrowseCostoDriveResult,
   CostoDriveFileItem,
   parseDriveCostoModulacionFile,
+  parseDriveCostoModulacionFolder,
+  ParsedDriveFolderResult,
 } from '../utils/costoModulacionCloudSync';
 
 import { ResilientImage } from './ResilientImage';
@@ -30,6 +33,7 @@ interface CostoModulacionDriveBrowserModalProps {
     sourceFileName: string;
     folderImages: Array<{ id: string; name: string; url: string }>;
   }) => void;
+  onImportedFolder?: (result: ParsedDriveFolderResult) => void;
 }
 
 function isDatabaseGoogleSheet(f: CostoDriveFileItem): boolean {
@@ -113,6 +117,7 @@ export function CostoModulacionDriveBrowserModal({
   isOpen,
   onClose,
   onImported,
+  onImportedFolder,
 }: CostoModulacionDriveBrowserModalProps) {
   const [folderData, setFolderData] = useState<BrowseCostoDriveResult | null>(
     null
@@ -122,6 +127,7 @@ export function CostoModulacionDriveBrowserModal({
   );
   const [isLoadingFolder, setIsLoadingFolder] = useState(false);
   const [parsingFileId, setParsingFileId] = useState<string | null>(null);
+  const [parsingFolderId, setParsingFolderId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const loadFolder = useCallback(
@@ -164,17 +170,29 @@ export function CostoModulacionDriveBrowserModal({
     setFolderData(null);
     setHistory([]);
     setParsingFileId(null);
+    setParsingFolderId(null);
     setError(null);
     void loadFolder(undefined, 'root');
   }, [isOpen, loadFolder]);
 
   if (!isOpen) return null;
 
+  const isBusy = Boolean(parsingFileId || parsingFolderId);
   const canGoBack =
     Boolean(folderData?.parentFolderId) || history.length > 1;
 
+  const inferFallbackLinea = () => {
+    const isRootName = (n?: string) =>
+      !n || /^(costo_)?modulacion$/i.test(n.trim());
+    return history.length >= 2 && !isRootName(history[1]?.name)
+      ? history[1].name
+      : !isRootName(folderData?.folderName)
+        ? folderData?.folderName
+        : undefined;
+  };
+
   const handleGoBack = () => {
-    if (isLoadingFolder || parsingFileId) return;
+    if (isLoadingFolder || isBusy) return;
     if (folderData?.parentFolderId) {
       void loadFolder(folderData.parentFolderId, 'pop');
       return;
@@ -185,8 +203,30 @@ export function CostoModulacionDriveBrowserModal({
     }
   };
 
+  const handleImportFolder = async (folderId: string, folderName: string) => {
+    if (isBusy || isLoadingFolder || !onImportedFolder) return;
+    setParsingFolderId(folderId);
+    setError(null);
+    try {
+      const parsed = await parseDriveCostoModulacionFolder({
+        folderId,
+        folderName,
+        fallbackLinea: inferFallbackLinea(),
+      });
+      onImportedFolder(parsed);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'No se pudo escanear la carpeta seleccionada en Drive.'
+      );
+    } finally {
+      setParsingFolderId(null);
+    }
+  };
+
   const handlePickFile = async (file: CostoDriveFileItem) => {
-    if (parsingFileId || isLoadingFolder) return;
+    if (isBusy || isLoadingFolder) return;
     if (!isExcelFile(file) && !isCsvFile(file) && !isPdfFile(file)) {
       setError('Selecciona un archivo Excel (.xlsx / .xls), CSV o PDF para importar.');
       return;
@@ -194,15 +234,7 @@ export function CostoModulacionDriveBrowserModal({
     setParsingFileId(file.id);
     setError(null);
     try {
-      // Infer line from folder breadcrumb (MODULACION -> ERIKA_LPL -> BB30S)
-      const isRootName = (n?: string) =>
-        !n || /^(costo_)?modulacion$/i.test(n.trim());
-      const lineaCandidate =
-        history.length >= 2 && !isRootName(history[1]?.name)
-          ? history[1].name
-          : !isRootName(folderData?.folderName)
-            ? folderData?.folderName
-            : undefined;
+      const lineaCandidate = inferFallbackLinea();
       const siblingImg = pickSiblingImageUrl(file, folderData?.files ?? []);
       const folderImages = (folderData?.files ?? [])
         .filter(isImageFile)
@@ -250,15 +282,15 @@ export function CostoModulacionDriveBrowserModal({
               <span>Importar desde Google Drive</span>
             </h2>
             <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
-              Navega <span className="font-mono">MODULACION</span> → líneas → subcarpetas de módulos y abre archivos <span className="font-mono">.xlsx</span>, <span className="font-mono">.csv</span> o <span className="font-mono">.pdf</span>.
+              Navega <span className="font-mono">MODULACION</span> → líneas → subcarpetas para importar un archivo individual o toda una carpeta como familia en lote.
             </p>
           </div>
           <button
             type="button"
-            disabled={Boolean(parsingFileId)}
+            disabled={isBusy}
             onClick={onClose}
             aria-label="Cerrar explorador de Drive"
-            className="rounded-lg p-1.5 text-zinc-500 hover:bg-zinc-200/70 hover:text-zinc-800 dark:hover:bg-zinc-800 dark:hover:text-zinc-200 cursor-pointer"
+            className="rounded-lg p-1.5 text-zinc-500 hover:bg-zinc-200/70 hover:text-zinc-800 disabled:opacity-40 dark:hover:bg-zinc-800 dark:hover:text-zinc-200 cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>
@@ -269,7 +301,7 @@ export function CostoModulacionDriveBrowserModal({
           <div className="flex min-w-0 items-center gap-2">
             <button
               type="button"
-              disabled={!canGoBack || isLoadingFolder || Boolean(parsingFileId)}
+              disabled={!canGoBack || isLoadingFolder || isBusy}
               onClick={handleGoBack}
               className="inline-flex items-center gap-1 rounded-lg border border-[#DCDAD3] bg-[#FAF9F6] px-2.5 py-1 text-xs font-semibold text-zinc-700 hover:bg-zinc-100 disabled:opacity-40 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
             >
@@ -283,7 +315,7 @@ export function CostoModulacionDriveBrowserModal({
                     {idx > 0 && <ChevronRight className="h-3 w-3 text-zinc-400" />}
                     <button
                       type="button"
-                      disabled={isLoadingFolder || Boolean(parsingFileId)}
+                      disabled={isLoadingFolder || isBusy}
                       onClick={() => {
                         if (idx === history.length - 1) return;
                         void loadFolder(crumb.id || undefined, 'push');
@@ -305,15 +337,41 @@ export function CostoModulacionDriveBrowserModal({
               )}
             </div>
           </div>
-          <button
-            type="button"
-            disabled={isLoadingFolder || Boolean(parsingFileId)}
-            onClick={() => void loadFolder(folderData?.folderId || undefined, 'refresh')}
-            className="inline-flex items-center gap-1 rounded-lg border border-[#DCDAD3] bg-white px-2.5 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-100 disabled:opacity-40 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${isLoadingFolder ? 'animate-spin' : ''}`} />
-            <span>Actualizar</span>
-          </button>
+          <div className="flex items-center gap-2">
+            {canGoBack && folderData?.folderId && onImportedFolder && (
+              <button
+                type="button"
+                disabled={isLoadingFolder || isBusy}
+                onClick={() =>
+                  void handleImportFolder(
+                    folderData.folderId,
+                    folderData.folderName
+                  )
+                }
+                className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-600/40 bg-cyan-50 px-2.5 py-1 text-xs font-semibold text-cyan-900 hover:bg-cyan-100 disabled:opacity-40 dark:border-cyan-500/40 dark:bg-cyan-950/60 dark:text-cyan-200 dark:hover:bg-cyan-900/60 cursor-pointer"
+              >
+                {parsingFolderId === folderData.folderId ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <FolderPlus className="h-3.5 w-3.5" />
+                )}
+                <span>
+                  {parsingFolderId === folderData.folderId
+                    ? 'Escaneando...'
+                    : 'Importar esta carpeta como familia'}
+                </span>
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={isLoadingFolder || isBusy}
+              onClick={() => void loadFolder(folderData?.folderId || undefined, 'refresh')}
+              className="inline-flex items-center gap-1 rounded-lg border border-[#DCDAD3] bg-white px-2.5 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-100 disabled:opacity-40 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${isLoadingFolder ? 'animate-spin' : ''}`} />
+              <span>Actualizar</span>
+            </button>
+          </div>
         </div>
 
         {/* Content */}
@@ -344,24 +402,58 @@ export function CostoModulacionDriveBrowserModal({
                   <p className="text-[10.5px] font-bold uppercase tracking-wider text-zinc-500">
                     Subcarpetas ({folderData.folders.length})
                   </p>
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                    {folderData.folders.map((folder) => (
-                      <button
-                        key={folder.id}
-                        type="button"
-                        disabled={Boolean(parsingFileId)}
-                        onClick={() => void loadFolder(folder.id, 'push')}
-                        className="flex items-center justify-between gap-2 rounded-xl border border-[#E5E4DF] bg-[#FAF9F6] px-3.5 py-2.5 text-left transition-colors hover:border-[#8C5A32]/60 hover:bg-[#FDF7F0] disabled:opacity-50 dark:border-zinc-800 dark:bg-zinc-800/50 dark:hover:bg-zinc-800 cursor-pointer"
-                      >
-                        <div className="flex min-w-0 items-center gap-2.5">
-                          <Folder className="h-4 w-4 shrink-0 text-[#8C5A32] dark:text-[#D59B69]" />
-                          <span className="truncate font-mono text-xs font-semibold text-zinc-800 dark:text-zinc-100">
-                            {folder.name}
-                          </span>
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                    {folderData.folders.map((folder) => {
+                      const isScanningThis = parsingFolderId === folder.id;
+                      return (
+                        <div
+                          key={folder.id}
+                          className="flex flex-col gap-2.5 rounded-xl border border-[#E5E4DF] bg-[#FAF9F6] p-3 transition-colors hover:border-cyan-600/40 dark:border-zinc-800 dark:bg-zinc-800/50"
+                        >
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            <Folder className="h-4 w-4 shrink-0 text-[#8C5A32] dark:text-[#D59B69]" />
+                            <span
+                              className="truncate font-mono text-xs font-semibold text-zinc-800 dark:text-zinc-100"
+                              title={folder.name}
+                            >
+                              {folder.name}
+                            </span>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => void loadFolder(folder.id, 'push')}
+                              className="inline-flex items-center gap-1 rounded-lg border border-[#DCDAD3] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800 cursor-pointer"
+                            >
+                              <span>Abrir carpeta</span>
+                              <ChevronRight className="h-3 w-3 text-zinc-400" />
+                            </button>
+                            {onImportedFolder && (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() =>
+                                  void handleImportFolder(folder.id, folder.name)
+                                }
+                                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-cyan-800 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-cyan-700 disabled:opacity-50 dark:bg-cyan-600 dark:text-zinc-950 dark:hover:bg-cyan-500 cursor-pointer"
+                              >
+                                {isScanningThis ? (
+                                  <Loader2 className="h-3 w-3 animate-spin" />
+                                ) : (
+                                  <FolderPlus className="h-3 w-3" />
+                                )}
+                                <span className="truncate">
+                                  {isScanningThis
+                                    ? 'Escaneando...'
+                                    : 'Importar carpeta / Crear familia'}
+                                </span>
+                              </button>
+                            )}
+                          </div>
                         </div>
-                        <ChevronRight className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
-                      </button>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               )}
@@ -431,7 +523,7 @@ export function CostoModulacionDriveBrowserModal({
                           {importable && (
                             <button
                               type="button"
-                              disabled={Boolean(parsingFileId)}
+                              disabled={isBusy}
                               onClick={() => void handlePickFile(file)}
                               className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-[#1A1A1A] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#8C5A32] disabled:opacity-50 dark:bg-[#C68B59] dark:text-zinc-950 cursor-pointer"
                             >
@@ -455,7 +547,7 @@ export function CostoModulacionDriveBrowserModal({
         <div className="flex justify-end border-t border-[#E5E4DF] bg-[#FAF9F6] px-5 py-3 dark:border-zinc-800 dark:bg-zinc-900/80">
           <button
             type="button"
-            disabled={Boolean(parsingFileId)}
+            disabled={isBusy}
             onClick={onClose}
             className="rounded-lg border border-[#DCDAD3] bg-white px-3.5 py-1.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
           >

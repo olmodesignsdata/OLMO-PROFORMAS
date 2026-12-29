@@ -949,6 +949,48 @@ export function saveUiThemePreset(preset: UiThemePreset): void {
   }
 }
 
+export type UiFontScale = 1.0 | 1.1 | 1.2 | 1.3 | 1.4;
+
+export const UI_FONT_SCALE_OPTIONS: Array<{
+  percent: number;
+  label: string;
+  scale: UiFontScale;
+}> = [
+  { percent: 20, label: '20 %', scale: 1.0 },
+  { percent: 40, label: '40 %', scale: 1.1 },
+  { percent: 60, label: '60 %', scale: 1.2 },
+  { percent: 80, label: '80 %', scale: 1.3 },
+  { percent: 100, label: '100 %', scale: 1.4 },
+];
+
+const UI_FONT_SCALE_STORAGE_KEY = 'olmo_ui_font_scale_v1';
+
+export function loadUiFontScale(): UiFontScale {
+  try {
+    const raw = Number(localStorage.getItem(UI_FONT_SCALE_STORAGE_KEY));
+    if (
+      raw === 1.0 ||
+      raw === 1.1 ||
+      raw === 1.2 ||
+      raw === 1.3 ||
+      raw === 1.4
+    ) {
+      return raw;
+    }
+    return 1.2;
+  } catch {
+    return 1.2;
+  }
+}
+
+export function saveUiFontScale(scale: UiFontScale): void {
+  try {
+    localStorage.setItem(UI_FONT_SCALE_STORAGE_KEY, String(scale));
+  } catch {
+    // ignore
+  }
+}
+
 export function loadTerminosTemplatesCache(): TerminoTemplate[] {
   try {
     const raw = localStorage.getItem(KEYS.TERMINOS_TEMPLATES_CACHE);

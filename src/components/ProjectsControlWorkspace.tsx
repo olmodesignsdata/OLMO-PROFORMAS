@@ -881,44 +881,62 @@ export function ProjectsControlWorkspace({
     <div className="space-y-5">
       <BlockingLoadingOverlay isVisible={isOverlayVisible} message={overlayText} />
 
-      {/* Header & Toolbar */}
-      <section className="rounded-xl border border-[#E3E1DA] bg-white p-5 shadow-2xs dark:border-zinc-800 dark:bg-zinc-900">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <div className="space-y-1">
-            <div className="caudal-workspace-title flex items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#8C5A32] dark:text-[#D59B69]">
-                <FolderKanban className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Control de Proyectos</span>
-              </span>
-            </div>
-            <h1 className="caudal-workspace-title font-display text-xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
-              Control Operativo de Proyectos
-            </h1>
-            <p className="w-full max-w-none text-xs leading-snug text-zinc-600 dark:text-zinc-400">
-              Asigna cronograma y seguimiento a los proyectos creados desde <strong>Base de Datos &gt; Proyectos</strong> ({totalWonCount} activos en Cronograma).
-            </p>
-          </div>
+      {/* Barra única: búsqueda, filtros y acciones */}
+      <section className="rounded-lg border border-zinc-200 bg-white p-3.5 dark:border-zinc-800 dark:bg-zinc-900">
+        <div className="flex flex-wrap items-center gap-2.5">
+          {subView !== 'reminders' && (
+            <>
+              <div className="relative min-w-[200px] flex-1">
+                <Search
+                  className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400"
+                  aria-hidden="true"
+                />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Buscar por ID, nombre, ubicación o proforma..."
+                  className="w-full rounded-md border border-zinc-300 bg-white py-1.5 pl-8 pr-3 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                />
+              </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+              {subView === 'db' && (
+                <select
+                  value={scheduleFilter}
+                  onChange={(e) =>
+                    setScheduleFilter(e.target.value as 'ALL' | 'ON' | 'OFF')
+                  }
+                  aria-label="Filtrar por estado en Cronograma"
+                  className="rounded-md border border-zinc-300 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-800 focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-200"
+                >
+                  <option value="ALL">Todos</option>
+                  <option value="ON">En Cronograma</option>
+                  <option value="OFF">Fuera de Cronograma</option>
+                </select>
+              )}
+            </>
+          )}
+
+          <div className="ml-auto flex flex-wrap items-center gap-2">
             {onGoToDatabaseProjects && (
               <button
                 type="button"
                 onClick={onGoToDatabaseProjects}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#DCDAD3] bg-[#FAF9F6] px-3 py-1.5 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-md border border-zinc-300 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800 cursor-pointer"
               >
-                <Database className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Gestionar en Base de Datos</span>
+                <Database className="h-3.5 w-3.5 text-zinc-500" aria-hidden="true" />
+                <span>Base de Datos</span>
               </button>
             )}
             <GoogleSheetShortcutButton
-              label="Abrir Sheet Proyectos"
+              label="Sheet Proyectos"
               sheetUrl={CONTROL_PROYECTOS_SHEET_URL}
               size="sm"
             />
             <button
               type="button"
               onClick={() => void handleFetchProjects(false)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#DCDAD3] bg-white px-3 py-1.5 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-md border border-zinc-300 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800 cursor-pointer"
             >
               <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Actualizar</span>
@@ -926,88 +944,54 @@ export function ProjectsControlWorkspace({
           </div>
         </div>
 
-        {/* Quick metrics (sub-navigation lives exclusively in TopBar Fila 2) */}
-        <div className="mt-4 flex flex-wrap items-center gap-4 border-t border-[#ECEAE3] pt-3 text-[11px] text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
-          <div className="flex flex-wrap items-center gap-4">
+        <div className="mt-2.5 flex flex-wrap items-center gap-4 border-t border-zinc-200 pt-2 text-[11px] text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
+          <span>
+            En cronograma: <strong className="text-zinc-900 dark:text-zinc-100 tabular-nums">{totalWonCount}</strong>
+          </span>
+          <span>
+            Activos: <strong className="text-zinc-900 dark:text-zinc-100 tabular-nums">{projects.length}</strong>
+          </span>
+          <span>
+            Recordatorios pendientes:{' '}
+            <strong
+              className={`tabular-nums ${
+                overdueRemindersCount > 0
+                  ? 'text-red-600 dark:text-red-400'
+                  : 'text-zinc-900 dark:text-zinc-100'
+              }`}
+            >
+              {pendingRemindersCount}
+            </strong>
+          </span>
+          {syncConfig.lastSyncedAt && (
             <span>
-              Activos: <strong className="text-zinc-900 dark:text-zinc-100">{projects.length}</strong>
-            </span>
-            <span>
-              Recordatorios pendientes:{' '}
-              <strong
-                className={
-                  overdueRemindersCount > 0
-                    ? 'text-rose-600 dark:text-rose-400'
-                    : 'text-zinc-900 dark:text-zinc-100'
-                }
-              >
-                {pendingRemindersCount}
+              Sincronizado:{' '}
+              <strong className="text-zinc-700 dark:text-zinc-300 tabular-nums">
+                {new Date(syncConfig.lastSyncedAt).toLocaleTimeString('es-CR', {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })}
               </strong>
             </span>
-            {syncConfig.lastSyncedAt && (
-              <span>
-                Última sincronización:{' '}
-                <strong className="text-zinc-700 dark:text-zinc-300">
-                  {new Date(syncConfig.lastSyncedAt).toLocaleTimeString('es-CR', {
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  })}
-                </strong>
-              </span>
-            )}
-          </div>
-        </div>
-      </section>
-
-      {/* Search & Filter bar for Proyectos & Cronograma */}
-      {subView !== 'reminders' && (
-        <div className="flex flex-col gap-3 rounded-xl border border-[#E3E1DA] bg-white p-4 shadow-2xs sm:flex-row sm:items-center sm:justify-between dark:border-zinc-800 dark:bg-zinc-900">
-          <div className="relative flex-1 max-w-md">
-            <Search
-              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400"
-              aria-hidden="true"
-            />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Buscar por ID, nombre, ubicación o proforma vinculada..."
-              className="w-full rounded-lg border border-[#DCDAD3] bg-[#FAF9F6] py-2 pl-9 pr-3 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[#8C5A32] focus:bg-white focus:outline-none dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:focus:border-[#D59B69] dark:focus:bg-zinc-900"
-            />
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {subView === 'db' && (
-              <select
-                value={scheduleFilter}
-                onChange={(e) =>
-                  setScheduleFilter(e.target.value as 'ALL' | 'ON' | 'OFF')
-                }
-                aria-label="Filtrar por estado en Cronograma"
-                className="rounded-lg border border-[#DCDAD3] bg-[#FAF9F6] px-3 py-2 text-xs font-medium text-zinc-800 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
-              >
-                <option value="ALL">Todos los proyectos</option>
-                <option value="ON">En Cronograma (activos)</option>
-                <option value="OFF">Fuera de Cronograma</option>
-              </select>
-            )}
-            {(searchQuery ||
-              (subView === 'db' && scheduleFilter !== 'ALL')) && (
+          )}
+          {subView !== 'reminders' &&
+            (searchQuery || (subView === 'db' && scheduleFilter !== 'ALL')) && (
+              <div className="ml-auto flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => {
                   setSearchQuery('');
                   setScheduleFilter('ALL');
                 }}
-                className="inline-flex items-center gap-1 rounded-lg border border-[#DCDAD3] px-2.5 py-2 text-xs font-medium text-zinc-600 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800 cursor-pointer"
+                className="inline-flex items-center gap-1 rounded-md border border-zinc-300 px-2.5 py-1 text-[11px] font-medium text-zinc-600 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800 cursor-pointer"
               >
-                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                <RotateCcw className="h-3 w-3" aria-hidden="true" />
                 <span>Limpiar</span>
               </button>
+              </div>
             )}
-          </div>
         </div>
-      )}
+      </section>
 
       {/* DB VIEW */}
       {subView === 'db' && (

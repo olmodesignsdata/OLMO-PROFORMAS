@@ -6948,6 +6948,41 @@ export function EditorPanel({
         )}
       </div>
 
+      {/* Navegación por pasos 1 a 5 */}
+      <div className="flex items-center justify-between gap-3 border-t border-zinc-200 bg-zinc-50/70 px-5 py-3 dark:border-zinc-800 dark:bg-zinc-900/70">
+        {(() => {
+          const stepIndex = tabs.findIndex((t) => t.id === activeTab);
+          const prevTab = stepIndex > 0 ? tabs[stepIndex - 1] : null;
+          const nextTab =
+            stepIndex >= 0 && stepIndex < tabs.length - 1
+              ? tabs[stepIndex + 1]
+              : null;
+          return (
+            <>
+              <button
+                type="button"
+                disabled={!prevTab}
+                onClick={() => prevTab && handleSelectEditorTab(prevTab.id)}
+                className="rounded-md border border-zinc-300 bg-white px-3.5 py-1.5 text-xs font-medium text-zinc-800 hover:bg-zinc-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+              >
+                Anterior
+              </button>
+              <span className="text-xs text-zinc-500 tabular-nums dark:text-zinc-400">
+                Paso {stepIndex + 1} de {tabs.length}
+              </span>
+              <button
+                type="button"
+                disabled={!nextTab}
+                onClick={() => nextTab && handleSelectEditorTab(nextTab.id)}
+                className="rounded-md bg-[#3F4D36] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#313c2a] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer dark:bg-[#9AB089] dark:text-zinc-950"
+              >
+                Siguiente
+              </button>
+            </>
+          );
+        })()}
+      </div>
+
       {/* Modal de confirmación para Limpiar sección */}
       {pendingClearSection && (
         <div

@@ -1,4 +1,5 @@
 import { Check, Image as ImageIcon, Layers, PlusCircle, Unlink } from 'lucide-react';
+import { ModuloIconId } from '../types/proforma';
 import {
   CostoFamiliaOption,
   generateFamiliaId,
@@ -29,6 +30,7 @@ export function resolveFamiliaFromPicker(
       familiaId?: string;
       familiaNombre?: string;
       familiaImagenUrl?: string;
+      familiaIcono?: ModuloIconId;
     }
   | { ok: false; error: string } {
   if (value.mode === 'none') {
@@ -37,6 +39,7 @@ export function resolveFamiliaFromPicker(
       familiaId: undefined,
       familiaNombre: undefined,
       familiaImagenUrl: undefined,
+      familiaIcono: undefined,
     };
   }
   if (value.mode === 'existing') {
@@ -54,6 +57,7 @@ export function resolveFamiliaFromPicker(
       familiaId: found.familiaId,
       familiaNombre: found.familiaNombre,
       familiaImagenUrl: found.familiaImagenUrl,
+      familiaIcono: found.familiaIcono,
     };
   }
   const cleanName = value.newNombre.trim();
@@ -74,6 +78,7 @@ export function resolveFamiliaFromPicker(
       familiaNombre: matchedExisting.familiaNombre,
       familiaImagenUrl:
         value.newImagenUrl.trim() || matchedExisting.familiaImagenUrl,
+      familiaIcono: matchedExisting.familiaIcono,
     };
   }
   return {
@@ -81,6 +86,7 @@ export function resolveFamiliaFromPicker(
     familiaId: generateFamiliaId(cleanName),
     familiaNombre: cleanName,
     familiaImagenUrl: value.newImagenUrl.trim() || undefined,
+    familiaIcono: undefined,
   };
 }
 

@@ -1,6 +1,7 @@
 import {
   ArrowDown,
   ArrowUp,
+  ChevronDown,
   Columns2,
   Copy,
   Download,
@@ -136,6 +137,7 @@ export function ContractsWorkspace({
   const [showHistoryModal, setShowHistoryModal] = useState<boolean>(false);
   const [historySearch, setHistorySearch] = useState<string>('');
   const [isExportingPdf, setIsExportingPdf] = useState<boolean>(false);
+  const [showMoreMenu, setShowMoreMenu] = useState<boolean>(false);
 
   const [contractsSyncConfig, setContractsSyncConfig] =
     useState<ContractsSyncConfig>(() => loadContractsSyncConfig());
@@ -584,108 +586,141 @@ export function ContractsWorkspace({
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => setShowImportModal(true)}
-            className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-md border border-[#8C5A32] bg-[#FAF6F1] px-3 py-1.5 text-xs font-semibold text-[#8C5A32] transition-colors hover:bg-[#f2e8dc] cursor-pointer dark:border-[#C68B59] dark:bg-zinc-800 dark:text-[#D59B69] dark:hover:bg-zinc-700"
-          >
-            <Import className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Importar desde Proforma</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleOpenMisContratos}
-            className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-md border border-[#DCDAD3] bg-[#FAF9F6] px-2.5 py-1.5 text-xs font-semibold text-zinc-800 transition-colors hover:bg-zinc-100 cursor-pointer dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
-          >
-            <FolderOpen className="h-3.5 w-3.5" aria-hidden="true" />
-            <span className="tabular-nums">Mis Contratos</span>
-          </button>
-
-          <button
-            type="button"
             onClick={() => void handleSaveContract()}
-            className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-md bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 cursor-pointer"
+            className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-md bg-[#3F4D36] px-3.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[#313c2a] cursor-pointer dark:bg-[#9AB089] dark:text-zinc-950"
           >
             <Save className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Guardar contrato</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleCloseAndNewContract}
-            title="Cerrar el contrato actual en edición e iniciar uno nuevo limpio desde cero"
-            className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-md border border-[#DCDAD3] bg-white px-2.5 py-1.5 text-xs font-semibold text-zinc-700 transition-colors hover:bg-zinc-100 cursor-pointer dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
-          >
-            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Cerrar / Nuevo</span>
-          </button>
-
-          <GoogleSheetShortcutButton
-            label="Abrir Sheet Contratos"
-            sheetUrl={DEFAULT_CONTRACTS_SHEET_URL}
-            size="sm"
-          />
-
-          <button
-            type="button"
-            onClick={() => setShowConnectionModal(true)}
-            title="Ver URL fija de Google Apps Script para Contratos"
-            className={`inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-md border px-2.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-              hasContractsScriptUrl
-                ? 'border-emerald-300 bg-emerald-50/70 text-emerald-800 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300'
-                : 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300'
-            }`}
-          >
-            <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Conexión</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handlePrint}
-            title="Imprimir contrato"
-            className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-md border border-[#DCDAD3] bg-white px-2.5 py-1.5 text-xs font-semibold text-zinc-700 transition-colors hover:bg-zinc-100 cursor-pointer dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
-          >
-            <Printer className="h-3.5 w-3.5" aria-hidden="true" />
-            <span className="hidden sm:inline">Imprimir</span>
+            <span>Guardar</span>
           </button>
 
           <button
             type="button"
             disabled={isExportingPdf}
             onClick={() => void handleExportPdf()}
-            className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-md bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-zinc-800 disabled:opacity-50 cursor-pointer dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200"
+            className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-md border border-zinc-300 bg-white px-3.5 py-1.5 text-xs font-medium text-zinc-800 transition-colors hover:bg-zinc-50 disabled:opacity-50 cursor-pointer dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"
           >
             <PdfIcon className="h-3.5 w-3.5" />
             <span>{isExportingPdf ? 'Generando...' : 'Exportar PDF'}</span>
           </button>
 
-          <div
-            role="group"
-            aria-label="Modo de vista"
-            className="hidden md:inline-flex items-center rounded-md border border-[#DCDAD3] bg-[#FAF9F6] p-0.5 dark:border-zinc-700 dark:bg-zinc-800"
-          >
-            {(
-              [
-                { id: 'split', label: 'Dividida', icon: Columns2 },
-                { id: 'editor', label: 'Editor', icon: PanelLeft },
-                { id: 'preview', label: 'Vista Previa', icon: Eye },
-              ] as const
-            ).map(({ id, label, icon: Icon }) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setLayoutMode(id)}
-                aria-pressed={layoutMode === id}
-                className={`inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
-                  layoutMode === id
-                    ? 'bg-white text-zinc-900 shadow-2xs dark:bg-zinc-900 dark:text-zinc-100'
-                    : 'text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200'
-                }`}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setShowMoreMenu((prev) => !prev)}
+              aria-expanded={showMoreMenu}
+              className="inline-flex items-center gap-1 whitespace-nowrap shrink-0 rounded-md border border-zinc-300 bg-white px-3 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 cursor-pointer dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+            >
+              <span>Más</span>
+              <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+
+            {showMoreMenu && (
+              <div
+                role="menu"
+                className="absolute right-0 top-full z-50 mt-1 w-60 space-y-1 rounded-md border border-zinc-200 bg-white p-1.5 shadow-lg dark:border-zinc-700 dark:bg-zinc-900"
               >
-                <Icon className="h-3 w-3" aria-hidden="true" />
-                <span>{label}</span>
-              </button>
-            ))}
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setShowMoreMenu(false);
+                    setShowImportModal(true);
+                  }}
+                  className="flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left text-xs text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800 cursor-pointer"
+                >
+                  <Import className="h-3.5 w-3.5 text-zinc-500" aria-hidden="true" />
+                  <span>Importar desde Proforma</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setShowMoreMenu(false);
+                    handleOpenMisContratos();
+                  }}
+                  className="flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left text-xs text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800 cursor-pointer"
+                >
+                  <FolderOpen className="h-3.5 w-3.5 text-zinc-500" aria-hidden="true" />
+                  <span>Mis Contratos</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setShowMoreMenu(false);
+                    handleCloseAndNewContract();
+                  }}
+                  className="flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left text-xs text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800 cursor-pointer"
+                >
+                  <RotateCcw className="h-3.5 w-3.5 text-zinc-500" aria-hidden="true" />
+                  <span>Cerrar / Nuevo</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setShowMoreMenu(false);
+                    handlePrint();
+                  }}
+                  className="flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left text-xs text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800 cursor-pointer"
+                >
+                  <Printer className="h-3.5 w-3.5 text-zinc-500" aria-hidden="true" />
+                  <span>Imprimir</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setShowMoreMenu(false);
+                    setShowConnectionModal(true);
+                  }}
+                  className={`flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left text-xs hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer ${
+                    hasContractsScriptUrl
+                      ? 'text-zinc-700 dark:text-zinc-200'
+                      : 'text-red-700 dark:text-red-400'
+                  }`}
+                >
+                  <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Conexión</span>
+                </button>
+                <div className="px-1 py-1">
+                  <GoogleSheetShortcutButton
+                    label="Abrir Sheet Contratos"
+                    sheetUrl={DEFAULT_CONTRACTS_SHEET_URL}
+                    size="sm"
+                  />
+                </div>
+                <div className="border-t border-zinc-200 pt-1.5 dark:border-zinc-800">
+                  <div className="grid grid-cols-3 gap-1">
+                    {(
+                      [
+                        { id: 'split', label: 'Dividida', icon: Columns2 },
+                        { id: 'editor', label: 'Editor', icon: PanelLeft },
+                        { id: 'preview', label: 'Previa', icon: Eye },
+                      ] as const
+                    ).map(({ id, label, icon: Icon }) => (
+                      <button
+                        key={id}
+                        type="button"
+                        onClick={() => {
+                          setLayoutMode(id);
+                          setShowMoreMenu(false);
+                        }}
+                        aria-pressed={layoutMode === id}
+                        className={`inline-flex items-center justify-center gap-1 rounded px-1.5 py-1 text-[11px] font-medium cursor-pointer ${
+                          layoutMode === id
+                            ? 'bg-[#F2F4EF] text-[#2F3B27] dark:bg-[#232B1E] dark:text-[#C9D8BC]'
+                            : 'text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800'
+                        }`}
+                      >
+                        <Icon className="h-3 w-3" aria-hidden="true" />
+                        <span>{label}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </div>

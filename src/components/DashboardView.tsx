@@ -762,15 +762,10 @@ export function DashboardView({
 
   return (
     <div className="w-full space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div className="space-y-1.5">
-          <h1 className="caudal-workspace-title font-display text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
-            Estadísticas y Control de Proformas
-          </h1>
-          <p className="text-sm text-zinc-600 dark:text-zinc-400">
-            Indicadores comerciales, tablero Kanban del embudo de proformas, versiones definitivas y filtros combinados.
-          </p>
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <h1 className="caudal-workspace-title font-display text-xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
+          Estadísticas y Control de Proformas
+        </h1>
 
         {currencyFilter === 'ALL' && filteredCurrencies.length > 1 && (
           <div className="flex flex-wrap items-center gap-3">

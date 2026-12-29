@@ -8,6 +8,7 @@ import {
   Home,
   LogOut,
   Plug,
+  Settings,
   Users,
   X,
 } from 'lucide-react';
@@ -29,6 +30,7 @@ interface CaudalSidebarProps {
   onNavigateProformas: () => void;
   onNavigateTool: (tool: ActiveToolModule) => void;
   onNavigateIntegration: () => void;
+  onNavigateSettings: () => void;
 }
 
 export function CaudalSidebar({
@@ -45,6 +47,7 @@ export function CaudalSidebar({
   onNavigateProformas,
   onNavigateTool,
   onNavigateIntegration,
+  onNavigateSettings,
 }: CaudalSidebarProps) {
   const isToolsSection =
     activeSection === 'tools' || activeSection === 'dashboard';
@@ -168,12 +171,6 @@ export function CaudalSidebar({
 
         {/* Navigation */}
         <nav className="flex-1 overflow-y-auto px-3 py-4">
-          <p
-            className="mb-2 px-2.5 text-[11px] font-medium"
-            style={{ color: 'var(--caudal-text-muted)' }}
-          >
-            Espacios de trabajo
-          </p>
           <ul className="space-y-0.5">
             {navItems.map(({ id, label, active, Icon, onClick }) => (
               <li key={id}>
@@ -208,11 +205,38 @@ export function CaudalSidebar({
           </ul>
         </nav>
 
-        {/* Footer: Sesión */}
+        {/* Footer: Configuración y Sesión */}
         <div
-          className="shrink-0 space-y-3 border-t p-3"
+          className="shrink-0 space-y-2 border-t p-3"
           style={{ borderColor: 'var(--caudal-border)' }}
         >
+          <button
+            type="button"
+            onClick={() => handleSelect(onNavigateSettings)}
+            aria-current={activeSection === 'settings' ? 'page' : undefined}
+            style={
+              activeSection === 'settings'
+                ? {
+                    backgroundColor: 'var(--caudal-accent-soft)',
+                    color: 'var(--caudal-accent-soft-text)',
+                  }
+                : undefined
+            }
+            className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs whitespace-nowrap transition-colors duration-150 cursor-pointer ${
+              activeSection === 'settings'
+                ? 'font-semibold'
+                : 'font-medium text-zinc-700 hover:bg-zinc-100 hover:text-zinc-950 dark:text-zinc-300 dark:hover:bg-zinc-800/80 dark:hover:text-white'
+            }`}
+          >
+            <Settings
+              className={`h-4 w-4 shrink-0 ${
+                activeSection === 'settings' ? '' : 'text-zinc-500 dark:text-zinc-400'
+              }`}
+              aria-hidden="true"
+            />
+            <span className="truncate">Configuración</span>
+          </button>
+
           {/* Sesión activa */}
           <div
             className="flex items-center gap-2 rounded-lg border p-2"

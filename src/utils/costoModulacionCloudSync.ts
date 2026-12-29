@@ -6,8 +6,10 @@ import {
   CostoModuloRecord,
   DEFAULT_CATEGORIA_MODULO,
   ModuloComponente,
+  ModuloIconId,
   ModulacionHierarchyConfig,
 } from '../types/proforma';
+import { isValidModuloIconId } from '../components/ModuloIcon';
 import {
   createHierarchyConfigRecord,
   extractHierarchyConfigFromRawRow,
@@ -421,29 +423,71 @@ function mapRawRowToModulo(
     raw.nivel1,
     raw.Nivel_1,
     raw.nivel_1,
+    raw.grupoPrincipal,
     moduloJson?.nivel1,
     moduloJson?.Nivel_1,
-    moduloJson?.nivel_1
+    moduloJson?.nivel_1,
+    moduloJson?.grupoPrincipal
   );
   const nivel2Raw = firstNonEmptyString(
     raw.nivel2,
     raw.Nivel_2,
     raw.nivel_2,
+    raw.subgrupo,
     moduloJson?.nivel2,
     moduloJson?.Nivel_2,
-    moduloJson?.nivel_2
+    moduloJson?.nivel_2,
+    moduloJson?.subgrupo
   );
   const nivel3Raw = firstNonEmptyString(
     raw.nivel3,
     raw.Nivel_3,
     raw.nivel_3,
+    raw.subnivel,
     moduloJson?.nivel3,
     moduloJson?.Nivel_3,
-    moduloJson?.nivel_3
+    moduloJson?.nivel_3,
+    moduloJson?.subnivel
   );
   const resolvedCategoria = nivel1Raw
     ? inferCategoriaFromNivel1(nivel1Raw, normalizeCategoriaModulo(categoriaRaw))
     : normalizeCategoriaModulo(categoriaRaw);
+
+  const rawIconoModulo = firstNonEmptyString(
+    raw.iconoModulo,
+    raw.Icono_Modulo,
+    raw.icono_modulo,
+    moduloJson?.iconoModulo,
+    moduloJson?.Icono_Modulo,
+    moduloJson?.icono_modulo
+  );
+  const iconoModulo: ModuloIconId | undefined = isValidModuloIconId(rawIconoModulo)
+    ? rawIconoModulo
+    : undefined;
+
+  const rawFamiliaIcono = firstNonEmptyString(
+    raw.familiaIcono,
+    raw.Familia_Icono,
+    raw.familia_icono,
+    moduloJson?.familiaIcono,
+    moduloJson?.Familia_Icono,
+    moduloJson?.familia_icono
+  );
+  const familiaIcono: ModuloIconId | undefined = isValidModuloIconId(rawFamiliaIcono)
+    ? rawFamiliaIcono
+    : undefined;
+
+  const rawUsarPropia =
+    raw.usarImagenPropia ??
+    raw.Usar_Imagen_Propia ??
+    moduloJson?.usarImagenPropia ??
+    moduloJson?.Usar_Imagen_Propia;
+  const usarImagenPropia =
+    rawUsarPropia === true ||
+    rawUsarPropia === 'true' ||
+    rawUsarPropia === 'TRUE' ||
+    rawUsarPropia === 1 ||
+    rawUsarPropia === '1';
 
   return {
     idModulo,
@@ -476,6 +520,7 @@ function mapRawRowToModulo(
     volumenTotalM3,
     bultosTotal,
     imagenUrl: normalizeDriveImageUrl(imgCandidate),
+    ...(iconoModulo ? { iconoModulo } : {}),
     ...(familiaIdRaw ? { familiaId: familiaIdRaw } : {}),
     ...(familiaNombreRaw
       ? { familiaNombre: repairAranworldText(familiaNombreRaw) }
@@ -483,6 +528,8 @@ function mapRawRowToModulo(
     ...(familiaImagenRaw
       ? { familiaImagenUrl: normalizeDriveImageUrl(familiaImagenRaw) }
       : {}),
+    ...(familiaIcono ? { familiaIcono } : {}),
+    ...(usarImagenPropia ? { usarImagenPropia: true } : {}),
     componentes,
     fechaCreacion: rawFechaCreacion || undefined,
     actorEmail:
@@ -530,6 +577,7 @@ export interface CostoFamiliaOption {
   familiaId: string;
   familiaNombre: string;
   familiaImagenUrl?: string;
+  familiaIcono?: ModuloIconId;
   count: number;
 }
 
@@ -558,6 +606,7 @@ export function extractExistingFamilias(
       : '';
     const fallbackImg = m.imagenUrl ? normalizeDriveImageUrl(m.imagenUrl) : '';
     const candidateImg = explicitImg || fallbackImg;
+    const famIcon = isValidModuloIconId(m.familiaIcono) ? m.familiaIcono : undefined;
     if (existing) {
       existing.count += 1;
       if (explicitImg && !existing.hasExplicitImg) {
@@ -565,6 +614,9 @@ export function extractExistingFamilias(
         existing.hasExplicitImg = true;
       } else if (!existing.familiaImagenUrl && candidateImg) {
         existing.familiaImagenUrl = candidateImg;
+      }
+      if (!existing.familiaIcono && famIcon) {
+        existing.familiaIcono = famIcon;
       }
       if (existing.familiaNombre === id && nombre !== id) {
         existing.familiaNombre = nombre;
@@ -574,6 +626,7 @@ export function extractExistingFamilias(
         familiaId: id,
         familiaNombre: nombre,
         ...(candidateImg ? { familiaImagenUrl: candidateImg } : {}),
+        ...(famIcon ? { familiaIcono: famIcon } : {}),
         count: 1,
         hasExplicitImg: Boolean(explicitImg),
       });
@@ -1128,6 +1181,417 @@ export async function parseDriveCostoModulacionFile(params: {
   };
 }
 
+export function extractAnchoMmValue(
+  dimensiones?: string,
+  codigo?: string,
+  descripcion?: string
+): number {
+  if (dimensiones) {
+    const cleaned = dimensiones.trim().replace(/\s*mm$/i, '');
+    const parts = cleaned.split(/\s*[x×X*]\s*/).filter(Boolean);
+    if (parts.length >= 2 && /^\d+(?:[.,]\d+)?$/.test(parts[0])) {
+      const val = Number(parts[0].replace(',', '.'));
+      if (Number.isFinite(val) && val > 0) {
+        return val;
+      }
+    }
+    const explicitA = cleaned.match(/\bA\s*[:.]\s*(\d+(?:[.,]\d+)?)/i);
+    if (explicitA) {
+      const val = Number(explicitA[1].replace(',', '.'));
+      if (Number.isFinite(val) && val > 0) {
+        return val < 180 ? Math.round(val * 10) : val;
+      }
+    }
+  }
+  if (codigo && !codigo.includes('.')) {
+    const m = codigo.trim().toUpperCase().match(/^[A-Z]+(\d{2,4})[A-Z0-9]*$/);
+    if (m) {
+      const numMatch = codigo.trim().toUpperCase().match(/^[A-Z]+(\d{2,3})[A-Z]*$/);
+      if (numMatch) {
+        const n = Number(numMatch[1]);
+        if (Number.isFinite(n) && n >= 10) {
+          return n <= 180 ? n * 10 : n;
+        }
+      }
+    }
+  }
+  if (descripcion) {
+    const dimInDesc = descripcion.match(/\b(\d{2,4})\s*[x×X*]\s*\d{2,4}\s*[x×X*]\s*\d{2,4}\b/);
+    if (dimInDesc) {
+      const val = Number(dimInDesc[1]);
+      if (Number.isFinite(val) && val > 0) {
+        return val < 180 ? Math.round(val * 10) : val;
+      }
+    }
+    const aInDesc = descripcion.match(/\b[ALW]\s*[:.]\s*(\d{2,4}(?:[.,]\d+)?)/i);
+    if (aInDesc) {
+      const val = Number(aInDesc[1].replace(',', '.'));
+      if (Number.isFinite(val) && val > 0) {
+        return val < 180 ? Math.round(val * 10) : val;
+      }
+    }
+  }
+  return 0;
+}
+
+export function extractAnchoMm(
+  dimensiones?: string,
+  codigo?: string,
+  descripcion?: string
+): string {
+  const val = extractAnchoMmValue(dimensiones, codigo, descripcion);
+  if (val > 0) {
+    return `A: ${Number.isInteger(val) ? val : val}`;
+  }
+  return '';
+}
+
+export function buildFamilyAnchoLabel(items: CostoModuloRecord[]): string {
+  const seen = new Set<string>();
+  const nums: number[] = [];
+  items.forEach((m) => {
+    const val = extractAnchoMmValue(m.dimensiones, m.codigo, m.descripcion);
+    if (val <= 0) return;
+    const key = String(val);
+    if (seen.has(key)) return;
+    seen.add(key);
+    nums.push(val);
+  });
+  if (nums.length > 0) {
+    nums.sort((a, b) => a - b);
+    return `A: ${nums.join(' / ')}`;
+  }
+  return '';
+}
+
+export function compareModulesByWidthAsc(
+  a: CostoModuloRecord,
+  b: CostoModuloRecord
+): number {
+  const wa = extractAnchoMmValue(a.dimensiones, a.codigo, a.descripcion);
+  const wb = extractAnchoMmValue(b.dimensiones, b.codigo, b.descripcion);
+  if (wa > 0 && wb > 0 && wa !== wb) return wa - wb;
+  if (wa > 0 && wb <= 0) return -1;
+  if (wb > 0 && wa <= 0) return 1;
+  return a.codigo.localeCompare(b.codigo, 'es', { sensitivity: 'base' });
+}
+
+export interface ParsedDriveFolderItem {
+  modulo: CostoModuloRecord;
+  sourceFileName?: string;
+  folderPath?: string;
+}
+
+export interface ParsedDriveFolderResult {
+  folderId: string;
+  folderName: string;
+  items: ParsedDriveFolderItem[];
+  folderImages: Array<{ id: string; name: string; url: string }>;
+  warnings: string[];
+}
+
+export async function parseDriveCostoModulacionFolder(params: {
+  folderId: string;
+  folderName?: string;
+  fallbackLinea?: string;
+}): Promise<ParsedDriveFolderResult> {
+  const url = new URL(COSTO_MODULACION_WEBAPP_URL);
+  url.searchParams.set('action', 'parseDriveFolder');
+  url.searchParams.set('folderId', params.folderId.trim());
+  url.searchParams.set('_ts', String(Date.now()));
+
+  const response = await fetch(url.toString(), {
+    method: 'GET',
+    redirect: 'follow',
+  });
+
+  if (!response.ok) {
+    throw new Error(
+      `Error HTTP ${response.status} al leer la carpeta de Drive.`
+    );
+  }
+
+  const json = await parseJsonSafe(response);
+  if (!json) {
+    throw new Error(
+      'La respuesta de parseDriveFolder no tiene formato JSON válido.'
+    );
+  }
+  if (json.ok === false) {
+    const rawErr = firstNonEmptyString(json.error, json.message);
+    if (/Drive is not defined/i.test(rawErr)) {
+      throw new Error(
+        `El servicio avanzado Drive API no está habilitado en Apps Script (${rawErr}).`
+      );
+    }
+    throw new Error(
+      formatAuthPermissionError(
+        rawErr,
+        'No se pudo escanear la carpeta seleccionada en Drive.'
+      )
+    );
+  }
+
+  const fallbackLinea = params.fallbackLinea?.trim()
+    ? sanitizeLineaName(params.fallbackLinea)
+    : DEFAULT_LINEA_MODULACION;
+
+  const dataObj = asRecord(json.data);
+  const rawImages =
+    json.images ??
+    json.folderImages ??
+    dataObj?.images ??
+    dataObj?.folderImages ??
+    [];
+  const folderImagesMap = new Map<
+    string,
+    { id: string; name: string; url: string }
+  >();
+  const registerImage = (id: string, name: string, rawUrl: string) => {
+    const candidate =
+      rawUrl ||
+      (id ? `https://drive.google.com/thumbnail?id=${id}&sz=w800` : '');
+    const safe = normalizeDriveImageUrl(candidate);
+    if (!safe) return;
+    const key = id || safe;
+    if (!folderImagesMap.has(key)) {
+      folderImagesMap.set(key, {
+        id: id || key,
+        name: name || 'Imagen Drive',
+        url: safe,
+      });
+    }
+  };
+
+  if (Array.isArray(rawImages)) {
+    rawImages.forEach((img) => {
+      if (typeof img === 'string') {
+        registerImage('', 'Imagen Drive', img);
+        return;
+      }
+      const rec = asRecord(img);
+      if (!rec) return;
+      registerImage(
+        firstNonEmptyString(rec.id, rec.fileId, rec.ID),
+        firstNonEmptyString(rec.name, rec.fileName, rec.nombre, 'Imagen Drive'),
+        firstNonEmptyString(
+          rec.thumbnailUrl,
+          rec.imagenUrl,
+          rec.imageUrl,
+          rec.url
+        )
+      );
+    });
+  }
+
+  const topImgFileId = firstNonEmptyString(
+    json.imageFileId,
+    json.imagenFileId,
+    dataObj?.imageFileId,
+    dataObj?.imagenFileId
+  );
+  const topImgRaw = firstNonEmptyString(
+    json.Imagen_Url,
+    json.imagenUrl,
+    json.imageUrl,
+    json.folderImageUrl,
+    json.thumbnailUrl,
+    dataObj?.Imagen_Url,
+    dataObj?.imagenUrl,
+    dataObj?.imageUrl,
+    dataObj?.folderImageUrl,
+    topImgFileId
+      ? `https://drive.google.com/thumbnail?id=${topImgFileId}&sz=w800`
+      : ''
+  );
+  const topImageUrl = normalizeDriveImageUrl(topImgRaw);
+  if (topImageUrl) {
+    registerImage(topImgFileId, 'Imagen principal carpeta', topImageUrl);
+  }
+
+  const warnings: string[] = [];
+  const rawWarnings = json.warnings ?? json.errors ?? json.skipped ?? dataObj?.warnings ?? dataObj?.errors;
+  if (Array.isArray(rawWarnings)) {
+    rawWarnings.forEach((w) => {
+      if (typeof w === 'string' && w.trim()) warnings.push(w.trim());
+      else {
+        const rec = asRecord(w);
+        if (rec) {
+          const file = firstNonEmptyString(rec.fileName, rec.name, rec.file);
+          const msg = firstNonEmptyString(rec.error, rec.message, rec.reason);
+          const combined = [file, msg].filter(Boolean).join(': ');
+          if (combined) warnings.push(combined);
+        }
+      }
+    });
+  }
+
+  const items: ParsedDriveFolderItem[] = [];
+  const pushRow = (
+    rowObj: Record<string, unknown>,
+    idx: number,
+    meta?: { sourceFileName?: string; folderPath?: string; fallbackImg?: string }
+  ) => {
+    const mapped = mapRawRowToModulo(rowObj, fallbackLinea, idx);
+    if (!mapped) return;
+    if (
+      mapped.idModulo === '__OLMO_HIERARCHY_V1__' ||
+      mapped.codigo === '__OLMO_HIERARCHY_V1__'
+    ) {
+      return;
+    }
+    const rowImgFileId = firstNonEmptyString(
+      rowObj.imageFileId,
+      rowObj.imagenFileId
+    );
+    const rowImgRaw = firstNonEmptyString(
+      mapped.imagenUrl,
+      rowObj.Imagen_Url,
+      rowObj.imagenUrl,
+      rowObj.imageUrl,
+      rowObj.thumbnailUrl,
+      rowImgFileId
+        ? `https://drive.google.com/thumbnail?id=${rowImgFileId}&sz=w800`
+        : '',
+      meta?.fallbackImg,
+      topImageUrl
+    );
+    const finalImg = normalizeDriveImageUrl(rowImgRaw);
+    if (finalImg) {
+      registerImage(
+        rowImgFileId || mapped.codigo,
+        meta?.sourceFileName || mapped.codigo,
+        finalImg
+      );
+    }
+    const uniqueId = `MOD-${mapped.codigo.replace(/[^A-Z0-9_-]/gi, '')}-${Date.now().toString(36).toUpperCase().slice(-4)}-${idx}`;
+    items.push({
+      modulo: {
+        ...mapped,
+        idModulo: mapped.idModulo || uniqueId,
+        linea: mapped.linea || fallbackLinea,
+        ...(finalImg ? { imagenUrl: finalImg } : {}),
+        fechaCreacion: mapped.fechaCreacion || new Date().toISOString(),
+      },
+      ...(meta?.sourceFileName ? { sourceFileName: meta.sourceFileName } : {}),
+      ...(meta?.folderPath ? { folderPath: meta.folderPath } : {}),
+    });
+  };
+
+  let idxCounter = 0;
+  const rawEntries =
+    json.modulos ??
+    json.items ??
+    json.rows ??
+    json.results ??
+    dataObj?.modulos ??
+    dataObj?.items ??
+    dataObj?.rows ??
+    dataObj?.results ??
+    (Array.isArray(json.data) ? json.data : []);
+
+  if (Array.isArray(rawEntries)) {
+    rawEntries.forEach((entry) => {
+      const rec = asRecord(entry);
+      if (!rec) return;
+      const sourceFileName = firstNonEmptyString(
+        rec.sourceFileName,
+        rec.fileName,
+        rec.archivo
+      );
+      const folderPath = firstNonEmptyString(
+        rec.folderPath,
+        rec.subfolder,
+        rec.subcarpeta,
+        rec.path,
+        rec.folderName
+      );
+      const entryImg = normalizeDriveImageUrl(
+        firstNonEmptyString(
+          rec.Imagen_Url,
+          rec.imagenUrl,
+          rec.imageUrl,
+          rec.thumbnailUrl
+        )
+      );
+
+      if (Array.isArray(rec.modulos)) {
+        rec.modulos.forEach((sub) => {
+          const subRec = asRecord(sub);
+          if (subRec) {
+            pushRow(subRec, idxCounter++, {
+              sourceFileName:
+                sourceFileName ||
+                firstNonEmptyString(subRec.sourceFileName, subRec.fileName),
+              folderPath,
+              fallbackImg: entryImg,
+            });
+          }
+        });
+      } else if (asRecord(rec.modulo)) {
+        pushRow(asRecord(rec.modulo)!, idxCounter++, {
+          sourceFileName,
+          folderPath,
+          fallbackImg: entryImg,
+        });
+      } else {
+        pushRow(rec, idxCounter++, {
+          sourceFileName,
+          folderPath,
+          fallbackImg: entryImg,
+        });
+      }
+    });
+  }
+
+  // Also check if GAS returned `files` containing parsed modules
+  const rawFiles = json.files ?? dataObj?.files;
+  if (items.length === 0 && Array.isArray(rawFiles)) {
+    rawFiles.forEach((f) => {
+      const rec = asRecord(f);
+      if (!rec) return;
+      const sourceFileName = firstNonEmptyString(rec.fileName, rec.name);
+      const folderPath = firstNonEmptyString(rec.folderPath, rec.subfolder);
+      if (Array.isArray(rec.modulos)) {
+        rec.modulos.forEach((sub) => {
+          const subRec = asRecord(sub);
+          if (subRec) {
+            pushRow(subRec, idxCounter++, { sourceFileName, folderPath });
+          }
+        });
+      } else if (asRecord(rec.modulo)) {
+        pushRow(asRecord(rec.modulo)!, idxCounter++, {
+          sourceFileName,
+          folderPath,
+        });
+      }
+    });
+  }
+
+  if (items.length === 0) {
+    throw new Error(
+      warnings.length > 0
+        ? `No se encontraron módulos válidos en la carpeta (${warnings[0]}).`
+        : 'No se encontraron archivos Excel/CSV con módulos válidos dentro de esta carpeta o sus subcarpetas.'
+    );
+  }
+
+  items.sort((a, b) => compareModulesByWidthAsc(a.modulo, b.modulo));
+
+  return {
+    folderId: firstNonEmptyString(json.folderId, dataObj?.folderId, params.folderId),
+    folderName: firstNonEmptyString(
+      json.folderName,
+      dataObj?.folderName,
+      params.folderName,
+      'Carpeta Drive'
+    ),
+    items,
+    folderImages: Array.from(folderImagesMap.values()),
+    warnings,
+  };
+}
+
 async function postCostoAction(
   payload: Record<string, unknown>,
   actionLabel: string
@@ -1217,6 +1681,14 @@ export async function saveModuloToSheet(
   const familiaImagenUrl = familiaId
     ? isSafeImageSrc(modulo.familiaImagenUrl) ?? ''
     : '';
+  const familiaIcono =
+    familiaId && isValidModuloIconId(modulo.familiaIcono)
+      ? modulo.familiaIcono
+      : '';
+  const iconoModulo = isValidModuloIconId(modulo.iconoModulo)
+    ? modulo.iconoModulo
+    : '';
+  const usarImagenPropia = Boolean(modulo.usarImagenPropia);
 
   const normalizedPayload = {
     ...modulo,
@@ -1229,9 +1701,12 @@ export async function saveModuloToSheet(
     importeNeto,
     precioVenta,
     imagenUrl: safeImagen,
+    iconoModulo,
     familiaId,
     familiaNombre,
     familiaImagenUrl,
+    familiaIcono,
+    usarImagenPropia,
     fechaCreacion,
     componentes: modulo.componentes ?? [],
   };
@@ -1263,9 +1738,12 @@ export async function saveModuloToSheet(
       bultosTotal: Number(modulo.bultosTotal) || 0,
       cantBase: 1,
       imagenUrl: safeImagen,
+      iconoModulo,
       familiaId,
       familiaNombre,
       familiaImagenUrl,
+      familiaIcono,
+      usarImagenPropia,
       componentes: normalizedPayload.componentes,
       componentesJson: JSON.stringify(normalizedPayload.componentes),
       modulo: normalizedPayload,

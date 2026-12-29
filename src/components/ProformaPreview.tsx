@@ -1,7 +1,6 @@
 import {
   AlertTriangle,
   GripVertical,
-  Languages,
   Link2,
   RotateCcw,
   Unlink,
@@ -2437,78 +2436,6 @@ export function ProformaPreview({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              {onChangeTranslationOptions && (
-                <div
-                  className="flex flex-wrap items-center gap-1.5"
-                  title="Traduce únicamente Vista Previa y PDF sin modificar el contenido en español del Editor"
-                >
-                  <Languages className="h-3.5 w-3.5 text-[#8C5A32] dark:text-[#D59B69]" aria-hidden="true" />
-                  <div
-                    role="group"
-                    aria-label="Idioma de Vista Previa y PDF"
-                    className="inline-flex items-center rounded-md border border-[#E5E4DF] bg-[#FAF9F6] p-0.5 dark:border-zinc-700 dark:bg-zinc-800"
-                  >
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onChangeTranslationOptions({
-                          language: 'es',
-                          forceEnglishAll: false,
-                        })
-                      }
-                      aria-pressed={
-                        translationOptions.language === 'es' &&
-                        !translationOptions.forceEnglishAll
-                      }
-                      className={`rounded px-2 py-0.5 text-[11px] font-semibold transition-colors cursor-pointer ${
-                        translationOptions.language === 'es' &&
-                        !translationOptions.forceEnglishAll
-                          ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
-                          : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-300 dark:hover:text-zinc-100'
-                      }`}
-                    >
-                      Español
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onChangeTranslationOptions({
-                          ...translationOptions,
-                          language: 'en',
-                        })
-                      }
-                      aria-pressed={translationOptions.language === 'en'}
-                      className={`rounded px-2 py-0.5 text-[11px] font-semibold transition-colors cursor-pointer ${
-                        translationOptions.language === 'en'
-                          ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
-                          : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-300 dark:hover:text-zinc-100'
-                      }`}
-                    >
-                      Inglés
-                    </button>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onChangeTranslationOptions({
-                        language: !translationOptions.forceEnglishAll
-                          ? 'en'
-                          : translationOptions.language,
-                        forceEnglishAll: !translationOptions.forceEnglishAll,
-                      })
-                    }
-                    aria-pressed={translationOptions.forceEnglishAll}
-                    className={`rounded-md border px-2 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-                      translationOptions.forceEnglishAll
-                        ? 'border-[#8C5A32] bg-[#FAF6F1] text-[#8C5A32] dark:border-[#C68B59] dark:bg-zinc-800 dark:text-[#D59B69]'
-                        : 'border-[#E5E4DF] bg-[#FAF9F6] text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700'
-                    }`}
-                  >
-                    Forzar inglés todo el documento
-                  </button>
-                </div>
-              )}
-
               <PreviewZoomControls
                 zoom={zoom / 100}
                 defaultZoom={1}

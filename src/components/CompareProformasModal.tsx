@@ -181,13 +181,12 @@ export function CompareProformasModal({
                   id="compare-proformas-dialog-title"
                   className="font-display text-base font-semibold text-zinc-900 dark:text-zinc-100"
                 >
-                  Comparar Cotizaciones ({preparedItems.length})
+                  Comparar proformas ({preparedItems.length})
                 </h2>
                 <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
-                  Comparando{' '}
                   {preparedItems
                     .map((item) => formatProformaNumberLabel(item.data))
-                    .join(' · ')}
+                    .join(', ')}
                 </p>
               </div>
             </div>
