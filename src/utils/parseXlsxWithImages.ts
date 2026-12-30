@@ -179,7 +179,10 @@ const COLUMN_ALIASES = {
     'imagen del producto',
     'imagen producto',
     'imagen url',
+    'imagen ref',
+    'image ref',
     'image url',
+    'url imagen',
     'imagen',
     'image',
     'foto',
@@ -824,8 +827,23 @@ export async function parseXlsxWithImages(
       }
     }
 
+    let resolvedAcabado = rawAcabado;
     let acabadoImagen = '';
-    if (zip && rowAnchors.length > 0 && detected.acabadoImagenCol >= 0) {
+    if (rawAcabado) {
+      const pipeIdx = rawAcabado.indexOf('|');
+      if (pipeIdx > -1) {
+        const left = rawAcabado.slice(0, pipeIdx).trim();
+        const right = rawAcabado.slice(pipeIdx + 1).trim();
+        if (isLikelyImageUrl(right)) {
+          resolvedAcabado = left;
+          acabadoImagen = right;
+        }
+      } else if (isLikelyImageUrl(rawAcabado)) {
+        resolvedAcabado = '';
+        acabadoImagen = rawAcabado.trim();
+      }
+    }
+    if (!acabadoImagen && zip && rowAnchors.length > 0 && detected.acabadoImagenCol >= 0) {
       const finishAnchor = pickBestAnchorForRow(
         rowAnchors,
         r,
@@ -844,7 +862,7 @@ export async function parseXlsxWithImages(
       espacio: rawEspacio || currentSpace,
       codigo: rawCodigo,
       descripcion: rawDesc,
-      acabado: rawAcabado,
+      acabado: resolvedAcabado,
       acabadoImagen,
       cantidad: cantidad > 0 ? cantidad : 1,
       unidad: rawUnidad || 'und',

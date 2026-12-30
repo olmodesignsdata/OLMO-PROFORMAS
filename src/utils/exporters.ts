@@ -389,13 +389,68 @@ export async function generateProformaPDF(
       )
     : [];
 
+  const rasterizeCircularFinishForPdf = async (
+    src: string
+  ): Promise<RasterizedPdfLogo | null> => {
+    const base = await rasterizeImageSrcForPdf(src);
+    if (!base) return null;
+    try {
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = () => reject(new Error('finish img'));
+        el.src = base.dataUrl;
+      });
+      const size = 140;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return base;
+
+      ctx.clearRect(0, 0, size, size);
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(size / 2, size / 2, size / 2 - 2, 0, Math.PI * 2);
+      ctx.closePath();
+      ctx.clip();
+
+      // object-fit: cover centered crop
+      const natW = img.naturalWidth || base.width || size;
+      const natH = img.naturalHeight || base.height || size;
+      const scale = Math.max(size / natW, size / natH);
+      const drawW = natW * scale;
+      const drawH = natH * scale;
+      const dx = (size - drawW) / 2;
+      const dy = (size - drawH) / 2;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, size, size);
+      ctx.drawImage(img, dx, dy, drawW, drawH);
+      ctx.restore();
+
+      ctx.beginPath();
+      ctx.arc(size / 2, size / 2, size / 2 - 2, 0, Math.PI * 2);
+      ctx.strokeStyle = '#E4E4E7';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      return {
+        dataUrl: canvas.toDataURL('image/png'),
+        width: size,
+        height: size,
+      };
+    } catch {
+      return base;
+    }
+  };
+
   const rasterFinishImagesList: Array<RasterizedPdfLogo | null> = showAcabadoColumn
     ? await Promise.all(
         data.items.map(async (item, idx) => {
           if (itemMergeMap[idx]?.acabado.isMergedChild) return null;
           const finishSrc = item.acabadoImagen?.trim() ?? '';
           if (!finishSrc) return null;
-          return rasterizeImageSrcForPdf(finishSrc);
+          return rasterizeCircularFinishForPdf(finishSrc);
         })
       )
     : [];
@@ -987,6 +1042,14 @@ export async function generateProformaPDF(
     head: [headRow],
     body: pdfBodyRows,
     didParseCell: (hookData) => {
+      if (hookData.section === 'head' && showAcabadoColumn && hookData.column.index === acabadoColIndex) {
+        hookData.cell.styles.halign = 'center';
+        hookData.cell.styles.cellPadding = { top: 2.4, bottom: 2.4, left: 1.0, right: 1.0 };
+        hookData.cell.styles.fontSize = 7.2;
+        hookData.cell.styles.overflow = 'visible';
+        return;
+      }
+
       if (hookData.section !== 'body') return;
       const meta = pdfRowMeta[hookData.row.index];
       if (!meta || meta.kind !== 'item' || meta.itemIndex === undefined) return;
@@ -1007,14 +1070,37 @@ export async function generateProformaPDF(
 
       if (showAcabadoColumn && hookData.column.index === acabadoColIndex) {
         const finishImg = rasterFinishImagesList[itemIdx];
+        const finishText = data.items[itemIdx]?.acabado?.trim() ?? '';
         if (finishImg) {
-          const hasText = Boolean(data.items[itemIdx]?.acabado?.trim());
-          hookData.cell.styles.minCellHeight = Math.max(
-            hookData.cell.styles.minCellHeight ?? 0,
-            hasText ? 14 : 10
-          );
-          if (hasText) {
+          const circleMm = Math.min(7.4, Math.max(5.5, colW(colWidths.acabadoPct) - 3));
+          const padTopMm = 2.0;
+          const gapMm = 1.6;
+          const padBottomMm = 2.0;
+          if (finishText) {
+            const innerW = Math.max(8, colW(colWidths.acabadoPct) - 4);
+            doc.setFontSize(7.2);
+            const wrapped = doc.splitTextToSize(finishText, innerW) as string[];
+            const lineH = 7.2 * 0.3528 * 1.2;
+            const textH = Math.max(lineH, wrapped.length * lineH);
+            const neededH = padTopMm + circleMm + gapMm + textH + padBottomMm;
+            hookData.cell.styles.fontSize = 7.2;
+            hookData.cell.styles.minCellHeight = Math.max(
+              hookData.cell.styles.minCellHeight ?? 0,
+              neededH
+            );
             hookData.cell.styles.valign = 'bottom';
+            hookData.cell.styles.cellPadding = {
+              top: padTopMm + circleMm + gapMm,
+              bottom: padBottomMm,
+              left: 1.5,
+              right: 1.5,
+            };
+          } else {
+            hookData.cell.styles.minCellHeight = Math.max(
+              hookData.cell.styles.minCellHeight ?? 0,
+              circleMm + 3.6
+            );
+            hookData.cell.styles.valign = 'middle';
           }
         }
       }
@@ -1096,19 +1182,30 @@ export async function generateProformaPDF(
       if (showAcabadoColumn && hookData.column.index === acabadoColIndex) {
         const finishImg = rasterFinishImagesList[itemIdx];
         if (finishImg) {
-          const hasText = Boolean(data.items[itemIdx]?.acabado?.trim());
-          const boxSize = Math.min(7, hookData.cell.width - 3);
-          const drawX = hookData.cell.x + (hookData.cell.width - boxSize) / 2;
-          const drawY = hasText
-            ? hookData.cell.y + 1.4
-            : hookData.cell.y + (hookData.cell.height - boxSize) / 2;
+          const finishText = data.items[itemIdx]?.acabado?.trim() ?? '';
+          const circleMm = Math.min(7.4, Math.max(5.5, hookData.cell.width - 3));
+          const drawX = hookData.cell.x + (hookData.cell.width - circleMm) / 2;
+          let drawY: number;
+          if (finishText) {
+            const innerW = Math.max(8, hookData.cell.width - 3);
+            doc.setFontSize(7.2);
+            const wrapped = doc.splitTextToSize(finishText, innerW) as string[];
+            const lineH = 7.2 * 0.3528 * 1.2;
+            const textH = Math.max(lineH, wrapped.length * lineH);
+            const gapMm = 1.6;
+            const padBottomMm = 2.0;
+            const textTopY = hookData.cell.y + hookData.cell.height - padBottomMm - textH;
+            drawY = Math.max(hookData.cell.y + 1.6, textTopY - gapMm - circleMm);
+          } else {
+            drawY = hookData.cell.y + (hookData.cell.height - circleMm) / 2;
+          }
           doc.addImage(
             finishImg.dataUrl,
             'PNG',
             drawX,
             drawY,
-            boxSize,
-            boxSize,
+            circleMm,
+            circleMm,
             undefined,
             'FAST'
           );

@@ -87,10 +87,166 @@ const STANDALONE_DECIMAL_PRICE_RE =
   /(?<![A-Za-z0-9/])(\d{1,3}(?:,\d{3})+\.\d{2}|\d{1,3}(?:\.\d{3})+,\d{2}|\d+\.\d{2}|\d+,\d{2})(?![A-Za-z0-9])/g;
 
 const QTY_LABELED_RE =
-  /\b(?:qty|q\.?ty|quantity|cant(?:idad)?|qta)\s*[:.#=\-]?\s*(\d{1,4}(?:[.,]\d+)?)\b/i;
+  /(?<![A-Za-z0-9])(?:qty|q\.?ty|quantity|cant(?:idad)?|qta)\s*(?:[:.#=\-]\s*|\s+)(\d{1,4}(?:[.,]\d+)?)(?![A-Za-z0-9])/i;
+
+const QTY_LABELED_GLOBAL_RE =
+  /(?<![A-Za-z0-9])(?:qty|q\.?ty|quantity|cant(?:idad)?|qta)\s*(?:[:.#=\-]\s*|\s+)(\d{1,4}(?:[.,]\d+)?)(?![A-Za-z0-9])/gi;
 
 const QTY_UNIT_SUFFIX_RE =
   /\b(\d{1,4})\s*(?:pcs|pc|ea|each|und|unds|units?|u\.?)\b/i;
+
+const ROUGH_IN_RE =
+  /\b(?:rough[\s-]?in|valve\s+body|in[\s-]?wall\s+(?:body|rough|valve)|concealed\s+body|mounting\s+box|cartridge\s+only|extension\s+kit\s+rough)\b/i;
+
+const KNOWN_FINISH_NAMES = [
+  'Brushed Stainless Steel',
+  'Polished Stainless Steel',
+  'Brushed Satin Nickel',
+  'Aged Brushed Brass',
+  'Antique Brushed Brass',
+  'Unlacquered Brass',
+  'Oil Rubbed Bronze',
+  'Champagne Bronze',
+  'Venetian Bronze',
+  'Brushed Bronze',
+  'Rubbed Bronze',
+  'Antique Bronze',
+  'Polished Nickel',
+  'Brushed Nickel',
+  'Satin Nickel',
+  'Polished Chrome',
+  'Brushed Chrome',
+  'Satin Chrome',
+  'Brushed Gold',
+  'Polished Gold',
+  'Satin Gold',
+  'Rose Gold',
+  'Matte Black',
+  'Satin Black',
+  'Flat Black',
+  'Gloss Black',
+  'Matte White',
+  'Gloss White',
+  'Satin White',
+  'Brushed Brass',
+  'Polished Brass',
+  'Satin Brass',
+  'Aged Brass',
+  'Antique Brass',
+  'Brushed Copper',
+  'Polished Copper',
+  'Antique Copper',
+  'Satin Copper',
+  'Stainless Steel',
+  'Brushed Pewter',
+  'Antique Pewter',
+  'Brushed Titanium',
+  'Graphite',
+  'Gunmetal',
+  'Titanium',
+  'Chrome',
+  'Pewter',
+  'Bronze',
+  'Nickel',
+  'Brass',
+  'Copper',
+];
+
+const KNOWN_FINISH_REGEXES = KNOWN_FINISH_NAMES.map((name) => ({
+  name,
+  re: new RegExp(
+    `(?<![A-Za-z0-9])${name.replace(/\s+/g, '\\s+')}(?![A-Za-z0-9])`,
+    'i'
+  ),
+}));
+
+const SPEC_FOOTER_NOISE_PATTERNS = [
+  /spec\s*sheet\s*[·•|\-–—:]?\s*specifications?\s*p\.?\s*\d*/gi,
+  /\bspecifications?\s*p\.?\s*\d+\b/gi,
+  /\bthe\s+rubinet\s+faucet\s+company(?:\s+inc\.?|\s+ltd\.?)?(?:[^.\n]{0,120})?/gi,
+  /\brubinet\s+faucet\s+company\b/gi,
+  /\b\+?1?[\s.-]?\(?\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}\b/g,
+  /\b\d[\s.-]?8(?:00|88|77|66|55|44|33)[\s.-]\d{3}[\s.-]\d{4}\b/g,
+  /https?:\/\/\S+/gi,
+  /\bwww\.[a-z0-9.-]+\.[a-z]{2,}(?:\/\S*)?/gi,
+  /\b[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}\b/gi,
+  /\brubinet\.com(?:\/\S*)?/gi,
+  /\bpage\s+\d+\s+(?:of|de|di)\s+\d+\b/gi,
+  /\bp[aá]gina\s+\d+\s+de\s+\d+\b/gi,
+  /\bprinted\s+on\s+\d{1,2}\/\d{1,2}\/\d{2,4}\b/gi,
+];
+
+export function isRoughInItem(text: string): boolean {
+  return ROUGH_IN_RE.test(text);
+}
+
+export function detectFinishInText(
+  text: string,
+  options?: { skipIfRoughIn?: boolean }
+): { finish: string; matchedText: string; isExplicitLabel: boolean } | null {
+  const labeled = text.match(FINISH_LABEL_RE);
+  if (labeled?.[1]) {
+    const raw = labeled[1]
+      .replace(/[·•|].*$/, '')
+      .replace(/\s{2,}/g, ' ')
+      .trim();
+    if (raw) {
+      return { finish: raw, matchedText: labeled[0], isExplicitLabel: true };
+    }
+  }
+  if (options?.skipIfRoughIn && isRoughInItem(text)) {
+    return null;
+  }
+  for (const entry of KNOWN_FINISH_REGEXES) {
+    const m = text.match(entry.re);
+    if (m?.[0]) {
+      return { finish: entry.name, matchedText: m[0], isExplicitLabel: false };
+    }
+  }
+  return null;
+}
+
+export function cleanExtractedDescriptionNoise(
+  rawDesc: string,
+  codigo: string,
+  acabado?: string
+): string {
+  let out = String(rawDesc ?? '');
+  for (const pat of SPEC_FOOTER_NOISE_PATTERNS) {
+    out = out.replace(pat, ' ');
+  }
+  // Separar Qty <n> residuales de la descripción (incluyendo "(Qty 2)")
+  out = out
+    .replace(/\(\s*(?:qty|q\.?ty|quantity|cant(?:idad)?|qta)\s*(?:[:.#=\-]\s*|\s+)\d+(?:[.,]\d+)?\s*\)/gi, ' ')
+    .replace(QTY_LABELED_GLOBAL_RE, ' ')
+    .replace(QTY_UNIT_SUFFIX_RE, ' ');
+  // Quitar etiqueta explícita de acabado residual
+  out = out.replace(FINISH_LABEL_RE, ' ');
+  // Quitar código repetido al inicio (o exactamente repetido con separador)
+  const cleanCode = String(codigo ?? '').trim();
+  if (cleanCode && !/^ITEM-\d+$/i.test(cleanCode)) {
+    const escCode = cleanCode.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    out = out.replace(new RegExp(`^\\s*${escCode}\\s*[:\\-–—·•,|]?\\s*`, 'i'), ' ');
+    out = out.replace(new RegExp(`\\b${escCode}\\b`, 'gi'), ' ');
+  }
+  // Quitar nombre de acabado ya extraído de la descripción
+  const cleanFinish = String(acabado ?? '').trim();
+  if (cleanFinish && cleanFinish !== '—') {
+    for (const part of cleanFinish.split(';').map((s) => s.trim()).filter(Boolean)) {
+      const escFin = part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
+      out = out.replace(new RegExp(`(?<![A-Za-z0-9])${escFin}(?![A-Za-z0-9])`, 'gi'), ' ');
+    }
+  }
+  out = out
+    .replace(/\(\s*\)/g, ' ')
+    .replace(/\[\s*\]/g, ' ')
+    .replace(/\b(?:t|tel|phone|fax|ph)\s*[:.]?\s*$/gi, ' ')
+    .replace(/[·•]+/g, ' ')
+    .replace(/\s{2,}/g, ' ')
+    .replace(/^[\s\-–—:|,;·•.]+|[\s\-–—:|,;·•.]+$/g, '')
+    .trim();
+  return out;
+}
 
 export function round2(n: number): number {
   return Math.round((n + Number.EPSILON) * 100) / 100;
@@ -168,6 +324,8 @@ function isNoiseLine(text: string): boolean {
   const t = text.trim();
   if (!t) return true;
   if (FOOTER_NOISE_PATTERNS.some((re) => re.test(t))) return true;
+  if (/^spec\s*sheet\s*[·•|\-–—:]?\s*specifications?/i.test(t)) return true;
+  if (/^the\s+rubinet\s+faucet\s+company\b/i.test(t)) return true;
   if (/^\d{1,2}\/\d{1,2}\/\d{2,4}\s+\d{1,2}:\d{2}/.test(t) && t.length < 30) {
     return true;
   }
@@ -419,7 +577,8 @@ function extractQtyFromText(text: string): { value: number; confident: boolean; 
   if (labeled?.[1]) {
     const num = parseLocaleMoneyValue(labeled[1]);
     if (num !== null && num > 0 && num <= 9999) {
-      return { value: num, confident: true, raw: labeled[0] };
+      const normalized = Math.abs(num - Math.round(num)) < 1e-6 ? Math.round(num) : num;
+      return { value: normalized, confident: true, raw: labeled[0] };
     }
   }
   const suffix = text.match(QTY_UNIT_SUFFIX_RE);
@@ -439,7 +598,8 @@ function stripMoneyAndQtyNoise(text: string): string {
     out = out.replace(re, ' ');
   }
   out = out
-    .replace(QTY_LABELED_RE, ' ')
+    .replace(/\(\s*(?:qty|q\.?ty|quantity|cant(?:idad)?|qta)\s*(?:[:.#=\-]\s*|\s+)\d+(?:[.,]\d+)?\s*\)/gi, ' ')
+    .replace(QTY_LABELED_GLOBAL_RE, ' ')
     .replace(QTY_UNIT_SUFFIX_RE, ' ')
     .replace(/\b(?:unit\s+price|list\s+price|ext(?:ended)?\s+price|line\s+total|price|usd|eur)\s*[:\-]?\s*/gi, ' ')
     .replace(STANDALONE_DECIMAL_PRICE_RE, ' ')
@@ -557,11 +717,27 @@ function finalizeBlock(
     .trim();
   let acabado = block.acabado.trim();
 
-  const finishMatch = descripcion.match(FINISH_LABEL_RE);
-  if (finishMatch?.[1]) {
-    acabado = acabado ? `${acabado}; ${finishMatch[1].trim()}` : finishMatch[1].trim();
-    descripcion = descripcion.replace(FINISH_LABEL_RE, '').trim();
+  // Respaldo de Qty si aún apareciera en el texto combinado o en las líneas del bloque
+  const rawBlockText = block.lines.map((l) => l.text).join(' ');
+  const combinedQty = extractQtyFromText(rawBlockText) ?? extractQtyFromText(descripcion);
+  if (combinedQty && (!block.qtyConfident || block.qty === null || (qty === 1 && combinedQty.value > 1))) {
+    qty = combinedQty.value;
+    block.qtyConfident = combinedQty.confident;
   }
+
+  const combinedTextForFinish = `${descripcion} ${acabado}`;
+  const isRough = isRoughInItem(combinedTextForFinish);
+  if (!acabado) {
+    const finishHit = detectFinishInText(descripcion, { skipIfRoughIn: true });
+    if (finishHit) {
+      acabado = finishHit.finish;
+    }
+  } else if (isRough && !FINISH_LABEL_RE.test(block.lines.map((l) => l.text).join(' '))) {
+    // Dejar vacío en rough-ins salvo que traigan etiqueta explícita Finish:
+    acabado = '';
+  }
+
+  descripcion = cleanExtractedDescriptionNoise(descripcion, block.codigo, acabado);
 
   state.runningItemCount += 1;
 
@@ -668,18 +844,25 @@ function appendLineDetailsToBlock(block: PendingBlock, line: VisualLine, skuIdx 
           .join(' ')
       : text;
 
-  const cleaned = stripMoneyAndQtyNoise(rawRemaining);
+  const finishHit = detectFinishInText(rawRemaining, {
+    skipIfRoughIn: isRoughInItem(`${block.descParts.join(' ')} ${rawRemaining}`),
+  });
+  if (finishHit) {
+    if (!block.acabado) {
+      block.acabado = finishHit.finish;
+    } else if (!block.acabado.toLowerCase().includes(finishHit.finish.toLowerCase())) {
+      block.acabado = `${block.acabado}; ${finishHit.finish}`;
+    }
+  }
+
+  const cleaned = cleanExtractedDescriptionNoise(
+    stripMoneyAndQtyNoise(rawRemaining),
+    block.codigo,
+    finishHit?.finish ?? block.acabado
+  );
   if (!cleaned) return;
 
-  const inlineFinish = cleaned.match(FINISH_LABEL_RE);
-  if (inlineFinish?.[1]) {
-    const fin = inlineFinish[1].trim();
-    block.acabado = block.acabado ? `${block.acabado}; ${fin}` : fin;
-    const withoutFin = cleaned.replace(FINISH_LABEL_RE, '').trim();
-    if (withoutFin && !block.descParts.includes(withoutFin)) {
-      block.descParts.push(withoutFin);
-    }
-  } else if (!block.descParts.includes(cleaned)) {
+  if (!block.descParts.includes(cleaned)) {
     // Avoid duplicating exact bare SKU string
     if (cleaned.toUpperCase() !== block.codigo.toUpperCase()) {
       block.descParts.push(cleaned);
@@ -848,17 +1031,33 @@ export function parseVisualLinesToProformaCandidates(
       }
     }
 
-    // Plain description continuation on lastFinalized
+    // Plain description / Qty / Finish continuation on lastFinalized
     if (
       lastFinalized &&
       lineMoneyHits.length === 0 &&
-      text.length <= 120 &&
+      text.length <= 160 &&
       !ROOM_HEADER_BASE_RE.test(text)
     ) {
-      if (!lastFinalized.descripcion.includes(text)) {
-        lastFinalized.descripcion = `${lastFinalized.descripcion} ${text}`
-          .replace(/\s+/g, ' ')
-          .trim();
+      if (lineQtyHit && (lastFinalized.cantidad <= 1 || lineQtyHit.confident)) {
+        lastFinalized.cantidad = lineQtyHit.value;
+      }
+      const finHit = detectFinishInText(text, {
+        skipIfRoughIn: isRoughInItem(`${lastFinalized.descripcion} ${text}`),
+      });
+      if (finHit && !lastFinalized.acabado) {
+        lastFinalized.acabado = finHit.finish;
+      }
+      const cleanedCont = cleanExtractedDescriptionNoise(
+        stripMoneyAndQtyNoise(text),
+        lastFinalized.codigo,
+        lastFinalized.acabado || finHit?.finish
+      );
+      if (cleanedCont && !lastFinalized.descripcion.includes(cleanedCont)) {
+        lastFinalized.descripcion = cleanExtractedDescriptionNoise(
+          `${lastFinalized.descripcion} ${cleanedCont}`,
+          lastFinalized.codigo,
+          lastFinalized.acabado
+        );
       }
     }
   }

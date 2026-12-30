@@ -7157,6 +7157,8 @@ export default function App() {
                   translationOptions={translationOptions}
                   onChangeTranslationOptions={handleChangeTranslationOptions}
                   activeActorName={activeActorName}
+                  driveImagesWebhookUrl={cloudConfig.webhookUrl}
+                  driveImagesSecretToken={cloudConfig.secretToken}
                 />
               </section>
 
@@ -7534,38 +7536,50 @@ export default function App() {
               initialStatsViewMode={sessionNav.lastStatsViewMode}
               onStatsViewModeChange={handleStatsViewModeChange}
               onNotify={showToast}
+              driveImagesWebhookUrl={cloudConfig.webhookUrl}
+              driveImagesSecretToken={cloudConfig.secretToken}
               onSendExtractedItemsToProforma={(items, sourceLabel) => {
                 if (!items.length) return;
-                void (async () => {
-                  const nextNum = await refreshRemoteAndComputeNextConsecutivo();
-                  const fresh = createInitialProforma(nextNum, true);
-                  fresh.isDraft = false;
-                  fresh.consecutivo = nextNum;
-                  fresh.proformaType = 'mobiliario';
-                  fresh.company = loadSavedCompanyDefaults();
-                  fresh.bankAccount = loadSavedBankDefaults();
-                  fresh.signatures.representanteNombre =
-                    latestProformaRef.current.signatures.representanteNombre;
-                  fresh.items = items;
-                  const tracedFresh = applyProformaTraceability(
-                    fresh,
-                    activeActorNameRef.current,
-                    'crear',
-                    `Importado desde ${sourceLabel} (${items.length} línea(s))`,
-                    activeAuthSessionRef.current?.email
-                  );
-                  setReturnOriginState(captureCurrentReturnOrigin());
-                  setSessionAutoOverwrite(null);
-                  setSyncedBaselineForProforma(null);
-                  confirmActiveProforma();
-                  hasEditedSinceLoadRef.current = true;
-                  resetProforma(tracedFresh);
-                  saveDraftProforma(tracedFresh);
-                  setActiveSection('editor');
-                  showToast(
-                    `${items.length} línea(s) enviadas a nueva proforma desde ${sourceLabel}.`
-                  );
-                })();
+                const fresh = createInitialProforma(0, true);
+                fresh.isDraft = true;
+                fresh.consecutivo = 0;
+                fresh.draftCode = 'Borrador';
+                fresh.proformaType = 'mobiliario';
+                fresh.company = loadSavedCompanyDefaults();
+                fresh.bankAccount = loadSavedBankDefaults();
+                fresh.signatures.representanteNombre =
+                  latestProformaRef.current.signatures.representanteNombre;
+                fresh.items = items;
+                if (
+                  items.some(
+                    (it) =>
+                      Boolean(it.acabado?.trim()) ||
+                      Boolean(it.acabadoImagen?.trim())
+                  )
+                ) {
+                  fresh.showAcabadoColumn = true;
+                }
+                const tracedFresh = applyProformaTraceability(
+                  fresh,
+                  activeActorNameRef.current,
+                  'crear',
+                  `Importado desde ${sourceLabel} (${items.length} línea(s))`,
+                  activeAuthSessionRef.current?.email
+                );
+                setActiveLinesWarning(null);
+                setReturnOriginState(captureCurrentReturnOrigin());
+                setSessionAutoOverwrite(null);
+                setSyncedBaselineForProforma(null);
+                confirmActiveProforma();
+                hasEditedSinceLoadRef.current = true;
+                resetProforma(tracedFresh);
+                saveDraftProforma(tracedFresh);
+                setEditorTab('productos');
+                setProformasNavContext(true);
+                setActiveSection('editor');
+                showToast(
+                  `${items.length} línea(s) enviadas a un borrador nuevo de Proformas desde ${sourceLabel}.`
+                );
               }}
               onSendCostoModulacionToProforma={(
                 quotedItems: CostoModulacionSendProformaItem[]

@@ -123,6 +123,10 @@ import {
   SpreadsheetSheetNotFoundError,
 } from '../utils/googleSheets';
 import { matchUploadedImagesToItems } from '../utils/imageCodeMatcher';
+import {
+  DriveFolderImageEntry,
+  matchDriveImagesToRecords,
+} from '../utils/driveFolderImages';
 import { parseXlsxWithImages } from '../utils/parseXlsxWithImages';
 import {
   ACCEPTED_LOGO_INPUT,
@@ -133,6 +137,11 @@ import {
   loadRemoteHistoryCache,
   loadSavedProformas,
 } from '../utils/storage';
+import {
+  BulkFinishAssignPanel,
+  BulkFinishScope,
+} from './BulkFinishAssignPanel';
+import { ThirdPartyDriveBrowser } from './ThirdPartyDriveBrowser';
 import { ClientDraftPayload } from './ClientsView';
 import { GoogleSheetShortcutButton } from './GoogleSheetShortcutButton';
 import { ResilientImage } from './ResilientImage';
@@ -203,6 +212,8 @@ interface EditorPanelProps {
   onChangeTranslationOptions?: (next: DocumentTranslationOptions) => void;
   onConfirmManualConsecutivo?: (nextConsecutivo: number) => void;
   activeActorName?: string;
+  driveImagesWebhookUrl?: string;
+  driveImagesSecretToken?: string;
 }
 
 type ClearableSectionKey =
@@ -282,6 +293,8 @@ export function EditorPanel({
   onChangeTranslationOptions,
   onConfirmManualConsecutivo,
   activeActorName,
+  driveImagesWebhookUrl,
+  driveImagesSecretToken,
 }: EditorPanelProps) {
   const [internalActiveTab, setInternalActiveTab] = useState<EditorTab>('cliente');
   const activeTab = propActiveTab ?? internalActiveTab;
@@ -510,14 +523,14 @@ export function EditorPanel({
   const batchMatchImagesInputRef = useRef<HTMLInputElement | null>(null);
   const batchMatchFolderInputRef = useRef<HTMLInputElement | null>(null);
   const finishImageInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
-  const [driveImagesFolderUrl, setDriveImagesFolderUrl] = useState<string>(() => {
-    try {
-      return window.localStorage.getItem('olmo_drive_images_folder_url_v1') || '';
-    } catch {
-      return '';
-    }
-  });
   const [batchMatchLoading, setBatchMatchLoading] = useState(false);
+  const [linkedDriveEntries, setLinkedDriveEntries] = useState<
+    DriveFolderImageEntry[]
+  >([]);
+  const [driveMissingCodes, setDriveMissingCodes] = useState<string[]>([]);
+  const [selectedProductIds, setSelectedProductIds] = useState<Set<string>>(
+    new Set()
+  );
   const visualRefsExcelInputRef = useRef<HTMLInputElement | null>(null);
   const customFooterLogoInputRef = useRef<HTMLInputElement | null>(null);
   const visualRefFileInputRefs = useRef<
@@ -4429,26 +4442,106 @@ export function EditorPanel({
                         </button>
                       </div>
                     </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <input
-                        type="url"
-                        value={driveImagesFolderUrl}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setDriveImagesFolderUrl(val);
-                          try {
-                            window.localStorage.setItem(
-                              'olmo_drive_images_folder_url_v1',
-                              val
-                            );
-                          } catch {
-                            // ignore
-                          }
-                        }}
-                        placeholder="Enlace opcional a carpeta de Google Drive (referencia para el equipo)"
-                        className={`${inputClass} flex-1 text-xs`}
-                      />
-                    </div>
+                    <ThirdPartyDriveBrowser
+                      webhookUrl={driveImagesWebhookUrl}
+                      secretToken={driveImagesSecretToken}
+                      collapsible
+                      defaultCollapsed
+                      onFolderLoaded={setLinkedDriveEntries}
+                      disableLinkButton={data.items.length === 0}
+                      onLinkFolderImages={({
+                        imagesByKey,
+                        entries,
+                        folderName,
+                      }) => {
+                        setLinkedDriveEntries(entries);
+                        setDriveMissingCodes([]);
+                        const report = matchDriveImagesToRecords(
+                          data.items,
+                          imagesByKey,
+                          (it) =>
+                            it.producto.trim() ||
+                            it.descripcion.split(/\s+/)[0]?.trim() ||
+                            '',
+                          (it, url) => ({ ...it, imagen: url })
+                        );
+                        onChange((prev) => ({
+                          ...prev,
+                          items: report.updatedRows,
+                        }));
+                        setDriveMissingCodes(report.missingCodes);
+                        setSheetsStatus({
+                          text:
+                            report.missingCodes.length > 0
+                              ? `${report.matchedCount} imagen(es) vinculada(s) desde "${folderName}" (${entries.length} archivos). Faltaron ${report.missingCodes.length} código(s).`
+                              : `Todas las líneas coincidieron: ${report.matchedCount} imagen(es) vinculada(s) desde "${folderName}".`,
+                          isError: false,
+                        });
+                      }}
+                    />
+
+                    {driveMissingCodes.length > 0 && (
+                      <div className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-800/80 dark:bg-amber-950/60 dark:text-amber-200">
+                        <p className="font-semibold">
+                          Códigos sin imagen en Google Drive (
+                          {driveMissingCodes.length}):
+                        </p>
+                        <p className="mt-0.5 break-words font-mono text-[11px] leading-relaxed">
+                          {driveMissingCodes.join(', ')}
+                        </p>
+                      </div>
+                    )}
+
+                    <BulkFinishAssignPanel
+                      title="Asignar Acabado rápido (texto + imagen Drive)"
+                      totalCount={data.items.length}
+                      selectedCount={
+                        data.items.filter((it) => selectedProductIds.has(it.id))
+                          .length
+                      }
+                      withFinishTextCount={
+                        data.items.filter((it) => Boolean(it.acabado?.trim()))
+                          .length
+                      }
+                      driveEntries={linkedDriveEntries}
+                      onApply={({
+                        acabado,
+                        acabadoImagen,
+                        scope,
+                      }: {
+                        acabado: string;
+                        acabadoImagen: string;
+                        scope: BulkFinishScope;
+                      }) => {
+                        let affected = 0;
+                        onChange((prev) => ({
+                          ...prev,
+                          showAcabadoColumn: true,
+                          items: prev.items.map((it) => {
+                            const matches =
+                              scope === 'all'
+                                ? true
+                                : scope === 'has_finish_text'
+                                  ? Boolean(it.acabado?.trim())
+                                  : selectedProductIds.has(it.id);
+                            if (!matches) return it;
+                            affected += 1;
+                            return {
+                              ...it,
+                              ...(acabado ? { acabado } : {}),
+                              ...(acabadoImagen ? { acabadoImagen } : {}),
+                            };
+                          }),
+                        }));
+                        setSheetsStatus({
+                          text:
+                            affected > 0
+                              ? `Acabado aplicado a ${affected} línea(s) de producto.`
+                              : 'Ninguna línea cumplió el alcance seleccionado.',
+                          isError: affected === 0,
+                        });
+                      }}
+                    />
                   </div>
 
                   {sheetsStatus && (
@@ -4853,6 +4946,22 @@ export function EditorPanel({
                             >
                               <GripVertical className="h-4 w-4" aria-hidden="true" />
                             </span>
+
+                            <input
+                              type="checkbox"
+                              checked={selectedProductIds.has(item.id)}
+                              onChange={() =>
+                                setSelectedProductIds((prev) => {
+                                  const next = new Set(prev);
+                                  if (next.has(item.id)) next.delete(item.id);
+                                  else next.add(item.id);
+                                  return next;
+                                })
+                              }
+                              aria-label={`Seleccionar producto #${idx + 1}`}
+                              title="Seleccionar para asignar acabado en lote"
+                              className="h-3.5 w-3.5 rounded border-zinc-300 accent-[#3F4D36] cursor-pointer shrink-0"
+                            />
 
                             <span className="font-mono text-xs font-bold text-zinc-500 dark:text-zinc-400 tabular-nums shrink-0">
                               #{String(idx + 1).padStart(2, '0')}

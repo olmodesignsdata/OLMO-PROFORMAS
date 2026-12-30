@@ -752,8 +752,8 @@ const DEFAULT_WIDTHS_BY_TYPE: Record<ProformaType, ResolvedTableColumnWidths> = 
     indexPct: TABLE_INDEX_COL_PCT,
     productoPct: 14,
     imagenPct: 11,
-    acabadoPct: 12,
-    descripcionPct: 56,
+    acabadoPct: 15,
+    descripcionPct: 53,
     cantidadPct: 11,
     valorUnitarioPct: 0,
     valorPct: 14,
@@ -762,8 +762,8 @@ const DEFAULT_WIDTHS_BY_TYPE: Record<ProformaType, ResolvedTableColumnWidths> = 
     indexPct: TABLE_INDEX_COL_PCT,
     productoPct: 16,
     imagenPct: 11,
-    acabadoPct: 12,
-    descripcionPct: 54,
+    acabadoPct: 15,
+    descripcionPct: 51,
     cantidadPct: 11,
     valorUnitarioPct: 0,
     valorPct: 14,
@@ -772,8 +772,8 @@ const DEFAULT_WIDTHS_BY_TYPE: Record<ProformaType, ResolvedTableColumnWidths> = 
     indexPct: TABLE_INDEX_COL_PCT,
     productoPct: 15,
     imagenPct: 11,
-    acabadoPct: 12,
-    descripcionPct: 44,
+    acabadoPct: 15,
+    descripcionPct: 41,
     cantidadPct: 11,
     valorUnitarioPct: 0,
     valorPct: 14,
@@ -782,8 +782,8 @@ const DEFAULT_WIDTHS_BY_TYPE: Record<ProformaType, ResolvedTableColumnWidths> = 
     indexPct: TABLE_INDEX_COL_PCT,
     productoPct: 15,
     imagenPct: 11,
-    acabadoPct: 12,
-    descripcionPct: 44,
+    acabadoPct: 15,
+    descripcionPct: 41,
     cantidadPct: 11,
     valorUnitarioPct: 0,
     valorPct: 14,
@@ -792,8 +792,8 @@ const DEFAULT_WIDTHS_BY_TYPE: Record<ProformaType, ResolvedTableColumnWidths> = 
     indexPct: TABLE_INDEX_COL_PCT,
     productoPct: 15,
     imagenPct: 11,
-    acabadoPct: 12,
-    descripcionPct: 55,
+    acabadoPct: 15,
+    descripcionPct: 52,
     cantidadPct: 11,
     valorUnitarioPct: 0,
     valorPct: 14,
@@ -818,7 +818,9 @@ export function getEditableTableColumnKeys(
 }
 
 export function getColumnMinWidthPct(key: EditableTableColumnKey): number {
-  return key === 'descripcionPct' ? 20 : 8;
+  if (key === 'descripcionPct') return 20;
+  if (key === 'acabadoPct') return 11;
+  return 8;
 }
 
 export function resolveTableColumnWidths(
@@ -839,7 +841,7 @@ export function resolveTableColumnWidths(
   const rawValues: Record<EditableTableColumnKey, number> = {
     productoPct: defaults.productoPct,
     imagenPct: includeImage ? (defaults.imagenPct > 0 ? defaults.imagenPct : 11) : 0,
-    acabadoPct: includeAcabado ? (defaults.acabadoPct > 0 ? defaults.acabadoPct : 12) : 0,
+    acabadoPct: includeAcabado ? (defaults.acabadoPct > 0 ? defaults.acabadoPct : 15) : 0,
     descripcionPct: defaults.descripcionPct,
     cantidadPct: defaults.cantidadPct,
     valorUnitarioPct: 0,

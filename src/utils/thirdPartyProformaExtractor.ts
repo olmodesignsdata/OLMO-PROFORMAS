@@ -9,7 +9,10 @@ import {
 } from './googleSheets';
 import { parseXlsxWithImages } from './parseXlsxWithImages';
 import {
+  cleanExtractedDescriptionNoise,
+  detectFinishInText,
   extractVisualLinesFromTextItems,
+  isRoughInItem,
   parseVisualLinesToProformaCandidates,
   ParserState,
   round2,
@@ -42,6 +45,7 @@ export interface ExtractedProformaRow {
   otrosUsd: number;
   imagenUrl?: string;
   imagenRef?: string;
+  acabadoImagen?: string;
   needsReview?: boolean;
   reviewReason?: string;
   source?: 'pdfjs' | 'gemini' | 'manual';
@@ -227,15 +231,36 @@ export async function extractPagesWithGemini(
       const items = Array.isArray(body?.items) ? body.items : [];
       items.forEach((it, idx) => {
         const pageNum = Number.isInteger(it.paginaOrigen) ? Number(it.paginaOrigen) : batchPages[0];
-        const qty = Math.max(0, Number(it.cantidad) || 0);
+        const rawCodigo = String(it.codigo ?? '').trim().toUpperCase() || `ITEM-${idx + 1}`;
+        const rawDesc = String(it.descripcion ?? '').trim();
+        let qty = Math.max(0, Number(it.cantidad) || 0);
+        const qtyInDesc = rawDesc.match(/(?<![A-Za-z0-9])(?:qty|q\.?ty|quantity|cant(?:idad)?|qta)\s*(?:[:.#=\-]\s*|\s+)(\d{1,4})(?![A-Za-z0-9])/i);
+        if (qtyInDesc?.[1]) {
+          const parsedQty = Number.parseInt(qtyInDesc[1], 10);
+          if (Number.isFinite(parsedQty) && parsedQty > 0 && (qty <= 1 || !qty)) {
+            qty = parsedQty;
+          }
+        }
+        qty = qty > 0 ? Math.round(qty) : 1;
+
         const price = Math.max(0, Number(it.precioListaUsd) || 0);
+        let acabado = String(it.acabado ?? '').trim();
+        if (!acabado) {
+          const detected = detectFinishInText(rawDesc, { skipIfRoughIn: true });
+          if (detected) acabado = detected.finish;
+        } else if (isRoughInItem(`${rawDesc} ${acabado}`)) {
+          acabado = '';
+        }
+        const cleanedDesc =
+          cleanExtractedDescriptionNoise(rawDesc, rawCodigo, acabado) || rawCodigo;
+
         const row: ExtractedProformaRow = {
           id: `ext-gem-${pageNum}-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 5)}`,
           ambiente: String(it.ambiente ?? '').trim() || defaultAmbiente,
-          codigo: String(it.codigo ?? '').trim().toUpperCase() || `ITEM-${idx + 1}`,
-          descripcion: String(it.descripcion ?? '').trim() || String(it.codigo ?? '').trim() || 'Ítem',
-          acabado: String(it.acabado ?? '').trim(),
-          cantidad: qty > 0 ? qty : 1,
+          codigo: rawCodigo,
+          descripcion: cleanedDesc,
+          acabado,
+          cantidad: qty,
           precioListaUsd: round2(price),
           paginaOrigen: pageNum,
           margenPct: 0,
@@ -498,14 +523,35 @@ export function exportExtractedRowsToXlsx(
 
   const aoa: unknown[][] = [headers];
   rows.forEach((row) => {
+    const driveOrHttpImg =
+      row.imagenUrl && /^https?:\/\//i.test(row.imagenUrl.trim())
+        ? row.imagenUrl.trim()
+        : row.imagenRef && /^https?:\/\//i.test(row.imagenRef.trim())
+          ? row.imagenRef.trim()
+          : '';
+    const imagenRefCell =
+      driveOrHttpImg ||
+      row.imagenRef ||
+      (row.imagenUrl ? `Pág. ${row.paginaOrigen}` : '');
+
+    const cleanFinish = row.acabado.trim();
+    const finishImgUrl =
+      row.acabadoImagen && /^https?:\/\//i.test(row.acabadoImagen.trim())
+        ? row.acabadoImagen.trim()
+        : '';
+    const acabadoCell =
+      cleanFinish && finishImgUrl
+        ? `${cleanFinish} | ${finishImgUrl}`
+        : finishImgUrl || cleanFinish;
+
     aoa.push([
       row.codigo,
       row.descripcion,
       row.ambiente,
-      row.acabado,
+      acabadoCell,
       Number(row.cantidad) || 0,
       round2(Number(row.precioListaUsd) || 0),
-      row.imagenRef || (row.imagenUrl ? `Pág. ${row.paginaOrigen}` : ''),
+      imagenRefCell,
       Number(row.margenPct) || 0,
       round2(Number(row.fleteUsd) || 0),
       round2(Number(row.otrosUsd) || 0),
@@ -662,6 +708,7 @@ export function convertExtractedRowsToProformaItems(
       cantidadUnlocked: true,
       ...(row.ambiente.trim() ? { espacio: row.ambiente.trim() } : {}),
       ...(row.acabado.trim() ? { acabado: row.acabado.trim() } : {}),
+      ...(row.acabadoImagen?.trim() ? { acabadoImagen: row.acabadoImagen.trim() } : {}),
       ...(row.imagenUrl ? { imagen: row.imagenUrl } : {}),
     };
   });

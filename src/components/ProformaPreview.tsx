@@ -1114,7 +1114,7 @@ export function ProformaPreview({
                           </th>
                         )}
                         {showAcabadoColumn && (
-                          <th className="relative px-2 py-2.5 text-center">
+                          <th className="relative whitespace-nowrap px-2 py-2.5 text-center min-w-[82px]">
                             {acabadoHeader}
                             {renderColumnResizeHandle(
                               'acabadoPct',
@@ -1401,11 +1401,11 @@ export function ProformaPreview({
                                             <ResilientImage
                                               src={item.acabadoImagen}
                                               alt={item.acabado || 'Acabado'}
-                                              className="h-7 w-7 rounded-xs border border-zinc-200 bg-white object-cover"
+                                              className="h-[28px] w-[28px] shrink-0 rounded-full border border-zinc-200 bg-white object-cover"
                                             />
                                           )}
                                           {item.acabado?.trim() && (
-                                            <span className="leading-tight">
+                                            <span className="text-center leading-[1.2] break-words">
                                               {item.acabado.trim()}
                                             </span>
                                           )}

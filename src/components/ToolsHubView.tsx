@@ -103,6 +103,8 @@ export interface ToolsHubViewProps {
     items: ProductLineItem[],
     sourceLabel: string
   ) => void;
+  driveImagesWebhookUrl?: string;
+  driveImagesSecretToken?: string;
 }
 
 export function ToolsHubView(props: ToolsHubViewProps) {
@@ -220,6 +222,8 @@ export function ToolsHubView(props: ToolsHubViewProps) {
         onBackToHub={() => setActiveTool('hub')}
         onNotify={props.onNotify}
         onSendItemsToProforma={props.onSendExtractedItemsToProforma}
+        webhookUrl={props.driveImagesWebhookUrl}
+        secretToken={props.driveImagesSecretToken}
       />
     );
   }
