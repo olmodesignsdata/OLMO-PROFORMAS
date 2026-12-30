@@ -183,7 +183,7 @@ function getCategoryColors(cat: CategoriaModulo) {
       fill: '#FEF3C7',
       stroke: '#D97706',
       text: '#78350F',
-      badge: 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-200',
+      badge: 'bg-[#F3F4F6] text-[#171717] dark:bg-zinc-800/80 dark:text-gray-200',
     };
   }
   return {
@@ -717,8 +717,8 @@ export function CostoWallVisualizer({
     }
     if (!canDrag) {
       pushToast(
-        'Los módulos aéreos solo pueden moverse en la vista de Alzado frontal.',
-        'info'
+'Los módulos aéreos solo pueden moverse en la vista de Alzado frontal.',
+'info'
       );
       return;
     }
@@ -1179,7 +1179,7 @@ export function CostoWallVisualizer({
     } catch (err) {
       pushToast(
         err instanceof Error ? err.message : 'No se pudo exportar la vista.',
-        'warning'
+'warning'
       );
     } finally {
       setIsExporting(false);
@@ -1315,7 +1315,7 @@ export function CostoWallVisualizer({
               onPointerDown={(e) =>
                 handlePlanPointerDown(
                   e,
-                  'module',
+'module',
                   item.instanceId,
                   item.planX,
                   item.planY,
@@ -1524,7 +1524,7 @@ export function CostoWallVisualizer({
           aria-live="polite"
           className={`fixed bottom-5 right-5 z-[170] flex max-w-sm items-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-semibold shadow-xl transition-all ${
             toast.tone === 'warning'
-              ? 'border-amber-300 bg-amber-50 text-amber-950 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100'
+              ? 'border-[#E5E7EB] bg-[#F3F4F6] text-[#171717] dark:border-zinc-700 dark:bg-zinc-800/80 dark:text-gray-100'
               : toast.tone === 'success'
                 ? 'border-emerald-300 bg-emerald-50 text-emerald-950 dark:border-emerald-700 dark:bg-emerald-950 dark:text-emerald-100'
                 : 'border-cyan-300 bg-cyan-50 text-cyan-950 dark:border-cyan-700 dark:bg-cyan-950 dark:text-cyan-100'
@@ -1533,7 +1533,7 @@ export function CostoWallVisualizer({
           {toast.tone === 'success' ? (
             <Check className="h-4 w-4 shrink-0 text-emerald-700 dark:text-emerald-300" />
           ) : (
-            <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-300" />
+            <AlertTriangle className="h-4 w-4 shrink-0 text-[#5F6368] dark:text-gray-300" />
           )}
           <span>{toast.text}</span>
           <button
@@ -1548,7 +1548,7 @@ export function CostoWallVisualizer({
       )}
 
       {/* Header & Top Toolbar */}
-      <div className="flex flex-col gap-3 border-b border-[#ECEAE3] pb-3 xl:flex-row xl:items-center xl:justify-between dark:border-zinc-800">
+      <div className="flex flex-col gap-3 border-b border-[#E5E7EB] pb-3 xl:flex-row xl:items-center xl:justify-between dark:border-zinc-800">
         <div className="space-y-0.5">
           <div className="flex flex-wrap items-center gap-2">
             {onClose && (
@@ -1579,7 +1579,7 @@ export function CostoWallVisualizer({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <label className="inline-flex items-center gap-1.5 rounded-lg border border-[#DCDAD3] bg-[#F8FAFC] px-2.5 py-1.5 text-xs dark:border-zinc-700 dark:bg-zinc-800">
+          <label className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-[#F8FAFC] px-2.5 py-1.5 text-xs dark:border-zinc-700 dark:bg-zinc-800">
             <Ruler className="h-3.5 w-3.5 text-slate-500" />
             <span className="font-semibold text-slate-600 dark:text-zinc-300">
               Pared (mm)
@@ -1596,7 +1596,7 @@ export function CostoWallVisualizer({
           </label>
 
           {(planShape === 'l_izq' || planShape === 'l_der' || planShape === 'u') && (
-            <label className="inline-flex items-center gap-1.5 rounded-lg border border-[#DCDAD3] bg-[#F8FAFC] px-2.5 py-1.5 text-xs dark:border-zinc-700 dark:bg-zinc-800">
+            <label className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-[#F8FAFC] px-2.5 py-1.5 text-xs dark:border-zinc-700 dark:bg-zinc-800">
               <span className="font-semibold text-slate-600 dark:text-zinc-300">
                 Retorno (mm)
               </span>
@@ -1623,7 +1623,7 @@ export function CostoWallVisualizer({
               className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold cursor-pointer ${
                 isFixturesOpen || fixtures.some((f) => f.enabled)
                   ? 'border-slate-700 bg-slate-900 text-white dark:border-slate-300 dark:bg-slate-100 dark:text-slate-900'
-                  : 'border-[#DCDAD3] bg-white text-slate-700 hover:bg-slate-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200'
+                  : 'border-[#E5E7EB] bg-white text-slate-700 hover:bg-slate-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200'
               }`}
             >
               <SlidersHorizontal className="h-3.5 w-3.5" />
@@ -1631,7 +1631,7 @@ export function CostoWallVisualizer({
             </button>
 
             {isFixturesOpen && (
-              <div className="absolute right-0 top-10 z-50 w-72 space-y-2.5 rounded-xl border border-[#DCDAD3] bg-white p-3.5 shadow-2xl dark:border-zinc-700 dark:bg-zinc-900">
+              <div className="absolute right-0 top-10 z-50 w-72 space-y-2.5 rounded-xl border border-[#E5E7EB] bg-white p-3.5 shadow-2xl dark:border-zinc-700 dark:bg-zinc-900">
                 <div className="flex items-center justify-between">
                   <p className="text-xs font-bold text-slate-900 dark:text-zinc-100">
                     Elementos configurables
@@ -1651,7 +1651,7 @@ export function CostoWallVisualizer({
                     className="flex items-center justify-between rounded-lg border border-[#E5E7EB] bg-[#F8FAFC] px-2.5 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 cursor-pointer"
                   >
                     <span className="inline-flex items-center gap-2">
-                      <Flame className="h-3.5 w-3.5 text-orange-600" />
+                      <Flame className="h-3.5 w-3.5 text-[#B42318]" />
                       <span>Parrilla / plantilla</span>
                     </span>
                     <Plus className="h-3.5 w-3.5 text-slate-500" />
@@ -1692,7 +1692,7 @@ export function CostoWallVisualizer({
                 </div>
 
                 {fixtures.length > 0 && (
-                  <div className="max-h-44 space-y-1.5 overflow-y-auto border-t border-[#ECEAE3] pt-2 dark:border-zinc-800">
+                  <div className="max-h-44 space-y-1.5 overflow-y-auto border-t border-[#E5E7EB] pt-2 dark:border-zinc-800">
                     {fixtures.map((f) => (
                       <div
                         key={f.id}
@@ -1761,7 +1761,7 @@ export function CostoWallVisualizer({
             </button>
 
             {isExportOpen && (
-              <div className="absolute right-0 top-10 z-50 w-72 space-y-2.5 rounded-xl border border-[#DCDAD3] bg-white p-3.5 shadow-2xl dark:border-zinc-700 dark:bg-zinc-900">
+              <div className="absolute right-0 top-10 z-50 w-72 space-y-2.5 rounded-xl border border-[#E5E7EB] bg-white p-3.5 shadow-2xl dark:border-zinc-700 dark:bg-zinc-900">
                 <div className="flex items-center justify-between">
                   <p className="text-xs font-bold text-slate-900 dark:text-zinc-100">
                     Exportar vistas técnicas
@@ -1782,7 +1782,7 @@ export function CostoWallVisualizer({
                     className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold cursor-pointer ${
                       exportStyle === 'visual'
                         ? 'border-cyan-700 bg-cyan-50 text-cyan-950 dark:border-cyan-400 dark:bg-cyan-950/60 dark:text-cyan-100'
-                        : 'border-[#DCDAD3] bg-white text-slate-600 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300'
+                        : 'border-[#E5E7EB] bg-white text-slate-600 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300'
                     }`}
                   >
                     Visual actual
@@ -1793,14 +1793,14 @@ export function CostoWallVisualizer({
                     className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold cursor-pointer ${
                       exportStyle === 'sketch'
                         ? 'border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-slate-900'
-                        : 'border-[#DCDAD3] bg-white text-slate-600 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300'
+                        : 'border-[#E5E7EB] bg-white text-slate-600 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300'
                     }`}
                   >
                     Bosquejo (CAD)
                   </button>
                 </div>
 
-                <div className="space-y-1.5 border-t border-[#ECEAE3] pt-2 dark:border-zinc-800">
+                <div className="space-y-1.5 border-t border-[#E5E7EB] pt-2 dark:border-zinc-800">
                   <button
                     type="button"
                     disabled={isExporting}
@@ -1824,7 +1824,7 @@ export function CostoWallVisualizer({
                       type="button"
                       disabled={isExporting}
                       onClick={() => void handleExport('elev_png')}
-                      className="rounded-lg border border-[#DCDAD3] px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-zinc-700 dark:text-zinc-200 cursor-pointer"
+                      className="rounded-lg border border-[#E5E7EB] px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-zinc-700 dark:text-zinc-200 cursor-pointer"
                     >
                       Alzado PNG
                     </button>
@@ -1832,7 +1832,7 @@ export function CostoWallVisualizer({
                       type="button"
                       disabled={isExporting}
                       onClick={() => void handleExport('elev_svg')}
-                      className="rounded-lg border border-[#DCDAD3] px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-zinc-700 dark:text-zinc-200 cursor-pointer"
+                      className="rounded-lg border border-[#E5E7EB] px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-zinc-700 dark:text-zinc-200 cursor-pointer"
                     >
                       Alzado SVG
                     </button>
@@ -1840,7 +1840,7 @@ export function CostoWallVisualizer({
                       type="button"
                       disabled={isExporting}
                       onClick={() => void handleExport('plan_png')}
-                      className="rounded-lg border border-[#DCDAD3] px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-zinc-700 dark:text-zinc-200 cursor-pointer"
+                      className="rounded-lg border border-[#E5E7EB] px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-zinc-700 dark:text-zinc-200 cursor-pointer"
                     >
                       Planta PNG
                     </button>
@@ -1848,7 +1848,7 @@ export function CostoWallVisualizer({
                       type="button"
                       disabled={isExporting}
                       onClick={() => void handleExport('plan_svg')}
-                      className="rounded-lg border border-[#DCDAD3] px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-zinc-700 dark:text-zinc-200 cursor-pointer"
+                      className="rounded-lg border border-[#E5E7EB] px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-zinc-700 dark:text-zinc-200 cursor-pointer"
                     >
                       Planta SVG
                     </button>
@@ -1877,7 +1877,7 @@ export function CostoWallVisualizer({
               className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer ${
                 planShape === opt.id
                   ? 'border-cyan-700 bg-cyan-800 text-white dark:border-cyan-400 dark:bg-cyan-500 dark:text-zinc-950'
-                  : 'border-[#DCDAD3] bg-white text-slate-700 hover:bg-slate-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200'
+                  : 'border-[#E5E7EB] bg-white text-slate-700 hover:bg-slate-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200'
               }`}
             >
               {opt.label}
@@ -1937,7 +1937,7 @@ export function CostoWallVisualizer({
       {selectedItem && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3 py-2 dark:border-zinc-700 dark:bg-zinc-800/60">
           <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="font-mono font-bold text-slate-950 dark:text-white">
+            <span className="font-bold text-slate-950 dark:text-white">
               {selectedItem.codigo}
             </span>
             <span
@@ -1960,7 +1960,7 @@ export function CostoWallVisualizer({
                   )
                 }
                 aria-label="Tramo de pared"
-                className="rounded-lg border border-[#DCDAD3] bg-white px-2 py-1 text-[11px] font-semibold text-slate-700 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100"
+                className="rounded-lg border border-[#E5E7EB] bg-white px-2 py-1 text-[11px] font-semibold text-slate-700 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100"
               >
                 {availableElevations
                   .filter((w) => w !== 'trasera')
@@ -1974,7 +1974,7 @@ export function CostoWallVisualizer({
             <button
               type="button"
               onClick={handleRotateSelected}
-              className="inline-flex items-center gap-1 rounded-lg border border-[#DCDAD3] bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 hover:bg-slate-100 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100 cursor-pointer"
+              className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 hover:bg-slate-100 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100 cursor-pointer"
             >
               <RotateCw className="h-3.5 w-3.5" />
               <span>Rotar 90°</span>
@@ -1982,7 +1982,7 @@ export function CostoWallVisualizer({
             <button
               type="button"
               onClick={handleFlipSelected}
-              className="inline-flex items-center gap-1 rounded-lg border border-[#DCDAD3] bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 hover:bg-slate-100 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100 cursor-pointer"
+              className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 hover:bg-slate-100 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100 cursor-pointer"
             >
               <FlipHorizontal2 className="h-3.5 w-3.5" />
               <span>Invertir</span>
@@ -2018,7 +2018,7 @@ export function CostoWallVisualizer({
                     )
                   );
                 }}
-                className="rounded border border-[#DCDAD3] bg-white px-2 py-0.5 text-[11px] font-semibold dark:border-zinc-600 dark:bg-zinc-900"
+                className="rounded border border-[#E5E7EB] bg-white px-2 py-0.5 text-[11px] font-semibold dark:border-zinc-600 dark:bg-zinc-900"
               >
                 <option value="fridge_1">1 puerta</option>
                 <option value="fridge_2">2 puertas</option>
@@ -2079,7 +2079,7 @@ export function CostoWallVisualizer({
                     className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold cursor-pointer ${
                       activeWall === wall
                         ? 'border-slate-900 bg-slate-900 text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900'
-                        : 'border-[#DCDAD3] bg-white text-slate-600 hover:bg-slate-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300'
+                        : 'border-[#E5E7EB] bg-white text-slate-600 hover:bg-slate-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300'
                     }`}
                   >
                     {getElevationWallLabel(wall)}
@@ -2289,7 +2289,7 @@ export function CostoWallVisualizer({
                       onPointerDown={(e) =>
                         handleElevPointerDown(
                           e,
-                          'module',
+'module',
                           item.instanceId,
                           item.elevX,
                           item.elevY
@@ -2608,7 +2608,7 @@ export function CostoWallVisualizer({
                               {num}
                             </span>
                           </td>
-                          <td className="py-2 pr-3 font-mono font-semibold text-[#1A1A18] dark:text-zinc-100">
+                          <td className="py-2 pr-3 font-semibold text-[#1A1A18] dark:text-zinc-100">
                             {item.codigo}
                           </td>
                           <td className="py-2 pr-3 max-w-[260px] truncate text-[#4A4944] dark:text-zinc-300">

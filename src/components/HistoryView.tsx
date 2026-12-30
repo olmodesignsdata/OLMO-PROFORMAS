@@ -17,7 +17,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   DEFAULT_OLMO_MAIN_LOGO,
   DEFAULT_PROFORMAS_SHEET_URL,
@@ -281,7 +281,7 @@ export function HistoryView({
   footerLogos = [],
 }: HistoryViewProps) {
   const cardSurface =
-    'rounded-xl border border-[#E3E1DA] bg-white shadow-[0_1px_3px_rgba(24,24,27,0.04)] dark:border-zinc-800 dark:bg-zinc-900 dark:shadow-none';
+'rounded-xl border border-[#E5E7EB] bg-white shadow-[0_1px_3px_rgba(24,24,27,0.04)] dark:border-zinc-800 dark:bg-zinc-900 dark:shadow-none';
   const isSheetSyncReady =
     hasAppsScriptUrl && sheetSyncFeedback?.ok !== false;
   const [query, setQuery] = useState('');
@@ -297,7 +297,7 @@ export function HistoryView({
   const [openRowMenuKey, setOpenRowMenuKey] = useState<string | null>(null);
 
   const getRecordRowKey = (rec: SavedProformaRecord) =>
-    `${rec.source ?? 'local'}-${rec.id}-${rec.consecutivo}`;
+`${rec.source ?? 'local'}-${rec.id}-${rec.consecutivo}`;
 
   const getCompareSelectionKey = (rec: SavedProformaRecord) =>
     !isProformaDraft(rec) && rec.consecutivo > 0
@@ -478,163 +478,53 @@ export function HistoryView({
 
   const localCount = records.length;
   const sheetCount = remoteRecords.length;
+  const [showMoreMenu, setShowMoreMenu] = useState(false);
+  const moreMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!showMoreMenu) return;
+    const onOutside = (ev: MouseEvent) => {
+      if (moreMenuRef.current && !moreMenuRef.current.contains(ev.target as Node)) {
+        setShowMoreMenu(false);
+      }
+    };
+    document.addEventListener('mousedown', onOutside);
+    return () => document.removeEventListener('mousedown', onOutside);
+  }, [showMoreMenu]);
 
   return (
-    <div className="w-full space-y-5">
+    <div className="w-full space-y-4">
       <div className="space-y-3">
-        <div>
-          <h1 className="font-display text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h1 className="font-display text-xl font-semibold tracking-tight text-[#171717] dark:text-zinc-100">
             Historial de Proformas
           </h1>
-          <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
-            Consulta las proformas guardadas en este navegador y sincroniza los registros de{' '}
-            <strong className="font-semibold text-zinc-800 dark:text-zinc-200">
-              Registro_Proformas_OLMO
-            </strong>
-            .
-          </p>
-          <div className="mt-3">
-            <button
-              type="button"
-              onClick={onNewProforma}
-              className="inline-flex items-center gap-2 rounded-lg bg-zinc-900 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200 whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <FilePlus2 className="h-4 w-4" aria-hidden="true" />
-              <span>Nueva Cotización</span>
-            </button>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            type="button"
-            onClick={onSyncFromSheet}
-            disabled={isSyncingSheet}
-            className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-2 text-xs font-semibold transition-colors disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer ${getConnectionButtonClasses(isSheetSyncReady, 'outline')}`}
-          >
-            <RefreshCw
-              className={`h-3.5 w-3.5 ${
-                isSyncingSheet ? 'animate-spin' : ''
-              }`}
-              aria-hidden="true"
-            />
-            <span>
-              {isSyncingSheet
-                ? 'Sincronizando...'
-                : 'Actualizar desde Sheet'}
-            </span>
-          </button>
-
-          {hasAppsScriptUrl && onRetrySyncBypassCache && (
-            <button
-              type="button"
-              onClick={onRetrySyncBypassCache}
-              disabled={isSyncingSheet}
-              title="Ignora la caché local y vuelve a descargar todas las proformas directamente desde Google Sheets"
-              className="inline-flex items-center gap-1.5 rounded-md border border-zinc-300 bg-white px-3 py-2 text-xs font-semibold text-zinc-700 transition-colors hover:bg-zinc-50 disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
-            >
-              <RefreshCw
-                className={`h-3.5 w-3.5 ${
-                  isSyncingSheet ? 'animate-spin' : ''
-                }`}
-                aria-hidden="true"
-              />
-              <span>Reintentar sincronización desde Sheet</span>
-            </button>
-          )}
-
-          <GoogleSheetShortcutButton
-            label="Abrir Sheet Proformas"
-            sheetUrl={proformasSheetUrl}
-            defaultSheetUrl={DEFAULT_PROFORMAS_SHEET_URL}
-          />
-        </div>
-      </div>
-
-      {/* Estado de sincronización con Google Sheet PROFORMAS */}
-      <div className={`flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs ${cardSurface}`}>
-        <div className="flex flex-wrap items-center gap-2.5 text-zinc-600 dark:text-zinc-400">
-          <Cloud className="h-4 w-4 text-[#8C5A32] dark:text-amber-400" aria-hidden="true" />
-          {hasAppsScriptUrl ? (
-            <span>
-              Conexión configurada en Integración ·{' '}
-              <strong className="text-zinc-800 dark:text-zinc-200">
-                {sheetCount} registro(s) cargado(s) desde PROFORMAS
-              </strong>
-              {lastSheetSyncAt && (
-                <span className="ml-1.5 text-zinc-500 dark:text-zinc-400">
-                  (última consulta:{' '}
-                  {new Date(lastSheetSyncAt).toLocaleString('es-CR')})
-                </span>
-              )}
-            </span>
-          ) : (
-            <span>
-              Para sincronizar con{' '}
-              <strong className="text-zinc-800 dark:text-zinc-200">Registro_Proformas_OLMO</strong>,
-              configura la URL de Google Apps Script (/exec) en Integración.
-            </span>
-          )}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
           {!hasAppsScriptUrl && (
             <button
               type="button"
               onClick={onGoToIntegration}
-              className="inline-flex items-center gap-1.5 rounded border border-[#DCDAD3] bg-[#FAF9F6] px-2.5 py-1 text-xs font-semibold text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-md border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-xs font-medium text-[#5F6368] hover:bg-[#F3F4F6] hover:text-[#171717] cursor-pointer dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300"
             >
               <Settings2 className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Ir a Integración</span>
             </button>
           )}
-
-          {combinedRecords.length > 0 && (
-            <div className="inline-flex items-center rounded-md border border-[#E5E4DF] bg-[#FAF9F6] p-0.5 dark:border-zinc-700 dark:bg-zinc-800">
-              <button
-                type="button"
-                onClick={() => setSourceFilter('all')}
-                className={`rounded px-2.5 py-1 text-[11px] font-medium cursor-pointer ${
-                  sourceFilter === 'all'
-                    ? 'bg-white text-zinc-900 shadow-xs dark:bg-zinc-700 dark:text-zinc-100'
-                    : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
-                }`}
-              >
-                Todas ({combinedRecords.length})
-              </button>
-              <button
-                type="button"
-                onClick={() => setSourceFilter('local')}
-                className={`rounded px-2.5 py-1 text-[11px] font-medium cursor-pointer ${
-                  sourceFilter === 'local'
-                    ? 'bg-white text-zinc-900 shadow-xs dark:bg-zinc-700 dark:text-zinc-100'
-                    : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
-                }`}
-              >
-                Locales ({localCount})
-              </button>
-              <button
-                type="button"
-                onClick={() => setSourceFilter('sheet')}
-                className={`rounded px-2.5 py-1 text-[11px] font-medium cursor-pointer ${
-                  sourceFilter === 'sheet'
-                    ? 'bg-white text-zinc-900 shadow-xs dark:bg-zinc-700 dark:text-zinc-100'
-                    : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
-                }`}
-              >
-                Google Sheet ({sheetCount})
-              </button>
-            </div>
-          )}
         </div>
-      </div>
 
-      {/* Barra de búsqueda con filtros plegables */}
-      <div className={`p-3.5 ${cardSurface}`}>
-        <div className="flex flex-wrap items-center gap-2.5">
-          <div className="relative min-w-[220px] flex-1">
+        {/* Barra única consolidada */}
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-[#E5E7EB] bg-white p-2.5 dark:border-zinc-800 dark:bg-zinc-900">
+          <button
+            type="button"
+            onClick={onNewProforma}
+            className="inline-flex items-center gap-1.5 rounded-md bg-[#3F4D36] px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#313C2A] whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <FilePlus2 className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Nueva Cotización</span>
+          </button>
+
+          <div className="relative min-w-[200px] flex-1">
             <Search
-              className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400 dark:text-zinc-500"
+              className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#5F6368] dark:text-zinc-500"
               aria-hidden="true"
             />
             <input
@@ -642,38 +532,163 @@ export function HistoryView({
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Buscar Nº, cliente, proyecto, contacto o ítem..."
-              className="w-full rounded-md border border-zinc-300 bg-white py-1.5 pl-8 pr-8 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-500"
+              placeholder="Buscar Nº, cliente, proyecto o ítem..."
+              className="w-full rounded-md border border-[#E5E7EB] bg-white py-1.5 pl-8 pr-8 text-xs text-[#171717] placeholder:text-[#5F6368]/70 focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
             />
             {query && (
               <button
                 type="button"
                 onClick={() => setQuery('')}
                 aria-label="Limpiar búsqueda"
-                className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:text-zinc-500 dark:hover:bg-zinc-800 dark:hover:text-zinc-200 cursor-pointer"
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-[#5F6368] hover:bg-[#F3F4F6] hover:text-[#171717] cursor-pointer"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
             )}
           </div>
 
+          <div className="inline-flex items-center rounded-md border border-[#E5E7EB] bg-[#F3F4F6] p-0.5 shrink-0 dark:border-zinc-700 dark:bg-zinc-800">
+            <button
+              type="button"
+              onClick={() => setSourceFilter('all')}
+              className={`rounded px-2.5 py-1 text-xs font-medium whitespace-nowrap cursor-pointer ${
+                sourceFilter === 'all'
+                  ? 'bg-white text-[#171717] dark:bg-zinc-700 dark:text-zinc-100'
+                  : 'text-[#5F6368] hover:text-[#171717] dark:text-zinc-400 dark:hover:text-zinc-100'
+              }`}
+            >
+              Todas
+            </button>
+            <button
+              type="button"
+              onClick={() => setSourceFilter('local')}
+              className={`rounded px-2.5 py-1 text-xs font-medium whitespace-nowrap cursor-pointer ${
+                sourceFilter === 'local'
+                  ? 'bg-white text-[#171717] dark:bg-zinc-700 dark:text-zinc-100'
+                  : 'text-[#5F6368] hover:text-[#171717] dark:text-zinc-400 dark:hover:text-zinc-100'
+              }`}
+            >
+              Locales
+            </button>
+            <button
+              type="button"
+              onClick={() => setSourceFilter('sheet')}
+              className={`rounded px-2.5 py-1 text-xs font-medium whitespace-nowrap cursor-pointer ${
+                sourceFilter === 'sheet'
+                  ? 'bg-white text-[#171717] dark:bg-zinc-700 dark:text-zinc-100'
+                  : 'text-[#5F6368] hover:text-[#171717] dark:text-zinc-400 dark:hover:text-zinc-100'
+              }`}
+            >
+              Google Sheet
+            </button>
+          </div>
+
           <button
             type="button"
             onClick={() => setShowFilters((prev) => !prev)}
             aria-expanded={showFilters}
-            className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+            title="Filtros avanzados"
+            className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               showFilters || hasActiveFilters
-                ? 'border-[#3F4D36] bg-[#F2F4EF] text-[#2F3B27] dark:border-[#9AB089] dark:bg-[#232B1E] dark:text-[#C9D8BC]'
-                : 'border-zinc-300 bg-white text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800'
+                ? 'border-[#3F4D36] bg-[#F3F4F6] text-[#3F4D36] dark:border-[#9AB089] dark:text-[#9AB089]'
+                : 'border-[#E5E7EB] bg-white text-[#5F6368] hover:bg-[#F3F4F6] hover:text-[#171717] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300'
             }`}
           >
             <Filter className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Filtros</span>
           </button>
+
+          <button
+            type="button"
+            onClick={onSyncFromSheet}
+            disabled={isSyncingSheet}
+            className="inline-flex items-center gap-1.5 rounded-md border border-[#E5E7EB] bg-white px-3 py-1.5 text-xs font-medium text-[#171717] transition-colors hover:bg-[#F3F4F6] disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+          >
+            <RefreshCw
+              className={`h-3.5 w-3.5 ${isSyncingSheet ? 'animate-spin' : ''}`}
+              aria-hidden="true"
+            />
+            <span>{isSyncingSheet ? 'Actualizando...' : 'Actualizar'}</span>
+          </button>
+
+          <div ref={moreMenuRef} className="relative shrink-0">
+            <button
+              type="button"
+              onClick={() => setShowMoreMenu((prev) => !prev)}
+              aria-haspopup="menu"
+              aria-expanded={showMoreMenu}
+              aria-label="Más opciones"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[#E5E7EB] bg-white text-[#171717] hover:bg-[#F3F4F6] cursor-pointer dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+            >
+              <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+            </button>
+            {showMoreMenu && (
+              <div
+                role="menu"
+                className="absolute right-0 top-full z-30 mt-1.5 w-60 rounded-lg border border-[#E5E7EB] bg-white p-1.5 shadow-lg dark:border-zinc-700 dark:bg-zinc-900"
+              >
+                <div className="px-1 py-1">
+                  <GoogleSheetShortcutButton
+                    label="Abrir Sheet"
+                    sheetUrl={proformasSheetUrl}
+                    defaultSheetUrl={DEFAULT_PROFORMAS_SHEET_URL}
+                  />
+                </div>
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={!canCompareSelected}
+                  onClick={() => {
+                    setShowMoreMenu(false);
+                    setShowCompareModal(true);
+                  }}
+                  className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs font-medium text-[#171717] hover:bg-[#F3F4F6] disabled:cursor-not-allowed disabled:opacity-45 cursor-pointer dark:text-zinc-200 dark:hover:bg-zinc-800"
+                >
+                  <Columns2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>
+                    Comparar seleccionadas
+                    {selectedCompareRecords.length > 0
+                      ? ` (${selectedCompareRecords.length}/4)`
+                      : ''}
+                  </span>
+                </button>
+                {selectedCompareRecords.length > 0 && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setSelectedCompareKeys([]);
+                      setShowMoreMenu(false);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs text-[#5F6368] hover:bg-[#F3F4F6] hover:text-[#171717] cursor-pointer dark:text-zinc-400 dark:hover:bg-zinc-800"
+                  >
+                    <X className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>Limpiar selección</span>
+                  </button>
+                )}
+                {hasAppsScriptUrl && onRetrySyncBypassCache && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={isSyncingSheet}
+                    onClick={() => {
+                      setShowMoreMenu(false);
+                      onRetrySyncBypassCache();
+                    }}
+                    className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs text-[#5F6368] hover:bg-[#F3F4F6] hover:text-[#171717] disabled:opacity-50 cursor-pointer dark:text-zinc-300 dark:hover:bg-zinc-800"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>Sincronizar sin caché</span>
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
         </div>
 
         {showFilters && (
-          <div className="mt-3 grid grid-cols-1 gap-3 border-t border-zinc-200 pt-3 sm:grid-cols-2 lg:grid-cols-8 dark:border-zinc-800">
+          <div className="rounded-lg border border-[#E5E7EB] bg-white p-3.5 dark:border-zinc-800 dark:bg-zinc-900">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-8">
             {/* Filtro por cliente */}
             <div className="lg:col-span-3">
               <label
@@ -770,35 +785,18 @@ export function HistoryView({
                 />
               </div>
             </div>
-          </div>
-        )}
-
-        {(hasActiveFilters || combinedRecords.length > 0) && (
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#F0EFEA] pt-2.5 text-xs text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
-            <span className="inline-flex items-center gap-1.5">
-              <Filter className="h-3.5 w-3.5 text-[#8C5A32] dark:text-amber-400" aria-hidden="true" />
-              <span>
-                Mostrando{' '}
-                <strong className="font-semibold text-zinc-800 dark:text-zinc-200">
-                  {filtered.length}
-                </strong>{' '}
-                de{' '}
-                <strong className="font-semibold text-zinc-800 dark:text-zinc-200">
-                  {combinedRecords.length}
-                </strong>{' '}
-                proforma(s) (Local + Google Sheet)
-              </span>
-            </span>
-
+            </div>
             {hasActiveFilters && (
-              <button
-                type="button"
-                onClick={handleClearFilters}
-                className="inline-flex items-center gap-1 rounded border border-[#DCDAD3] bg-[#FAF9F6] px-2.5 py-1 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-100 hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
-              >
-                <X className="h-3 w-3" aria-hidden="true" />
-                <span>Limpiar filtros</span>
-              </button>
+              <div className="mt-3 flex justify-end border-t border-[#E5E7EB] pt-2.5 dark:border-zinc-800">
+                <button
+                  type="button"
+                  onClick={handleClearFilters}
+                  className="inline-flex items-center gap-1 rounded border border-[#E5E7EB] bg-[#F3F4F6] px-2.5 py-1 text-[11px] font-semibold text-[#171717] hover:bg-zinc-200/70 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
+                >
+                  <X className="h-3 w-3" aria-hidden="true" />
+                  <span>Limpiar filtros</span>
+                </button>
+              </div>
             )}
           </div>
         )}
@@ -838,7 +836,7 @@ export function HistoryView({
       )}
 
       {combinedRecords.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-[#DCDAD3] bg-white px-6 py-14 text-center dark:border-zinc-700 dark:bg-zinc-900">
+        <div className="rounded-xl border border-dashed border-[#E5E7EB] bg-white px-6 py-14 text-center dark:border-zinc-700 dark:bg-zinc-900">
           <p className="font-display text-base font-semibold text-zinc-900 dark:text-zinc-100">
             Aún no hay cotizaciones guardadas en el historial
           </p>
@@ -874,7 +872,7 @@ export function HistoryView({
               <button
                 type="button"
                 onClick={onGoToEditor}
-                className="rounded-md border border-[#DCDAD3] bg-white px-4 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
+                className="rounded-md border border-[#E5E7EB] bg-white px-4 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
               >
                 Ir al Editor
               </button>
@@ -882,7 +880,7 @@ export function HistoryView({
           </div>
         </div>
       ) : filtered.length === 0 ? (
-        <div className="rounded-xl border border-[#E5E4DF] bg-white px-6 py-12 text-center dark:border-zinc-800 dark:bg-zinc-900">
+        <div className="rounded-xl border border-[#E5E7EB] bg-white px-6 py-12 text-center dark:border-zinc-800 dark:bg-zinc-900">
           <p className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
             No se encontraron cotizaciones con los criterios seleccionados
             {query ? ` ("${query}")` : ''}.
@@ -891,7 +889,7 @@ export function HistoryView({
             <button
               type="button"
               onClick={handleClearFilters}
-              className="mt-3 inline-flex items-center gap-1.5 rounded-md border border-[#DCDAD3] bg-[#FAF9F6] px-3.5 py-1.5 text-xs font-semibold text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
+              className="mt-3 inline-flex items-center gap-1.5 rounded-md border border-[#E5E7EB] bg-[#F3F4F6] px-3.5 py-1.5 text-xs font-semibold text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
             >
               <X className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Limpiar filtros y ver todas</span>
@@ -900,68 +898,17 @@ export function HistoryView({
         </div>
       ) : (
         <div className={`overflow-hidden ${cardSurface}`}>
-          {/* Barra de comparación de cotizaciones seleccionadas */}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E4DF] bg-[#FAF9F6] px-4 py-2.5 dark:border-zinc-800 dark:bg-zinc-800/45">
-            <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-600 dark:text-zinc-300">
-              <Columns2
-                className="h-3.5 w-3.5 text-[#8C5A32] dark:text-amber-400 shrink-0"
-                aria-hidden="true"
-              />
-              <span>
-                {selectedCompareRecords.length === 0
-                  ? 'Selecciona entre 2 y 4 cotizaciones para compararlas lado a lado.'
-                  : selectedCompareRecords.length === 1
-                    ? '1 cotización seleccionada. Marca al menos 1 más (máximo 4) para comparar.'
-                    : `${selectedCompareRecords.length} de 4 cotizaciones seleccionadas para comparar (${selectedCompareRecords
-                        .map((r) => formatProformaNumberLabel(r))
-                        .join(', ')}).`}
-              </span>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              {selectedCompareRecords.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setSelectedCompareKeys([])}
-                  className="inline-flex items-center gap-1 rounded-md border border-[#DCDAD3] bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 hover:text-zinc-900 cursor-pointer dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
-                >
-                  <X className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Limpiar selección</span>
-                </button>
-              )}
-
-              <button
-                type="button"
-                disabled={!canCompareSelected}
-                onClick={() => setShowCompareModal(true)}
-                title={
-                  canCompareSelected
-                    ? `Comparar ${selectedCompareRecords.length} cotizaciones seleccionadas`
-                    : 'Selecciona entre 2 y 4 cotizaciones para habilitar la comparación'
-                }
-                className="inline-flex items-center gap-1.5 rounded-md bg-zinc-900 px-3.5 py-1.5 text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-40 whitespace-nowrap shrink-0 cursor-pointer dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
-              >
-                <Columns2 className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>
-                  Comparar seleccionadas
-                  {selectedCompareRecords.length > 0
-                    ? ` (${selectedCompareRecords.length}/4)`
-                    : ''}
-                </span>
-              </button>
-            </div>
-          </div>
 
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left text-sm">
               <thead>
-                <tr className="border-b border-[#E5E4DF] bg-[#FAF9F6] text-xs font-semibold text-zinc-600 dark:border-zinc-800 dark:bg-zinc-800/70 dark:text-zinc-300">
+                <tr className="border-b border-[#E5E7EB] bg-[#F3F4F6] text-xs font-semibold text-zinc-600 dark:border-zinc-800 dark:bg-zinc-800/70 dark:text-zinc-300">
                   <th
                     className="w-10 px-3 py-3 text-center"
                     title="Selecciona hasta 4 cotizaciones para comparar"
                   >
                     <span className="sr-only">Comparar</span>
-                    <span className="font-mono text-[10px] text-zinc-500 dark:text-zinc-400">
+                    <span className="text-[10px] text-zinc-500 dark:text-zinc-400">
                       {selectedCompareRecords.length}/4
                     </span>
                   </th>
@@ -975,7 +922,7 @@ export function HistoryView({
                   <th className="px-4 py-3 text-right">Acciones</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E5E4DF] dark:divide-zinc-800">
+              <tbody className="divide-y divide-[#E5E7EB] dark:divide-zinc-800">
                 {filtered.map(({ record: rec, totals, displayTotal }) => {
                   const isCurrent = rec.id === activeProformaId;
                   const rowKey = getRecordRowKey(rec);
@@ -1004,10 +951,10 @@ export function HistoryView({
                       title="Clic para abrir la vista previa de esta proforma"
                       className={`cursor-pointer transition-colors ${
                         isChecked
-                          ? 'bg-[#FAF6F1] hover:bg-[#F5EFE6] dark:bg-amber-950/20 dark:hover:bg-amber-950/30'
+                          ? 'bg-[#F3F4F6] hover:bg-[#F5EFE6] dark:bg-zinc-800/80 dark:hover:bg-amber-950/30'
                           : isCurrent
-                            ? 'bg-[#FAF9F6] hover:bg-[#F5EFE6]/70 dark:bg-zinc-800/40 dark:hover:bg-zinc-800/70'
-                            : 'hover:bg-[#FAF9F6]/90 dark:hover:bg-zinc-800/60'
+                            ? 'bg-[#F3F4F6] hover:bg-[#F5EFE6]/70 dark:bg-zinc-800/40 dark:hover:bg-zinc-800/70'
+                            : 'hover:bg-[#F3F4F6]/90 dark:hover:bg-zinc-800/60'
                       }`}
                     >
                       <td
@@ -1027,19 +974,19 @@ export function HistoryView({
                                 ? `Quitar Proforma ${formatProformaNumberLabel(rec)} de la comparación`
                                 : `Seleccionar Proforma ${formatProformaNumberLabel(rec)} para comparar`
                           }
-                          className="h-4 w-4 rounded border-[#CFCBC0] text-[#8C5A32] accent-[#8C5A32] focus:ring-[#8C5A32] disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer dark:border-zinc-600 dark:bg-zinc-900"
+                          className="h-4 w-4 rounded border-[#CFCBC0] text-[#3F4D36] accent-[#3F4D36] focus:ring-[#3F4D36] disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer dark:border-zinc-600 dark:bg-zinc-900"
                         />
                       </td>
-                      <td className="px-4 py-3.5 font-mono text-sm font-semibold text-zinc-900 dark:text-zinc-100 whitespace-nowrap tabular-nums">
+                      <td className="px-4 py-3.5 text-sm font-semibold text-zinc-900 dark:text-zinc-100 whitespace-nowrap tabular-nums">
                         {isProformaDraft(rec) ? (
-                          <span className="inline-flex items-center rounded border border-amber-300 bg-amber-50 px-2 py-0.5 font-sans text-xs font-semibold text-amber-800 dark:border-amber-700/70 dark:bg-amber-950/60 dark:text-amber-200">
+                          <span className="inline-flex items-center rounded border border-[#E5E7EB] bg-[#F3F4F6] px-2 py-0.5 font-sans text-xs font-semibold text-[#171717] dark:border-zinc-700 dark:bg-zinc-800/80 dark:text-gray-200">
                             {formatProformaNumberLabel(rec)}
                           </span>
                         ) : (
                           <span>Nº {rec.consecutivo}</span>
                         )}
                         {isCurrent && (
-                          <span className="ml-2 text-[11px] font-sans font-normal text-[#8C5A32] dark:text-amber-400">
+                          <span className="ml-2 text-[11px] font-sans font-normal text-[#3F4D36] dark:text-[#9AB089]">
                             · En edición
                           </span>
                         )}
@@ -1047,9 +994,9 @@ export function HistoryView({
                           <span
                             title={
                               rec.linesWarning ||
-                              'Faltan líneas de producto en el registro descargado de Google Sheets.'
+'Faltan líneas de producto en el registro descargado de Google Sheets.'
                             }
-                            className="ml-2 inline-flex items-center gap-1 rounded border border-amber-300 bg-amber-50 px-1.5 py-0.5 font-sans text-[11px] font-semibold text-amber-800 dark:border-amber-700/70 dark:bg-amber-950/60 dark:text-amber-200"
+                            className="ml-2 inline-flex items-center gap-1 rounded border border-[#E5E7EB] bg-[#F3F4F6] px-1.5 py-0.5 font-sans text-[11px] font-semibold text-[#171717] dark:border-zinc-700 dark:bg-zinc-800/80 dark:text-gray-200"
                           >
                             <AlertTriangle className="h-3 w-3" aria-hidden="true" />
                             <span>Faltan líneas</span>
@@ -1059,7 +1006,7 @@ export function HistoryView({
                     <td className="px-4 py-3.5">
                       <div className="font-medium text-zinc-900 dark:text-zinc-100">
                         {rec.data.clientProject.cliente ||
-                          'Cliente sin nombre'}
+'Cliente sin nombre'}
                       </div>
                     </td>
                     <td className="px-4 py-3.5">
@@ -1080,17 +1027,17 @@ export function HistoryView({
                             {lastEditorInfo.editor}
                           </span>
                           {lastEditedShort && (
-                            <span className="mt-0.5 font-mono text-[10px] text-zinc-500 tabular-nums dark:text-zinc-400">
+                            <span className="mt-0.5 text-[10px] text-zinc-500 tabular-nums dark:text-zinc-400">
                               {lastEditedShort}
                             </span>
                           )}
                         </div>
                       ) : null}
                     </td>
-                    <td className="px-4 py-3.5 text-right font-mono text-xs text-zinc-600 dark:text-zinc-400 whitespace-nowrap tabular-nums">
+                    <td className="px-4 py-3.5 text-right text-xs text-zinc-600 dark:text-zinc-400 whitespace-nowrap tabular-nums">
                       {totals.unidadResumen}
                     </td>
-                    <td className="px-4 py-3.5 text-right font-mono text-sm font-semibold text-zinc-900 dark:text-zinc-100 whitespace-nowrap tabular-nums">
+                    <td className="px-4 py-3.5 text-right text-sm font-semibold text-zinc-900 dark:text-zinc-100 whitespace-nowrap tabular-nums">
                       {formatMoney(
                         displayTotal,
                         rec.data.clientProject.moneda

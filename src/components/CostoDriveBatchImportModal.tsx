@@ -206,7 +206,7 @@ export function CostoDriveBatchImportModal({
     const defaultImg =
       folderResult.folderImages[0]?.url ||
       folderResult.items.find((it) => it.modulo.imagenUrl)?.modulo.imagenUrl ||
-      '';
+'';
     setFamiliaPicker({
       mode: 'new',
       selectedFamiliaId: existingFamilias[0]?.familiaId || '',
@@ -305,7 +305,7 @@ export function CostoDriveBatchImportModal({
     const invalidCode = targets.find((r) => !r.codigo.trim());
     if (invalidCode) {
       setFormError(
-        `El archivo "${invalidCode.sourceFileName || invalidCode.modulo.codigo}" no tiene código. Complétalo antes de guardar.`
+`El archivo "${invalidCode.sourceFileName || invalidCode.modulo.codigo}" no tiene código. Complétalo antes de guardar.`
       );
       return;
     }
@@ -434,7 +434,7 @@ export function CostoDriveBatchImportModal({
       });
     } else {
       setFormError(
-        `Se guardaron ${newlySaved} módulo(s), pero ${failedCount} fallaron. Puedes corregirlos y pulsar "Reintentar fallidos".`
+`Se guardaron ${newlySaved} módulo(s), pero ${failedCount} fallaron. Puedes corregirlos y pulsar "Reintentar fallidos".`
       );
     }
   };
@@ -467,9 +467,9 @@ export function CostoDriveBatchImportModal({
       aria-labelledby="drive-batch-modal-title"
       className="fixed inset-0 z-[135] flex items-center justify-center bg-zinc-900/55 p-2.5 backdrop-blur-[1px] sm:p-5 dark:bg-black/75"
     >
-      <div className="flex max-h-[92vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-[#DCDAD3] bg-white shadow-2xl dark:border-zinc-700 dark:bg-zinc-900">
+      <div className="flex max-h-[92vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-2xl dark:border-zinc-700 dark:bg-zinc-900">
         {/* Header */}
-        <div className="flex items-start justify-between gap-3 border-b border-[#E5E4DF] bg-[#FAF9F6] px-5 py-4 dark:border-zinc-800 dark:bg-zinc-900/80">
+        <div className="flex items-start justify-between gap-3 border-b border-[#E5E7EB] bg-[#F3F4F6] px-5 py-4 dark:border-zinc-800 dark:bg-zinc-900/80">
           <div className="min-w-0">
             <h2
               id="drive-batch-modal-title"
@@ -477,7 +477,7 @@ export function CostoDriveBatchImportModal({
             >
               <FolderInput className="h-4.5 w-4.5 text-cyan-700 dark:text-cyan-300" />
               <span>Importación en lote / Crear familia</span>
-              <span className="rounded-md border border-cyan-200 bg-cyan-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-cyan-900 dark:border-cyan-800 dark:bg-cyan-950/60 dark:text-cyan-200">
+              <span className="rounded-md border border-cyan-200 bg-cyan-50 px-2 py-0.5 text-[11px] font-semibold text-cyan-900 dark:border-cyan-800 dark:bg-cyan-950/60 dark:text-cyan-200">
                 {folderResult.folderName}
               </span>
             </h2>
@@ -509,7 +509,7 @@ export function CostoDriveBatchImportModal({
           )}
 
           {folderResult.warnings.length > 0 && (
-            <div className="rounded-xl border border-amber-300/90 bg-amber-50/80 px-3.5 py-2.5 text-xs text-amber-900 dark:border-amber-800/70 dark:bg-amber-950/35 dark:text-amber-200">
+            <div className="rounded-xl border border-[#E5E7EB] bg-[#F3F4F6] px-3.5 py-2.5 text-xs text-[#171717] dark:border-zinc-700 dark:bg-zinc-800/80 dark:text-gray-200">
               <p className="flex items-center gap-1.5 font-semibold">
                 <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
                 <span>
@@ -525,7 +525,7 @@ export function CostoDriveBatchImportModal({
           )}
 
           {/* Top shared config panel */}
-          <div className="space-y-3 rounded-xl border border-[#E5E4DF] bg-[#FAF9F6] p-4 dark:border-zinc-800 dark:bg-zinc-800/40">
+          <div className="space-y-3 rounded-xl border border-[#E5E7EB] bg-[#F3F4F6] p-4 dark:border-zinc-800 dark:bg-zinc-800/40">
             <div className="flex items-center gap-2">
               <Layers className="h-4 w-4 text-cyan-700 dark:text-cyan-300" />
               <p className="text-xs font-bold text-zinc-900 dark:text-zinc-100">
@@ -560,7 +560,7 @@ export function CostoDriveBatchImportModal({
                     value={customLinea}
                     onChange={(e) => setCustomLinea(e.target.value)}
                     placeholder="Ej. ERIKA_LPL"
-                    className="w-full rounded-lg border border-[#DCDAD3] bg-white px-2.5 py-2 text-xs font-mono font-medium text-zinc-900 focus:border-cyan-700 focus:outline-none disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                    className="w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-2 text-xs font-medium text-zinc-900 focus:border-cyan-700 focus:outline-none disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                   />
                 ) : (
                   <select
@@ -568,7 +568,7 @@ export function CostoDriveBatchImportModal({
                     disabled={isSaving}
                     value={selectedLinea}
                     onChange={(e) => setSelectedLinea(e.target.value)}
-                    className="w-full rounded-lg border border-[#DCDAD3] bg-white px-2.5 py-2 text-xs font-mono font-medium text-zinc-900 focus:border-cyan-700 focus:outline-none disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                    className="w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-2 text-xs font-medium text-zinc-900 focus:border-cyan-700 focus:outline-none disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                   >
                     {availableLineas.map((l) => (
                       <option key={l} value={l}>
@@ -596,7 +596,7 @@ export function CostoDriveBatchImportModal({
                     setNivel2('');
                     setNivel3('');
                   }}
-                  className="w-full rounded-lg border border-[#DCDAD3] bg-white px-2.5 py-2 text-xs font-medium text-zinc-900 focus:border-cyan-700 focus:outline-none disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                  className="w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-2 text-xs font-medium text-zinc-900 focus:border-cyan-700 focus:outline-none disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                 >
                   {nivel1Options.map((n) => (
                     <option key={n.id} value={n.label}>
@@ -625,7 +625,7 @@ export function CostoDriveBatchImportModal({
                     setNivel2(e.target.value);
                     setNivel3('');
                   }}
-                  className="w-full rounded-lg border border-[#DCDAD3] bg-white px-2.5 py-2 text-xs font-medium text-zinc-900 focus:border-cyan-700 focus:outline-none disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                  className="w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-2 text-xs font-medium text-zinc-900 focus:border-cyan-700 focus:outline-none disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                 >
                   <option value="">— Ninguno —</option>
                   {nivel2Options.map((n) => (
@@ -649,7 +649,7 @@ export function CostoDriveBatchImportModal({
                   disabled={isSaving || !nivel2}
                   value={nivel3}
                   onChange={(e) => setNivel3(e.target.value)}
-                  className="w-full rounded-lg border border-[#DCDAD3] bg-white px-2.5 py-2 text-xs font-medium text-zinc-900 focus:border-cyan-700 focus:outline-none disabled:cursor-not-allowed disabled:bg-zinc-100 disabled:text-zinc-400 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:disabled:bg-zinc-800/70"
+                  className="w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-2 text-xs font-medium text-zinc-900 focus:border-cyan-700 focus:outline-none disabled:cursor-not-allowed disabled:bg-zinc-100 disabled:text-zinc-400 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:disabled:bg-zinc-800/70"
                 >
                   <option value="">— Ninguno —</option>
                   {nivel3Options.map((n) => (
@@ -682,7 +682,7 @@ export function CostoDriveBatchImportModal({
                   <Loader2 className="h-3.5 w-3.5 animate-spin text-cyan-700 dark:text-cyan-300" />
                   <span>
                     Guardando {progress.current} de {progress.total}:{' '}
-                    <strong className="font-mono">{progress.codigo}</strong>
+                    <strong className="">{progress.codigo}</strong>
                   </span>
                 </span>
                 <span className="tabular-nums">
@@ -721,7 +721,7 @@ export function CostoDriveBatchImportModal({
                   type="button"
                   disabled={isSaving}
                   onClick={handleSortAsc}
-                  className="inline-flex items-center gap-1 rounded-lg border border-[#DCDAD3] bg-white px-2.5 py-1 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-100 disabled:opacity-40 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-100 disabled:opacity-40 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
                 >
                   <ArrowUpNarrowWide className="h-3.5 w-3.5" />
                   <span>Ordenar por ancho ↑</span>
@@ -730,16 +730,16 @@ export function CostoDriveBatchImportModal({
                   type="button"
                   disabled={isSaving}
                   onClick={toggleAllRows}
-                  className="rounded-lg border border-[#DCDAD3] bg-white px-2.5 py-1 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-100 disabled:opacity-40 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
+                  className="rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-100 disabled:opacity-40 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
                 >
                   {allIncluded ? 'Quitar selección' : 'Seleccionar todo'}
                 </button>
               </div>
             </div>
 
-            <div className="overflow-x-auto rounded-xl border border-[#E5E4DF] dark:border-zinc-700">
-              <table className="min-w-full divide-y divide-[#ECEAE3] text-xs dark:divide-zinc-800">
-                <thead className="bg-[#FAF9F6] text-[10.5px] font-bold uppercase tracking-wide text-zinc-600 dark:bg-zinc-800/80 dark:text-zinc-400">
+            <div className="overflow-x-auto rounded-xl border border-[#E5E7EB] dark:border-zinc-700">
+              <table className="min-w-full divide-y divide-[#E5E7EB] text-xs dark:divide-zinc-800">
+                <thead className="bg-[#F3F4F6] text-[10.5px] font-bold uppercase tracking-wide text-zinc-600 dark:bg-zinc-800/80 dark:text-zinc-400">
                   <tr>
                     <th className="w-10 px-3 py-2.5 text-center">
                       <input
@@ -783,7 +783,7 @@ export function CostoDriveBatchImportModal({
                     </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#ECEAE3] bg-white dark:divide-zinc-800 dark:bg-zinc-900">
+                <tbody className="divide-y divide-[#E5E7EB] bg-white dark:divide-zinc-800 dark:bg-zinc-900">
                   {rows.map((row) => {
                     const widthLabel = extractAnchoMm(
                       row.modulo.dimensiones,
@@ -825,7 +825,7 @@ export function CostoDriveBatchImportModal({
                               updateRow(row.key, { codigo: e.target.value })
                             }
                             aria-label={`Código para ${row.sourceFileName || row.modulo.codigo}`}
-                            className="w-full rounded-md border border-[#DCDAD3] bg-white px-2 py-1 font-mono text-xs font-bold text-zinc-900 focus:border-cyan-700 focus:outline-none disabled:bg-zinc-100 disabled:text-zinc-500 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:disabled:bg-zinc-800"
+                            className="w-full rounded-md border border-[#E5E7EB] bg-white px-2 py-1 text-xs font-bold text-zinc-900 focus:border-cyan-700 focus:outline-none disabled:bg-zinc-100 disabled:text-zinc-500 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:disabled:bg-zinc-800"
                           />
                           {(row.sourceFileName || row.folderPath) && (
                             <p
@@ -841,14 +841,14 @@ export function CostoDriveBatchImportModal({
                         </td>
                         <td className="whitespace-nowrap px-2.5 py-2 text-center align-middle">
                           {widthLabel ? (
-                            <span className="inline-block rounded-md border border-cyan-200 bg-cyan-50 px-1.5 py-0.5 font-mono text-[10.5px] font-bold text-cyan-900 tabular-nums dark:border-cyan-800 dark:bg-cyan-950/50 dark:text-cyan-200">
+                            <span className="inline-block rounded-md border border-cyan-200 bg-cyan-50 px-1.5 py-0.5 text-[10.5px] font-bold text-cyan-900 tabular-nums dark:border-cyan-800 dark:bg-cyan-950/50 dark:text-cyan-200">
                               {widthLabel}
                             </span>
                           ) : (
                             <span className="text-zinc-400">—</span>
                           )}
                         </td>
-                        <td className="whitespace-nowrap px-2.5 py-2 font-mono text-[11px] text-zinc-700 tabular-nums align-middle dark:text-zinc-300">
+                        <td className="whitespace-nowrap px-2.5 py-2 text-[11px] text-zinc-700 tabular-nums align-middle dark:text-zinc-300">
                           {row.modulo.dimensiones || '—'}
                         </td>
                         <td className="px-2.5 py-2 align-middle">
@@ -862,7 +862,7 @@ export function CostoDriveBatchImportModal({
                               })
                             }
                             aria-label={`Descripción para ${row.codigo}`}
-                            className="w-full rounded-md border border-[#DCDAD3] bg-white px-2 py-1 text-xs text-zinc-800 focus:border-cyan-700 focus:outline-none disabled:bg-zinc-100 disabled:text-zinc-500 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:disabled:bg-zinc-800"
+                            className="w-full rounded-md border border-[#E5E7EB] bg-white px-2 py-1 text-xs text-zinc-800 focus:border-cyan-700 focus:outline-none disabled:bg-zinc-100 disabled:text-zinc-500 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:disabled:bg-zinc-800"
                           />
                         </td>
                         <td className="whitespace-nowrap px-2.5 py-2 text-right font-semibold text-zinc-900 tabular-nums align-middle dark:text-zinc-100">
@@ -926,12 +926,12 @@ export function CostoDriveBatchImportModal({
         </div>
 
         {/* Footer */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E5E4DF] bg-[#FAF9F6] px-5 py-3 dark:border-zinc-800 dark:bg-zinc-900/80">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E5E7EB] bg-[#F3F4F6] px-5 py-3 dark:border-zinc-800 dark:bg-zinc-900/80">
           <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
             {hasAttemptedSave && savedRows.length > 0 ? (
               <span>
                 {savedRows.length} módulo(s) ya guardados en{' '}
-                <strong className="font-mono text-zinc-800 dark:text-zinc-200">
+                <strong className="text-zinc-800 dark:text-zinc-200">
                   {resolvedLineaPreview}
                 </strong>
                 .
@@ -947,7 +947,7 @@ export function CostoDriveBatchImportModal({
               type="button"
               disabled={isSaving}
               onClick={() => void handleCloseAfterPartial()}
-              className="rounded-lg border border-[#DCDAD3] bg-white px-3.5 py-1.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
+              className="rounded-lg border border-[#E5E7EB] bg-white px-3.5 py-1.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
             >
               {savedRows.length > 0 ? 'Cerrar y actualizar' : 'Cancelar'}
             </button>

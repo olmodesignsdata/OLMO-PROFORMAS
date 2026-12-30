@@ -381,7 +381,7 @@ export function CostoModulacionWorkspace({
       }
       if (!silent) {
         onNotify(
-          `${result.modulos.length} módulo(s) sincronizados en ${result.lineas.length} línea(s).`
+`${result.modulos.length} módulo(s) sincronizados en ${result.lineas.length} línea(s).`
         );
       }
     } catch (err) {
@@ -637,7 +637,7 @@ export function CostoModulacionWorkspace({
   }, [isCatalogMode, quotedSummary.selectedDetails]);
 
   const moduleDomId = (key: string) =>
-    `olmo-mod-${key.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+`olmo-mod-${key.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
 
   const handleJumpToSelectedModule = useCallback(
     (key: string) => {
@@ -1026,7 +1026,7 @@ export function CostoModulacionWorkspace({
     const toMove = bulkMoveTargets.filter((m) => m.linea !== destino);
     if (toMove.length === 0) {
       setBulkMoveError(
-        'Todos los módulos seleccionados ya pertenecen a esa línea.'
+'Todos los módulos seleccionados ya pertenecen a esa línea.'
       );
       return;
     }
@@ -1050,7 +1050,7 @@ export function CostoModulacionWorkspace({
     setBulkMoveTargets(null);
     if (failCount > 0) {
       onNotify(
-        `Se movieron ${okCount} módulo(s) a ${destino}. ${failCount} no pudieron moverse; revisa la conexión e inténtalo de nuevo.`,
+`Se movieron ${okCount} módulo(s) a ${destino}. ${failCount} no pudieron moverse; revisa la conexión e inténtalo de nuevo.`,
         true
       );
     } else {
@@ -1096,7 +1096,7 @@ export function CostoModulacionWorkspace({
     setBulkDeleteTargets(null);
     if (failCount > 0) {
       onNotify(
-        `Se eliminaron ${okCount} módulo(s). ${failCount} no pudieron eliminarse; revisa la conexión e inténtalo de nuevo.`,
+`Se eliminaron ${okCount} módulo(s). ${failCount} no pudieron eliminarse; revisa la conexión e inténtalo de nuevo.`,
         true
       );
     } else {
@@ -1177,7 +1177,7 @@ export function CostoModulacionWorkspace({
     }
     if (copied) {
       onNotify(
-        `${quotedSummary.exportRows.length} fila(s) copiadas (AREA · COSTO Neto EUR · ORDEN vacío · VOLUMEN M³ · PESO KG).`
+`${quotedSummary.exportRows.length} fila(s) copiadas (AREA · COSTO Neto EUR · ORDEN vacío · VOLUMEN M³ · PESO KG).`
       );
     } else {
       onNotify('No se pudo copiar al portapapeles; usa Exportar XLSX.', true);
@@ -1547,13 +1547,13 @@ export function CostoModulacionWorkspace({
           aria-modal="true"
           className="fixed inset-0 z-[130] flex items-center justify-center bg-zinc-900/50 p-4 backdrop-blur-[1px] dark:bg-black/70"
         >
-          <div className="w-full max-w-md space-y-4 rounded-2xl border border-[#DCDAD3] bg-white p-5 shadow-2xl dark:border-zinc-700 dark:bg-zinc-900">
+          <div className="w-full max-w-md space-y-4 rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-2xl dark:border-zinc-700 dark:bg-zinc-900">
             <div className="space-y-1">
               <h2 className="font-display text-base font-bold text-zinc-900 dark:text-zinc-100">
                 Trasladar módulo {moveTarget.codigo}
               </h2>
               <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                Hoja origen: <strong className="font-mono text-zinc-800 dark:text-zinc-200">{moveTarget.linea}</strong>
+                Hoja origen: <strong className="text-zinc-800 dark:text-zinc-200">{moveTarget.linea}</strong>
               </p>
             </div>
 
@@ -1575,7 +1575,7 @@ export function CostoModulacionWorkspace({
                 <button
                   type="button"
                   onClick={() => setMoveUseCustom((prev) => !prev)}
-                  className="text-[11px] font-semibold text-[#8C5A32] hover:underline dark:text-[#D59B69] cursor-pointer"
+                  className="text-[11px] font-semibold text-[#3F4D36] hover:underline dark:text-[#9AB089] cursor-pointer"
                 >
                   {moveUseCustom ? 'Elegir existente' : '+ Nueva línea'}
                 </button>
@@ -1586,13 +1586,13 @@ export function CostoModulacionWorkspace({
                   value={moveCustomLinea}
                   onChange={(e) => setMoveCustomLinea(e.target.value)}
                   placeholder="Ej. BIJOU_LPL"
-                  className="w-full rounded-lg border border-[#DCDAD3] bg-white px-3 py-2 text-xs text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                  className="w-full rounded-lg border border-[#E5E7EB] bg-white px-3 py-2 text-xs text-zinc-900 focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                 />
               ) : (
                 <select
                   value={moveDestinoSelect}
                   onChange={(e) => setMoveDestinoSelect(e.target.value)}
-                  className="w-full rounded-lg border border-[#DCDAD3] bg-white px-3 py-2 text-xs text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                  className="w-full rounded-lg border border-[#E5E7EB] bg-white px-3 py-2 text-xs text-zinc-900 focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                 >
                   {lineas
                     .filter((l) => l !== moveTarget.linea)
@@ -1610,7 +1610,7 @@ export function CostoModulacionWorkspace({
                 type="button"
                 disabled={isMoving}
                 onClick={() => setMoveTarget(null)}
-                className="rounded-lg border border-[#DCDAD3] bg-white px-3 py-1.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
+                className="rounded-lg border border-[#E5E7EB] bg-white px-3 py-1.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
               >
                 Cancelar
               </button>
@@ -1618,7 +1618,7 @@ export function CostoModulacionWorkspace({
                 type="button"
                 disabled={isMoving}
                 onClick={() => void handleConfirmMove()}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#1A1A1A] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#8C5A32] disabled:opacity-50 dark:bg-[#C68B59] dark:text-zinc-950 cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#1A1A1A] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#3F4D36] disabled:opacity-50 dark:bg-[#9AB089] dark:text-zinc-950 cursor-pointer"
               >
                 {isMoving ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1639,19 +1639,19 @@ export function CostoModulacionWorkspace({
           aria-modal="true"
           className="fixed inset-0 z-[130] flex items-center justify-center bg-zinc-900/50 p-4 backdrop-blur-[1px] dark:bg-black/70"
         >
-          <div className="w-full max-w-md space-y-4 rounded-2xl border border-[#DCDAD3] bg-white p-5 shadow-2xl dark:border-zinc-700 dark:bg-zinc-900">
+          <div className="w-full max-w-md space-y-4 rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-2xl dark:border-zinc-700 dark:bg-zinc-900">
             <h2 className="font-display text-base font-bold text-zinc-900 dark:text-zinc-100">
               Eliminar módulo {deleteTarget.codigo}
             </h2>
             <p className="text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
-              Se eliminará permanentemente de la hoja <strong className="font-mono text-zinc-800 dark:text-zinc-200">{deleteTarget.linea}</strong> en COSTO_MODULACION y se registrará en BITACORA.
+              Se eliminará permanentemente de la hoja <strong className="text-zinc-800 dark:text-zinc-200">{deleteTarget.linea}</strong> en COSTO_MODULACION y se registrará en BITACORA.
             </p>
             <div className="flex justify-end gap-2 pt-1">
               <button
                 type="button"
                 disabled={isDeleting}
                 onClick={() => setDeleteTarget(null)}
-                className="rounded-lg border border-[#DCDAD3] bg-white px-3 py-1.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
+                className="rounded-lg border border-[#E5E7EB] bg-white px-3 py-1.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
               >
                 Cancelar
               </button>
@@ -1680,7 +1680,7 @@ export function CostoModulacionWorkspace({
           aria-labelledby="costo-family-modal-title"
           className="fixed inset-0 z-[135] flex items-center justify-center bg-zinc-900/50 p-4 backdrop-blur-[1px] dark:bg-black/70"
         >
-          <div className="w-full max-w-xl space-y-4 rounded-2xl border border-[#DCDAD3] bg-white p-5 shadow-2xl dark:border-zinc-700 dark:bg-zinc-900">
+          <div className="w-full max-w-xl space-y-4 rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-2xl dark:border-zinc-700 dark:bg-zinc-900">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h2
@@ -1732,7 +1732,7 @@ export function CostoModulacionWorkspace({
                     setFamilyModalNivel2('');
                     setFamilyModalNivel3('');
                   }}
-                  className="w-full rounded-lg border border-[#DCDAD3] bg-white px-2.5 py-2 text-xs font-medium text-zinc-900 focus:border-emerald-700 focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                  className="w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-2 text-xs font-medium text-zinc-900 focus:border-emerald-700 focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                 >
                   {getNivel1Options(hierarchyConfig.nodes).map((n) => (
                     <option key={n.id} value={n.label}>
@@ -1763,7 +1763,7 @@ export function CostoModulacionWorkspace({
                     setFamilyModalNivel2(e.target.value);
                     setFamilyModalNivel3('');
                   }}
-                  className="w-full rounded-lg border border-[#DCDAD3] bg-white px-2.5 py-2 text-xs font-medium text-zinc-900 focus:border-emerald-700 focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                  className="w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-2 text-xs font-medium text-zinc-900 focus:border-emerald-700 focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                 >
                   <option value="">— Ninguno —</option>
                   {getNivel2Options(
@@ -1788,7 +1788,7 @@ export function CostoModulacionWorkspace({
                   value={familyModalNivel3}
                   disabled={!familyModalNivel2}
                   onChange={(e) => setFamilyModalNivel3(e.target.value)}
-                  className="w-full rounded-lg border border-[#DCDAD3] bg-white px-2.5 py-2 text-xs font-medium text-zinc-900 focus:border-emerald-700 focus:outline-none disabled:cursor-not-allowed disabled:bg-zinc-100 disabled:text-zinc-400 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:disabled:bg-zinc-800/70"
+                  className="w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-2 text-xs font-medium text-zinc-900 focus:border-emerald-700 focus:outline-none disabled:cursor-not-allowed disabled:bg-zinc-100 disabled:text-zinc-400 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:disabled:bg-zinc-800/70"
                 >
                   <option value="">— Ninguno —</option>
                   {getNivel3Options(
@@ -1829,7 +1829,7 @@ export function CostoModulacionWorkspace({
                   type="button"
                   disabled={isSavingFamily}
                   onClick={() => setFamilyTarget(null)}
-                  className="rounded-lg border border-[#DCDAD3] bg-white px-3 py-1.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
+                  className="rounded-lg border border-[#E5E7EB] bg-white px-3 py-1.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
                 >
                   Cancelar
                 </button>
@@ -1917,12 +1917,12 @@ export function CostoModulacionWorkspace({
           setBatchFolderImport(null);
           if (failed > 0) {
             onNotify(
-              `Importación parcial: ${saved} módulo(s) guardados en ${linea} (${failed} con error).`,
+`Importación parcial: ${saved} módulo(s) guardados en ${linea} (${failed} con error).`,
               true
             );
           } else {
             onNotify(
-              `${saved} módulo(s) importados en lote en ${linea}.`
+`${saved} módulo(s) importados en lote en ${linea}.`
             );
           }
           await loadCatalog(true);
@@ -2081,15 +2081,15 @@ export function CostoModulacionWorkspace({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="relative flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-[#DCDAD3] bg-white shadow-2xl dark:border-zinc-700 dark:bg-zinc-900"
+            className="relative flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-2xl dark:border-zinc-700 dark:bg-zinc-900"
           >
-            <div className="flex items-start justify-between gap-3 border-b border-[#ECEAE3] px-4 py-3 dark:border-zinc-800">
+            <div className="flex items-start justify-between gap-3 border-b border-[#E5E7EB] px-4 py-3 dark:border-zinc-800">
               <div className="min-w-0">
-                <p className="font-mono text-sm font-bold text-zinc-900 dark:text-zinc-100">
+                <p className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
                   {previewImage.codigo}
                 </p>
                 {previewImage.dimensiones && (
-                  <p className="font-mono text-[11px] text-zinc-500 dark:text-zinc-400">
+                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
                     {previewImage.dimensiones}
                   </p>
                 )}
@@ -2106,7 +2106,7 @@ export function CostoModulacionWorkspace({
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <div className="flex min-h-[280px] flex-1 items-center justify-center bg-[#FAF9F6] p-4 dark:bg-zinc-950">
+            <div className="flex min-h-[280px] flex-1 items-center justify-center bg-[#F3F4F6] p-4 dark:bg-zinc-950">
               <ResilientImage
                 src={previewImage.url}
                 alt={previewImage.codigo}

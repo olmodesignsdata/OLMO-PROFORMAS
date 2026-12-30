@@ -343,14 +343,14 @@ export function EditorPanel({
   const [openSections, setOpenSections] = useState<
     Record<CollapsibleSectionKey, boolean>
   >({
-    'section-control': true,
-    'section-cliente': true,
-    'section-logos': false,
-    'section-terminos': true,
-    'section-specs': true,
-    'section-banco': false,
-    'section-pagos': true,
-    'section-firmas': false,
+'section-control': true,
+'section-cliente': true,
+'section-logos': false,
+'section-terminos': true,
+'section-specs': true,
+'section-banco': false,
+'section-pagos': true,
+'section-firmas': false,
   });
   const toggleCollapsibleSection = useCallback(
     (key: CollapsibleSectionKey) => {
@@ -437,9 +437,12 @@ export function EditorPanel({
     }
   }, []);
   const [showCompanyDrawer, setShowCompanyDrawer] = useState(false);
-  const [showSheetsDrawer, setShowSheetsDrawer] = useState(
-    sheetsConfig.mode === 'sheets' && Boolean(sheetsConfig.sheetUrl.trim())
-  );
+  const [activeImportMode, setActiveImportMode] = useState<
+    'none' | 'drive_excel' | 'sheets'
+  >('none');
+  const [openItemUrlInputIds, setOpenItemUrlInputIds] = useState<
+    Record<string, boolean>
+  >({});
   const [sheetsLoading, setSheetsLoading] = useState(false);
   const [sheetsStatus, setSheetsStatus] = useState<{
     text: string;
@@ -458,7 +461,7 @@ export function EditorPanel({
     useState<LoadedVisualExcelWorkbook | null>(null);
   const [selectedVisualExcelSheet, setSelectedVisualExcelSheet] = useState('');
   const [excelImagesStrategy, setExcelImagesStrategy] = useState<
-    'replace' | 'append'
+'replace' | 'append'
   >('replace');
   const [excelVisualImportLoading, setExcelVisualImportLoading] =
     useState(false);
@@ -505,7 +508,7 @@ export function EditorPanel({
   const [visualRefSlotErrors, setVisualRefSlotErrors] = useState<
     Record<string, string | null>
   >({});
-  const [showStarterVisualRefs, setShowStarterVisualRefs] = useState(true);
+  const [showStarterVisualRefs, setShowStarterVisualRefs] = useState(false);
   const [draggedVisualRefId, setDraggedVisualRefId] = useState<string | null>(
     null
   );
@@ -664,7 +667,7 @@ export function EditorPanel({
         if (txtArea) return txtArea;
       }
       return el.querySelector<HTMLElement>(
-        'input:not([disabled]):not([type="hidden"]):not([type="file"]):not([type="search"]), textarea:not([disabled]), select:not([disabled])'
+'input:not([disabled]):not([type="hidden"]):not([type="file"]):not([type="search"]), textarea:not([disabled]), select:not([disabled])'
       );
     };
 
@@ -672,7 +675,7 @@ export function EditorPanel({
       const root = editorRootRef.current;
       if (!root) return;
       const targetEl = root.querySelector<HTMLElement>(
-        `[data-undo-target="${targetKey}"]`
+`[data-undo-target="${targetKey}"]`
       );
       if (!targetEl) {
         if (allowRetry) {
@@ -727,7 +730,7 @@ export function EditorPanel({
 
   const undoFlashClass = (targetKey: string) =>
     activeUndoTarget === targetKey
-      ? 'olmo-undo-highlight ring-2 ring-[#8C5A32]/60 dark:ring-amber-400/60'
+      ? 'olmo-undo-highlight ring-2 ring-[#3F4D36]/60 dark:ring-amber-400/60'
       : '';
 
   const handleSelectEditorTab = (nextTab: EditorTab) => {
@@ -818,7 +821,7 @@ export function EditorPanel({
       type="button"
       onClick={() => setPendingClearSection({ key, title, description })}
       title={`Limpiar ${title}`}
-      className="inline-flex items-center gap-1 rounded-md border border-[#DCDAD3] bg-white px-2 py-1 text-[11px] font-medium text-zinc-600 transition-colors hover:border-red-300 hover:bg-red-50 hover:text-red-700 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:border-red-800 dark:hover:bg-red-950/50 dark:hover:text-red-300 whitespace-nowrap shrink-0 cursor-pointer"
+      className="inline-flex items-center gap-1 rounded-md border border-[#E5E7EB] bg-white px-2 py-1 text-[11px] font-medium text-zinc-600 transition-colors hover:border-red-300 hover:bg-red-50 hover:text-red-700 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:border-red-800 dark:hover:bg-red-950/50 dark:hover:text-red-300 whitespace-nowrap shrink-0 cursor-pointer"
     >
       <Eraser className="h-3 w-3" aria-hidden="true" />
       <span>Limpiar sección</span>
@@ -945,7 +948,7 @@ export function EditorPanel({
       .filter(({ item }) => {
         if (!q) return true;
         const haystack = normalizeProductSearchText(
-          `${item.producto} ${item.descripcion} ${item.espacio ?? ''} ${item.acabado ?? ''}`
+`${item.producto} ${item.descripcion} ${item.espacio ?? ''} ${item.acabado ?? ''}`
         );
         return haystack.includes(q);
       });
@@ -1154,7 +1157,7 @@ export function EditorPanel({
       return 0;
     }
 
-    setShowStarterVisualRefs(true);
+    setShowStarterVisualRefs(false);
     setVisualRefError(null);
     onChange((prev) => {
       const currentActive = (prev.visualReferences ?? []).filter((r) =>
@@ -1354,8 +1357,8 @@ export function EditorPanel({
               ignoredCount: parsed.ignoredCount,
               sheetNameUsed: parsed.sheetNameUsed,
             },
-            'import',
-            `Archivo "${loadedExcel.fileName}"`,
+'import',
+`Archivo "${loadedExcel.fileName}"`,
             imgParts.join(', ')
           );
           return;
@@ -1365,12 +1368,12 @@ export function EditorPanel({
       const result = parseWorkbookSheetByName(
         loadedExcel.workbook,
         sheetToRead,
-        `el archivo "${loadedExcel.fileName}"`
+`el archivo "${loadedExcel.fileName}"`
       );
       applyImportedResult(
         result,
-        'import',
-        `Archivo "${loadedExcel.fileName}"`
+'import',
+`Archivo "${loadedExcel.fileName}"`
       );
     } catch (err) {
       setSheetsStatus({
@@ -1410,7 +1413,7 @@ export function EditorPanel({
         }`,
       });
       flashBanner(
-        `${res.matchedProductCount + res.matchedFinishCount} imagen(es) emparejadas`
+`${res.matchedProductCount + res.matchedFinishCount} imagen(es) emparejadas`
       );
     } catch (err) {
       setSheetsStatus({
@@ -1516,7 +1519,7 @@ export function EditorPanel({
     }));
     setShowClientSuggestions(false);
     flashBanner(
-      `Datos de "${chosen.cliente}" cargados. Puedes editar cualquier campo para esta cotización.`
+`Datos de "${chosen.cliente}" cargados. Puedes editar cualquier campo para esta cotización.`
     );
   };
 
@@ -1577,7 +1580,7 @@ export function EditorPanel({
         );
         const firstId =
           currentBlocks[0]?.id ??
-          `term-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
+`term-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
         const nextFirstBlock: TerminoBlock = {
           id: firstId,
           titulo: matchedTermino.titulo,
@@ -1636,7 +1639,7 @@ export function EditorPanel({
 
     if (matchedTermino) {
       flashBanner(
-        `Términos y condiciones actualizados desde "${matchedTermino.titulo}".`
+`Términos y condiciones actualizados desde "${matchedTermino.titulo}".`
       );
     }
   };
@@ -1906,9 +1909,16 @@ export function EditorPanel({
 
   const handleAddVisualRefSlot = () => {
     setVisualRefError(null);
-    setShowStarterVisualRefs(true);
     onChange((prev) => {
-      const list = getMaterializedVisualRefs(prev.visualReferences);
+      const list = Array.isArray(prev.visualReferences)
+        ? [...prev.visualReferences]
+            .sort((a, b) => a.slotIndex - b.slotIndex)
+            .map((item, idx) => ({
+              ...item,
+              slotIndex: idx,
+              size: normalizeVisualReferenceSize(item.size),
+            }))
+        : [];
       const newSlot: VisualReferenceItem = {
         id: `vref-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         slotIndex: list.length,
@@ -2005,7 +2015,7 @@ export function EditorPanel({
         setExcelVisualImportStatus({
           text:
             extracted.warning ||
-            `La hoja "${extracted.sheetName}" de "${loadedVisualExcel.fileName}" no contiene imágenes incrustadas. Puedes elegir otra hoja en el selector.`,
+`La hoja "${extracted.sheetName}" de "${loadedVisualExcel.fileName}" no contiene imágenes incrustadas. Puedes elegir otra hoja en el selector.`,
           isError: true,
         });
         return;
@@ -2024,7 +2034,7 @@ export function EditorPanel({
         }`,
       });
       flashBanner(
-        `${count} imagen(es) importada(s) desde la hoja "${extracted.sheetName}".`
+`${count} imagen(es) importada(s) desde la hoja "${extracted.sheetName}".`
       );
     } catch (err) {
       setExcelVisualImportStatus({
@@ -2489,9 +2499,9 @@ export function EditorPanel({
   };
 
   const inputClass =
-    'w-full rounded-md border border-[#DCDAD3] bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 transition-colors focus:border-[#8C5A32] focus:outline-none focus:ring-2 focus:ring-[#8C5A32]/15 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:border-amber-500';
+'w-full rounded-md border border-[#E5E7EB] bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 transition-colors focus:border-[#3F4D36] focus:outline-none focus:ring-2 focus:ring-[#3F4D36]/15 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:border-[#3F4D36]';
   const labelClass =
-    'mb-1.5 block text-xs font-medium text-zinc-600 dark:text-zinc-400';
+'mb-1.5 block text-xs font-medium text-zinc-600 dark:text-zinc-400';
 
   const isSheetsImportReady =
     Boolean(sheetsConfig.sheetUrl.trim()) && !sheetsStatus?.isError;
@@ -2523,23 +2533,23 @@ export function EditorPanel({
   return (
     <div
       ref={editorRootRef}
-      className="flex flex-col rounded-xl border border-[#E3E1DA] bg-white shadow-[0_1px_3px_rgba(24,24,27,0.04)] transition-all duration-150 dark:border-zinc-800 dark:bg-zinc-900 dark:shadow-none"
+      className="flex flex-col rounded-xl border border-[#E5E7EB] bg-white shadow-[0_1px_3px_rgba(24,24,27,0.04)] transition-all duration-150 dark:border-zinc-800 dark:bg-zinc-900 dark:shadow-none"
     >
       {/* Selector Dividido / Solo Editor centrado encima + sub-pestañas sticky del formulario */}
       <div
-        className={`sticky z-10 rounded-t-xl border-b border-[#E5E4DF] bg-[#FAF9F6] shadow-[0_1px_2px_rgba(24,24,27,0.03)] dark:border-zinc-800 dark:bg-zinc-900 ${
+        className={`sticky z-10 rounded-t-xl border-b border-[#E5E7EB] bg-[#F3F4F6] shadow-[0_1px_2px_rgba(24,24,27,0.03)] dark:border-zinc-800 dark:bg-zinc-900 ${
           isSplitScrollContainer
             ? 'top-[var(--olmo-workspace-top,0px)] xl:top-0'
             : 'top-[var(--olmo-workspace-top,0px)]'
         }`}
       >
         {(onChangeLayoutMode || onChangeTranslationOptions) && (
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#ECEAE3] px-3 py-1.5 dark:border-zinc-800">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E7EB] px-3 py-1.5 dark:border-zinc-800">
             {onChangeLayoutMode ? (
               <div
                 role="group"
                 aria-label="Modo de vista del editor"
-                className="hidden xl:inline-flex items-center rounded-md border border-[#E5E4DF] bg-white p-0.5 shadow-2xs dark:border-zinc-700 dark:bg-zinc-950"
+                className="hidden xl:inline-flex items-center rounded-md border border-[#E5E7EB] bg-white p-0.5 shadow-2xs dark:border-zinc-700 dark:bg-zinc-950"
               >
                 <button
                   type="button"
@@ -2547,7 +2557,7 @@ export function EditorPanel({
                   aria-pressed={layoutMode === 'split'}
                   className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
                     layoutMode === 'split'
-                      ? 'bg-[#FAF6F1] font-semibold text-zinc-900 shadow-2xs dark:bg-zinc-800 dark:text-zinc-100'
+                      ? 'bg-[#F3F4F6] font-semibold text-zinc-900 shadow-2xs dark:bg-zinc-800 dark:text-zinc-100'
                       : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
                   }`}
                 >
@@ -2560,7 +2570,7 @@ export function EditorPanel({
                   aria-pressed={layoutMode === 'editor'}
                   className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
                     layoutMode === 'editor'
-                      ? 'bg-[#FAF6F1] font-semibold text-zinc-900 shadow-2xs dark:bg-zinc-800 dark:text-zinc-100'
+                      ? 'bg-[#F3F4F6] font-semibold text-zinc-900 shadow-2xs dark:bg-zinc-800 dark:text-zinc-100'
                       : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
                   }`}
                 >
@@ -2578,13 +2588,13 @@ export function EditorPanel({
                 title="Traduce únicamente Vista Previa y PDF sin alterar tus textos guardados en español"
               >
                 <span className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
-                  <Languages className="h-3.5 w-3.5 text-[#8C5A32] dark:text-[#C68B59]" aria-hidden="true" />
+                  <Languages className="h-3.5 w-3.5 text-[#3F4D36] dark:text-[#9AB089]" aria-hidden="true" />
                   <span className="hidden sm:inline">Previa/PDF:</span>
                 </span>
                 <div
                   role="group"
                   aria-label="Idioma de Vista Previa y PDF"
-                  className="inline-flex items-center rounded-md border border-[#E5E4DF] bg-white p-0.5 dark:border-zinc-700 dark:bg-zinc-950"
+                  className="inline-flex items-center rounded-md border border-[#E5E7EB] bg-white p-0.5 dark:border-zinc-700 dark:bg-zinc-950"
                 >
                   <button
                     type="button"
@@ -2639,8 +2649,8 @@ export function EditorPanel({
                   aria-pressed={translationOptions.forceEnglishAll}
                   className={`rounded-md border px-2 py-1 text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                     translationOptions.forceEnglishAll
-                      ? 'border-[#8C5A32] bg-[#FAF6F1] text-[#8C5A32] dark:border-[#C68B59] dark:bg-zinc-800 dark:text-[#D59B69]'
-                      : 'border-[#E5E4DF] bg-white text-zinc-600 hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-300 dark:hover:text-zinc-100'
+                      ? 'border-[#3F4D36] bg-[#F3F4F6] text-[#3F4D36] dark:border-[#9AB089] dark:bg-zinc-800 dark:text-[#9AB089]'
+                      : 'border-[#E5E7EB] bg-white text-zinc-600 hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-300 dark:hover:text-zinc-100'
                   }`}
                 >
                   Forzar inglés todo el documento
@@ -2658,9 +2668,9 @@ export function EditorPanel({
                 key={tab.id}
                 type="button"
                 onClick={() => handleSelectEditorTab(tab.id)}
-                className={`rounded-lg px-3 py-2 text-xs whitespace-nowrap shrink-0 transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8C5A32] dark:focus-visible:ring-amber-500 ${
+                className={`rounded-lg px-3 py-2 text-xs whitespace-nowrap shrink-0 transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3F4D36] dark:focus-visible:ring-amber-500 ${
                   active
-                    ? 'border border-[#DCDAD3] border-b-2 border-b-[#8C5A32] bg-white font-semibold text-zinc-900 shadow-xs dark:border-zinc-700 dark:border-b-amber-500 dark:bg-zinc-800 dark:text-zinc-100'
+                    ? 'border border-[#E5E7EB] border-b-2 border-b-[#3F4D36] bg-white font-semibold text-zinc-900 shadow-xs dark:border-zinc-700 dark:border-b-amber-500 dark:bg-zinc-800 dark:text-zinc-100'
                     : 'border border-transparent font-medium text-zinc-600 hover:bg-white/75 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800/70 dark:hover:text-zinc-100'
                 }`}
               >
@@ -2672,7 +2682,7 @@ export function EditorPanel({
       </div>
 
       {savedBanner && (
-        <div className="flex items-center gap-2 border-b border-[#E5E4DF] bg-emerald-50 px-4 py-2 text-xs font-medium text-emerald-800 dark:border-zinc-800 dark:bg-emerald-950/70 dark:text-emerald-200">
+        <div className="flex items-center gap-2 border-b border-[#E5E7EB] bg-emerald-50 px-4 py-2 text-xs font-medium text-emerald-800 dark:border-zinc-800 dark:bg-emerald-950/70 dark:text-emerald-200">
           <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span>{savedBanner}</span>
         </div>
@@ -2684,66 +2694,6 @@ export function EditorPanel({
             ================================================================ */}
         {activeTab === 'cliente' && (
           <div className="space-y-4">
-            {(activeActorName || data.trazabilidad?.trabajadoPor || (data.trazabilidad?.participantes?.length ?? 0) > 0) && (
-              <div className="rounded-lg border border-[#E5E4DF] bg-[#FAF9F6] px-3.5 py-2.5 text-[11px] dark:border-zinc-800 dark:bg-zinc-950/60">
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-zinc-600 dark:text-zinc-300">
-                  <span className="inline-flex items-center gap-1.5 font-semibold text-zinc-800 dark:text-zinc-100">
-                    <Users className="h-3.5 w-3.5 text-[#8C5A32] dark:text-[#D59B69]" aria-hidden="true" />
-                    <span>Trabajando ahora: {activeActorName || data.trazabilidad?.trabajadoPor || '—'}</span>
-                  </span>
-                  {(data.ultimoEditor || data.trazabilidad?.trabajadoPor) && (
-                    <span className="inline-flex items-center gap-1 rounded bg-white px-2 py-0.5 border border-[#ECEAE3] text-[10.5px] dark:bg-zinc-900 dark:border-zinc-700">
-                      <span>Último en editar:</span>
-                      <strong className="font-semibold text-zinc-800 dark:text-zinc-100">
-                        {data.ultimoEditor || data.trazabilidad?.trabajadoPor}
-                      </strong>
-                      {(data.ultimaEdicion || data.trazabilidad?.actualizadoEn) && (
-                        <span className="font-mono text-[10px] text-zinc-500">
-                          (
-                          {new Date(
-                            data.ultimaEdicion ||
-                              data.trazabilidad?.actualizadoEn ||
-                              ''
-                          ).toLocaleString('es-CR', {
-                            day: '2-digit',
-                            month: '2-digit',
-                            hour: '2-digit',
-                            minute: '2-digit',
-                          })}
-                          )
-                        </span>
-                      )}
-                    </span>
-                  )}
-                  {data.trazabilidad?.creadoPor && (
-                    <span>Creada por: <strong className="font-semibold text-zinc-800 dark:text-zinc-200">{data.trazabilidad.creadoPor}</strong></span>
-                  )}
-                  {(data.trazabilidad?.participantes?.length ?? 0) > 0 && (
-                    <span>
-                      Han trabajado:{' '}
-                      <strong className="font-semibold text-zinc-800 dark:text-zinc-200">
-                        {data.trazabilidad?.participantes?.join(', ')}
-                      </strong>
-                    </span>
-                  )}
-                </div>
-                {(data.trazabilidad?.historial?.length ?? 0) > 0 && (
-                  <div className="mt-1.5 flex flex-wrap gap-1.5 border-t border-[#ECEAE3] pt-1.5 dark:border-zinc-800">
-                    {(data.trazabilidad?.historial ?? []).slice(0, 4).map((ev, i) => (
-                      <span
-                        key={`${ev.at}-${i}`}
-                        className="rounded bg-white px-2 py-0.5 text-[10.5px] text-zinc-600 border border-[#ECEAE3] dark:bg-zinc-900 dark:border-zinc-700 dark:text-zinc-300"
-                      >
-                        <strong className="text-zinc-800 dark:text-zinc-100">{ev.actor}</strong> · {ev.action} ·{' '}
-                        <span className="font-mono text-[10px] text-zinc-400">
-                          {new Date(ev.at).toLocaleDateString('es-CR', { day: '2-digit', month: '2-digit' })}
-                        </span>
-                      </span>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
 
             {/* Consecutivo, tipo y parámetros generales (plegable, desplegada por defecto) */}
             <div
@@ -2754,7 +2704,7 @@ export function EditorPanel({
                 type="button"
                 onClick={() => toggleCollapsibleSection('section-control')}
                 aria-expanded={openSections['section-control']}
-                className="flex w-full items-center justify-between gap-2 rounded-md border border-[#E5E4DF] bg-[#FAF9F6] px-4 py-2.5 text-left transition-colors hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-800/60 dark:hover:bg-zinc-800 cursor-pointer"
+                className="flex w-full items-center justify-between gap-2 rounded-md border border-[#E5E7EB] bg-[#F3F4F6] px-4 py-2.5 text-left transition-colors hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-800/60 dark:hover:bg-zinc-800 cursor-pointer"
               >
                 <span className="font-display text-sm font-semibold text-zinc-900 dark:text-zinc-100">
                   Control de Consecutivo, Tipo y Moneda
@@ -2772,7 +2722,7 @@ export function EditorPanel({
               </button>
 
               {openSections['section-control'] && (
-              <div className="mt-3 grid grid-cols-1 gap-4 rounded-lg border border-[#E5E4DF] bg-[#FAF9F6] p-4 sm:grid-cols-2 dark:border-zinc-800 dark:bg-zinc-800/50">
+              <div className="mt-3 grid grid-cols-1 gap-4 rounded-lg border border-[#E5E7EB] bg-[#F3F4F6] p-4 sm:grid-cols-2 dark:border-zinc-800 dark:bg-zinc-800/50">
                 <div>
                   <label htmlFor="consecutivo-input" className={labelClass}>
                     Nº de Proforma (Consecutivo)
@@ -2793,7 +2743,7 @@ export function EditorPanel({
                           commitManualConsecutivo();
                         }
                       }}
-                      className={`${inputClass} font-mono font-semibold tabular-nums`}
+                      className={`${inputClass} font-semibold tabular-nums`}
                     />
                     <button
                       type="button"
@@ -2802,8 +2752,8 @@ export function EditorPanel({
                       title="Confirmar número de consecutivo y verificar si existe en el Sheet PROFORMAS"
                       className={`inline-flex items-center gap-1 rounded-md border px-2.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
                         isManualConsecutivoDirty
-                          ? 'border-stone-900 bg-stone-900 text-white hover:bg-stone-800 dark:border-amber-500 dark:bg-amber-600 dark:text-white'
-                          : 'border-[#DCDAD3] bg-white text-zinc-700 hover:bg-zinc-50 hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700'
+                          ? 'border-gray-900 bg-gray-900 text-white hover:bg-gray-800 dark:border-amber-500 dark:bg-amber-600 dark:text-white'
+                          : 'border-[#E5E7EB] bg-white text-zinc-700 hover:bg-zinc-50 hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700'
                       }`}
                     >
                       <Check className="h-3.5 w-3.5" aria-hidden="true" />
@@ -2813,13 +2763,13 @@ export function EditorPanel({
                       type="button"
                       onClick={onSyncNextConsecutivo}
                       title="Asignar siguiente consecutivo automático"
-                      className="rounded-md border border-[#DCDAD3] bg-white px-2.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 whitespace-nowrap shrink-0 cursor-pointer"
+                      className="rounded-md border border-[#E5E7EB] bg-white px-2.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 whitespace-nowrap shrink-0 cursor-pointer"
                     >
                       Auto
                     </button>
                   </div>
                   {isManualConsecutivoDirty && (
-                    <p className="mt-1 text-[11px] font-medium text-[#8C5A32] dark:text-amber-400">
+                    <p className="mt-1 text-[11px] font-medium text-[#3F4D36] dark:text-[#9AB089]">
                       Presiona «Confirmar» o Enter para aplicar Nº {parsedDraftConsecutivo}.
                     </p>
                   )}
@@ -2903,7 +2853,7 @@ export function EditorPanel({
                         taxRate: Number.isNaN(val) ? 0 : Math.max(0, val),
                       }));
                     }}
-                    className={`${inputClass} font-mono tabular-nums`}
+                    className={`${inputClass} tabular-nums`}
                   />
                 </div>
 
@@ -2946,9 +2896,9 @@ export function EditorPanel({
             {/* Datos del Cliente y Proyecto (plegable, desplegada por defecto) */}
             <div
               data-undo-target="section-cliente-proyecto"
-              className={`border-t border-[#E5E4DF] pt-4 scroll-mt-36 dark:border-zinc-800 ${undoFlashClass('section-cliente-proyecto')}`}
+              className={`border-t border-[#E5E7EB] pt-4 scroll-mt-36 dark:border-zinc-800 ${undoFlashClass('section-cliente-proyecto')}`}
             >
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[#E5E4DF] bg-[#FAF9F6] px-4 py-2 dark:border-zinc-800 dark:bg-zinc-800/60">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[#E5E7EB] bg-[#F3F4F6] px-4 py-2 dark:border-zinc-800 dark:bg-zinc-800/60">
                 <button
                   type="button"
                   onClick={() => toggleCollapsibleSection('section-cliente')}
@@ -2966,9 +2916,9 @@ export function EditorPanel({
                 </button>
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
                   {renderClearSectionButton(
-                    'cliente',
-                    'Datos del Cliente y Proyecto',
-                    'Se borrarán los campos de Cliente, Contacto, Teléfono, Correo, Proyecto y Ubicación de la proforma actual. La fecha, validez, moneda y consecutivo se conservarán.'
+'cliente',
+'Datos del Cliente y Proyecto',
+'Se borrarán los campos de Cliente, Contacto, Teléfono, Correo, Proyecto y Ubicación de la proforma actual. La fecha, validez, moneda y consecutivo se conservarán.'
                   )}
                 </div>
               </div>
@@ -3046,7 +2996,7 @@ export function EditorPanel({
                     </button>
 
                     {showClientSuggestions && (
-                      <div className="absolute left-0 right-0 z-[85] mt-1 max-h-60 overflow-y-auto rounded-md border border-[#DCDAD3] bg-white py-1 shadow-xl dark:border-zinc-700 dark:bg-zinc-900">
+                      <div className="absolute left-0 right-0 z-[85] mt-1 max-h-60 overflow-y-auto rounded-md border border-[#E5E7EB] bg-white py-1 shadow-xl dark:border-zinc-700 dark:bg-zinc-900">
                         <button
                           type="button"
                           onMouseDown={(e) => {
@@ -3054,7 +3004,7 @@ export function EditorPanel({
                             setShowClientSuggestions(false);
                             onGoToClientsDirectory();
                           }}
-                          className="flex w-full items-center gap-2 border-b border-[#ECEAE3] bg-[#FAF6F1] px-3 py-2 text-left text-xs font-semibold text-[#8C5A32] transition-colors hover:bg-[#F3EBE1] dark:border-zinc-800 dark:bg-amber-950/35 dark:text-amber-300 dark:hover:bg-amber-950/60 cursor-pointer"
+                          className="flex w-full items-center gap-2 border-b border-[#E5E7EB] bg-[#F3F4F6] px-3 py-2 text-left text-xs font-semibold text-[#3F4D36] transition-colors hover:bg-[#F3EBE1] dark:border-zinc-800 dark:bg-zinc-800/80 dark:text-gray-300 dark:hover:bg-amber-950/60 cursor-pointer"
                         >
                           <Users className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                           <span>Ir al editor de Base de Datos de Clientes</span>
@@ -3098,7 +3048,7 @@ export function EditorPanel({
                                 </div>
                                 {isCurrent && (
                                   <Check
-                                    className="h-3.5 w-3.5 shrink-0 text-[#8C5A32] dark:text-amber-400"
+                                    className="h-3.5 w-3.5 shrink-0 text-[#3F4D36] dark:text-[#9AB089]"
                                     aria-hidden="true"
                                   />
                                 )}
@@ -3239,7 +3189,7 @@ export function EditorPanel({
                     </button>
 
                     {showProjectSuggestions && (
-                        <div className="absolute left-0 right-0 z-[85] mt-1 max-h-60 overflow-y-auto rounded-md border border-[#DCDAD3] bg-white py-1 shadow-xl dark:border-zinc-700 dark:bg-zinc-900">
+                        <div className="absolute left-0 right-0 z-[85] mt-1 max-h-60 overflow-y-auto rounded-md border border-[#E5E7EB] bg-white py-1 shadow-xl dark:border-zinc-700 dark:bg-zinc-900">
                           <button
                             type="button"
                             onMouseDown={(e) => {
@@ -3251,7 +3201,7 @@ export function EditorPanel({
                                 onGoToClientsDirectory();
                               }
                             }}
-                            className="flex w-full items-center gap-2 border-b border-[#ECEAE3] bg-[#FAF6F1] px-3 py-2 text-left text-xs font-semibold text-[#8C5A32] transition-colors hover:bg-[#F3EBE1] dark:border-zinc-800 dark:bg-amber-950/35 dark:text-amber-300 dark:hover:bg-amber-950/60 cursor-pointer"
+                            className="flex w-full items-center gap-2 border-b border-[#E5E7EB] bg-[#F3F4F6] px-3 py-2 text-left text-xs font-semibold text-[#3F4D36] transition-colors hover:bg-[#F3EBE1] dark:border-zinc-800 dark:bg-zinc-800/80 dark:text-gray-300 dark:hover:bg-amber-950/60 cursor-pointer"
                           >
                             <Building2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                             <span>Ir al editor de Base de Datos de Proyectos</span>
@@ -3301,7 +3251,7 @@ export function EditorPanel({
                                 </div>
                                 {isCurrent && (
                                   <Check
-                                    className="h-3.5 w-3.5 shrink-0 text-[#8C5A32] dark:text-amber-400"
+                                    className="h-3.5 w-3.5 shrink-0 text-[#3F4D36] dark:text-[#9AB089]"
                                     aria-hidden="true"
                                   />
                                 )}
@@ -3346,7 +3296,7 @@ export function EditorPanel({
                     onChange={(e) =>
                       updateClientProject('fecha', e.target.value)
                     }
-                    className={`${inputClass} font-mono tabular-nums`}
+                    className={`${inputClass} tabular-nums`}
                   />
                 </div>
 
@@ -3370,7 +3320,7 @@ export function EditorPanel({
                 </div>
               </div>
 
-              <div className="mt-3.5 flex flex-wrap items-center gap-2 border-t border-[#ECEAE3] pt-3 dark:border-zinc-800">
+              <div className="mt-3.5 flex flex-wrap items-center gap-2 border-t border-[#E5E7EB] pt-3 dark:border-zinc-800">
                 <button
                   type="button"
                   disabled={!matchingSavedClientByName}
@@ -3380,10 +3330,10 @@ export function EditorPanel({
                       ? `Actualizar "${matchingSavedClientByName.cliente}" en el directorio con estos datos`
                       : 'Selecciona o escribe el nombre exacto de un cliente existente para actualizarlo'
                   }
-                  className="inline-flex items-center gap-1.5 rounded-md border border-[#DCDAD3] bg-white px-3 py-1.5 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-50 hover:text-zinc-900 disabled:opacity-45 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer disabled:cursor-not-allowed"
+                  className="inline-flex items-center gap-1.5 rounded-md border border-[#E5E7EB] bg-white px-3 py-1.5 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-50 hover:text-zinc-900 disabled:opacity-45 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer disabled:cursor-not-allowed"
                 >
                   <CheckCircle2
-                    className="h-3.5 w-3.5 text-[#8C5A32] dark:text-amber-400"
+                    className="h-3.5 w-3.5 text-[#3F4D36] dark:text-[#9AB089]"
                     aria-hidden="true"
                   />
                   <span>Actualizar cliente en directorio</span>
@@ -3397,7 +3347,7 @@ export function EditorPanel({
                       ? 'Crear nuevo cliente en el directorio con estos datos'
                       : 'Ingresa al menos el nombre del cliente para guardarlo'
                   }
-                  className="inline-flex items-center gap-1.5 rounded-md border border-[#D9C7B5] bg-[#FAF6F1] px-3 py-1.5 text-xs font-medium text-[#8C5A32] transition-colors hover:bg-[#F3EBE1] disabled:opacity-45 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-300 dark:hover:bg-amber-950/70 cursor-pointer disabled:cursor-not-allowed"
+                  className="inline-flex items-center gap-1.5 rounded-md border border-[#E5E7EB] bg-[#F3F4F6] px-3 py-1.5 text-xs font-medium text-[#3F4D36] transition-colors hover:bg-[#F3EBE1] disabled:opacity-45 dark:border-zinc-700 dark:bg-zinc-800/80 dark:text-gray-300 dark:hover:bg-amber-950/70 cursor-pointer disabled:cursor-not-allowed"
                 >
                   <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Crear nuevo cliente desde estos datos</span>
@@ -3410,13 +3360,13 @@ export function EditorPanel({
             {/* Logos de Encabezado y Pie de Página (plegable) */}
             <div
               data-undo-target="section-logos"
-              className={`border-t border-[#E5E4DF] pt-4 scroll-mt-36 dark:border-zinc-800 ${undoFlashClass('section-logos')}`}
+              className={`border-t border-[#E5E7EB] pt-4 scroll-mt-36 dark:border-zinc-800 ${undoFlashClass('section-logos')}`}
             >
               <button
                 type="button"
                 onClick={() => toggleCollapsibleSection('section-logos')}
                 aria-expanded={openSections['section-logos']}
-                className="flex w-full items-center justify-between gap-2 rounded-md border border-[#E5E4DF] bg-[#FAF9F6] px-4 py-2.5 text-left transition-colors hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-800/60 dark:hover:bg-zinc-800 cursor-pointer"
+                className="flex w-full items-center justify-between gap-2 rounded-md border border-[#E5E7EB] bg-[#F3F4F6] px-4 py-2.5 text-left transition-colors hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-800/60 dark:hover:bg-zinc-800 cursor-pointer"
               >
                 <span className="font-display text-sm font-semibold text-zinc-900 dark:text-zinc-100">
                   Logos de la Proforma
@@ -3444,10 +3394,10 @@ export function EditorPanel({
               />
 
               {/* Logo Principal OLMO B.N. (Fijo por defecto) */}
-              <div className="rounded-lg border border-[#E5E4DF] bg-white p-3.5 space-y-3 dark:border-zinc-800 dark:bg-zinc-900/60">
+              <div className="rounded-lg border border-[#E5E7EB] bg-white p-3.5 space-y-3 dark:border-zinc-800 dark:bg-zinc-900/60">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center gap-3">
-                    <div className="flex h-14 w-32 shrink-0 items-center justify-center rounded border border-[#DCDAD3] bg-white px-2 dark:border-zinc-700">
+                    <div className="flex h-14 w-32 shrink-0 items-center justify-center rounded border border-[#E5E7EB] bg-white px-2 dark:border-zinc-700">
                       <ResilientImage
                         src={effectiveMainLogo.dataUrl}
                         alt={effectiveMainLogo.name || 'OLMO B.N.'}
@@ -3481,7 +3431,7 @@ export function EditorPanel({
                           setMainLogoUrlError(null);
                           onResetMainLogo();
                         }}
-                        className="inline-flex items-center gap-1 rounded-md border border-[#DCDAD3] bg-white px-2.5 py-1.5 text-[11px] font-medium text-zinc-600 hover:bg-zinc-50 hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
+                        className="inline-flex items-center gap-1 rounded-md border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-[11px] font-medium text-zinc-600 hover:bg-zinc-50 hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
                       >
                         <RotateCcw className="h-3 w-3" aria-hidden="true" />
                         <span>Restaurar OLMO B.N.</span>
@@ -3490,7 +3440,7 @@ export function EditorPanel({
                     <button
                       type="button"
                       onClick={() => mainLogoInputRef.current?.click()}
-                      className="inline-flex items-center gap-1.5 rounded-md border border-[#DCDAD3] bg-white px-2.5 py-1.5 text-[11px] font-medium text-zinc-600 hover:bg-zinc-50 hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
+                      className="inline-flex items-center gap-1.5 rounded-md border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-[11px] font-medium text-zinc-600 hover:bg-zinc-50 hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
                     >
                       <Upload className="h-3 w-3 text-zinc-500 dark:text-zinc-400" aria-hidden="true" />
                       <span>Subir archivo</span>
@@ -3499,7 +3449,7 @@ export function EditorPanel({
                 </div>
 
                 {/* URL o Google Drive para Logo Principal */}
-                <div className="border-t border-[#E5E4DF] pt-2.5 dark:border-zinc-800">
+                <div className="border-t border-[#E5E7EB] pt-2.5 dark:border-zinc-800">
                   <label
                     htmlFor="main-logo-url-input"
                     className="mb-1 block text-[11px] font-medium text-zinc-600 dark:text-zinc-400"
@@ -3522,24 +3472,24 @@ export function EditorPanel({
                           handleLoadMainLogoUrl();
                         }
                       }}
-                      className="min-w-0 flex-1 rounded-md border border-[#DCDAD3] bg-white px-2.5 py-1.5 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[#8C5A32] focus:outline-none focus:ring-2 focus:ring-[#8C5A32]/15 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:border-amber-500"
+                      className="min-w-0 flex-1 rounded-md border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[#3F4D36] focus:outline-none focus:ring-2 focus:ring-[#3F4D36]/15 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:border-[#3F4D36]"
                     />
                     <button
                       type="button"
                       disabled={mainLogoUrlLoading}
                       onClick={handleLoadMainLogoUrl}
-                      className="inline-flex items-center gap-1 rounded-md border border-[#DCDAD3] bg-white px-2.5 py-1.5 text-[11px] font-medium text-zinc-800 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
+                      className="inline-flex items-center gap-1 rounded-md border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-[11px] font-medium text-zinc-800 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
                     >
                       {mainLogoUrlLoading ? (
                         <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
                       ) : (
-                        <Link2 className="h-3 w-3 text-[#8C5A32] dark:text-amber-400" aria-hidden="true" />
+                        <Link2 className="h-3 w-3 text-[#3F4D36] dark:text-[#9AB089]" aria-hidden="true" />
                       )}
                       <span>Aplicar URL</span>
                     </button>
                   </div>
                   {mainLogoUrlError && (
-                    <p className="mt-1.5 rounded border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-900 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200">
+                    <p className="mt-1.5 rounded border border-[#E5E7EB] bg-[#F3F4F6] px-2.5 py-1.5 text-[11px] text-[#171717] dark:border-zinc-700 dark:bg-zinc-800/80 dark:text-gray-200">
                       {mainLogoUrlError}
                     </p>
                   )}
@@ -3570,7 +3520,7 @@ export function EditorPanel({
                 ];
 
                 return (
-                  <div className="rounded-lg border border-[#E5E4DF] bg-white p-3.5 space-y-4 dark:border-zinc-800 dark:bg-zinc-900/60">
+                  <div className="rounded-lg border border-[#E5E7EB] bg-white p-3.5 space-y-4 dark:border-zinc-800 dark:bg-zinc-900/60">
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div>
                         <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
@@ -3583,9 +3533,9 @@ export function EditorPanel({
                       </div>
                       {activeFooterLogoList.length > 0 &&
                         renderClearSectionButton(
-                          'footerLogos',
-                          'Logos Adicionales en Pie de Página',
-                          'Se desmarcarán y quitarán todos los logos incluidos en el pie de página de esta proforma.'
+'footerLogos',
+'Logos Adicionales en Pie de Página',
+'Se desmarcarán y quitarán todos los logos incluidos en el pie de página de esta proforma.'
                         )}
                     </div>
 
@@ -3621,8 +3571,8 @@ export function EditorPanel({
                               key={preset.id}
                               className={`flex flex-col justify-between rounded-md border p-2.5 transition-colors ${
                                 isChecked
-                                  ? 'border-[#8C5A32] bg-white ring-1 ring-[#8C5A32]/20 dark:border-amber-500/80 dark:bg-zinc-900'
-                                  : 'border-[#E5E4DF] bg-white hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-900/60 dark:hover:border-zinc-700'
+                                  ? 'border-[#3F4D36] bg-white ring-1 ring-[#3F4D36]/20 dark:border-amber-500/80 dark:bg-zinc-900'
+                                  : 'border-[#E5E7EB] bg-white hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-900/60 dark:hover:border-zinc-700'
                               }`}
                             >
                               <label className="flex cursor-pointer items-center gap-2 select-none">
@@ -3635,7 +3585,7 @@ export function EditorPanel({
                                       e.target.checked
                                     )
                                   }
-                                  className="h-3.5 w-3.5 rounded border-zinc-300 text-[#8C5A32] accent-[#8C5A32] cursor-pointer dark:border-zinc-600"
+                                  className="h-3.5 w-3.5 rounded border-zinc-300 text-[#3F4D36] accent-[#3F4D36] cursor-pointer dark:border-zinc-600"
                                 />
                                 <span className="truncate text-[11px] font-semibold text-zinc-800 dark:text-zinc-200">
                                   {preset.name}
@@ -3646,7 +3596,7 @@ export function EditorPanel({
                                 onClick={() =>
                                   onTogglePresetFooterLogo(preset, !isChecked)
                                 }
-                                className="mt-2 flex h-10 cursor-pointer items-center justify-center rounded border border-[#E5E4DF] bg-white px-2 dark:border-zinc-700"
+                                className="mt-2 flex h-10 cursor-pointer items-center justify-center rounded border border-[#E5E7EB] bg-white px-2 dark:border-zinc-700"
                               >
                                 <ResilientImage
                                   src={preset.dataUrl}
@@ -3657,7 +3607,7 @@ export function EditorPanel({
                               </div>
 
                               {isChecked && selectedAsset && (
-                                <div className="mt-2 flex items-center justify-between gap-1.5 border-t border-[#E5E4DF]/80 pt-2 dark:border-zinc-700/70">
+                                <div className="mt-2 flex items-center justify-between gap-1.5 border-t border-[#E5E7EB]/80 pt-2 dark:border-zinc-700/70">
                                   <span className="text-[10px] text-zinc-500 dark:text-zinc-400 tabular-nums">
                                     {hasDraggedDims && customDims
                                       ? `${customDims.widthPx}×${customDims.heightPx}px`
@@ -3666,7 +3616,7 @@ export function EditorPanel({
                                   <div
                                     role="group"
                                     aria-label={`Tamaño de logo ${preset.name}`}
-                                    className="inline-flex items-center gap-0.5 rounded border border-[#DCDAD3] bg-white p-0.5 dark:border-zinc-700 dark:bg-zinc-900"
+                                    className="inline-flex items-center gap-0.5 rounded border border-[#E5E7EB] bg-white p-0.5 dark:border-zinc-700 dark:bg-zinc-900"
                                   >
                                     {sizeOptions.map((opt) => {
                                       const isSelectedPreset =
@@ -3683,7 +3633,7 @@ export function EditorPanel({
                                               opt.val
                                             )
                                           }
-                                          className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold transition-colors cursor-pointer ${
+                                          className={`rounded px-1.5 py-0.5 text-[10px] font-semibold transition-colors cursor-pointer ${
                                             isSelectedPreset
                                               ? 'bg-zinc-900 text-white dark:bg-amber-500 dark:text-zinc-950'
                                               : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
@@ -3703,7 +3653,7 @@ export function EditorPanel({
                     </div>
 
                     {/* Carga manual adicional (archivo PC o URL / Google Drive) */}
-                    <div className="border-t border-[#E5E4DF] pt-3 space-y-2.5 dark:border-zinc-800">
+                    <div className="border-t border-[#E5E7EB] pt-3 space-y-2.5 dark:border-zinc-800">
                       <div className="text-[11px] font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
                         Agregar logo adicional manualmente
                       </div>
@@ -3723,10 +3673,10 @@ export function EditorPanel({
                           onClick={() =>
                             customFooterLogoInputRef.current?.click()
                           }
-                          className="inline-flex items-center gap-1.5 rounded-md border border-[#DCDAD3] bg-[#FAF9F6] px-2.5 py-1.5 text-[11px] font-medium text-zinc-700 hover:bg-zinc-100 hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer shrink-0"
+                          className="inline-flex items-center gap-1.5 rounded-md border border-[#E5E7EB] bg-[#F3F4F6] px-2.5 py-1.5 text-[11px] font-medium text-zinc-700 hover:bg-zinc-100 hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer shrink-0"
                         >
                           <ImagePlus
-                            className="h-3.5 w-3.5 text-[#8C5A32] dark:text-amber-400"
+                            className="h-3.5 w-3.5 text-[#3F4D36] dark:text-[#9AB089]"
                             aria-hidden="true"
                           />
                           <span>Subir desde PC</span>
@@ -3750,13 +3700,13 @@ export function EditorPanel({
                                 void handleLoadCustomFooterLogoUrl();
                               }
                             }}
-                            className="min-w-0 flex-1 rounded-md border border-[#DCDAD3] bg-white px-2.5 py-1.5 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[#8C5A32] focus:outline-none focus:ring-2 focus:ring-[#8C5A32]/15 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:border-amber-500"
+                            className="min-w-0 flex-1 rounded-md border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[#3F4D36] focus:outline-none focus:ring-2 focus:ring-[#3F4D36]/15 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:border-[#3F4D36]"
                           />
                           <button
                             type="button"
                             disabled={customFooterUrlLoading}
                             onClick={() => void handleLoadCustomFooterLogoUrl()}
-                            className="inline-flex items-center gap-1 rounded-md border border-[#DCDAD3] bg-white px-2.5 py-1.5 text-[11px] font-medium text-zinc-800 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
+                            className="inline-flex items-center gap-1 rounded-md border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-[11px] font-medium text-zinc-800 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
                           >
                             {customFooterUrlLoading ? (
                               <Loader2
@@ -3765,7 +3715,7 @@ export function EditorPanel({
                               />
                             ) : (
                               <Link2
-                                className="h-3 w-3 text-[#8C5A32] dark:text-amber-400"
+                                className="h-3 w-3 text-[#3F4D36] dark:text-[#9AB089]"
                                 aria-hidden="true"
                               />
                             )}
@@ -3775,7 +3725,7 @@ export function EditorPanel({
                       </div>
 
                       {customFooterUrlError && (
-                        <p className="rounded border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-900 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200">
+                        <p className="rounded border border-[#E5E7EB] bg-[#F3F4F6] px-2.5 py-1.5 text-[11px] text-[#171717] dark:border-zinc-700 dark:bg-zinc-800/80 dark:text-gray-200">
                           {customFooterUrlError}
                         </p>
                       )}
@@ -3794,17 +3744,17 @@ export function EditorPanel({
                             return (
                               <div
                                 key={logo.id}
-                                className="flex flex-wrap items-center justify-between gap-2.5 rounded-md border border-[#E5E4DF] bg-white px-2.5 py-2 dark:border-zinc-800 dark:bg-zinc-900/60"
+                                className="flex flex-wrap items-center justify-between gap-2.5 rounded-md border border-[#E5E7EB] bg-white px-2.5 py-2 dark:border-zinc-800 dark:bg-zinc-900/60"
                               >
                                 <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                                  <div className="flex h-10 w-20 shrink-0 items-center justify-center rounded border border-[#E5E4DF] bg-white px-1.5 dark:border-zinc-700">
+                                  <div className="flex h-10 w-20 shrink-0 items-center justify-center rounded border border-[#E5E7EB] bg-white px-1.5 dark:border-zinc-700">
                                     <ResilientImage
                                       src={logo.dataUrl}
                                       alt={logo.name || 'Logo adicional'}
                                       crossOrigin="anonymous"
                                       className="max-h-7 max-w-full w-auto h-auto object-contain"
                                       fallback={
-                                        <span className="text-[9px] text-amber-700">
+                                        <span className="text-[9px] text-[#5F6368]">
                                           Sin vista
                                         </span>
                                       }
@@ -3815,7 +3765,7 @@ export function EditorPanel({
                                       {logo.name || 'Logo personalizado'}
                                     </div>
                                     {hasDraggedDims && (
-                                      <div className="font-mono text-[10px] text-zinc-500 dark:text-zinc-400 tabular-nums">
+                                      <div className="text-[10px] text-zinc-500 dark:text-zinc-400 tabular-nums">
                                         {customDims.widthPx}×
                                         {customDims.heightPx}px
                                       </div>
@@ -3827,7 +3777,7 @@ export function EditorPanel({
                                   <div
                                     role="group"
                                     aria-label={`Tamaño de ${logo.name || 'logo'}`}
-                                    className="inline-flex items-center gap-0.5 rounded border border-[#DCDAD3] bg-white p-0.5 dark:border-zinc-700 dark:bg-zinc-900"
+                                    className="inline-flex items-center gap-0.5 rounded border border-[#E5E7EB] bg-white p-0.5 dark:border-zinc-700 dark:bg-zinc-900"
                                   >
                                     {sizeOptions.map((opt) => {
                                       const isSelectedPreset =
@@ -3844,7 +3794,7 @@ export function EditorPanel({
                                               opt.val
                                             )
                                           }
-                                          className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold transition-colors cursor-pointer ${
+                                          className={`rounded px-1.5 py-0.5 text-[10px] font-semibold transition-colors cursor-pointer ${
                                             isSelectedPreset
                                               ? 'bg-zinc-900 text-white dark:bg-amber-500 dark:text-zinc-950'
                                               : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
@@ -3884,12 +3834,12 @@ export function EditorPanel({
             {/* Datos de la Empresa (Acordeón discreto) */}
             <div
               data-undo-target="doc.company"
-              className={`border-t border-[#E5E4DF] pt-4 scroll-mt-36 dark:border-zinc-800 ${undoFlashClass('doc.company')}`}
+              className={`border-t border-[#E5E7EB] pt-4 scroll-mt-36 dark:border-zinc-800 ${undoFlashClass('doc.company')}`}
             >
               <button
                 type="button"
                 onClick={() => setShowCompanyDrawer((v) => !v)}
-                className="flex w-full items-center justify-between rounded-md border border-[#E5E4DF] bg-[#FAF9F6] px-4 py-2.5 text-left text-xs font-semibold text-zinc-800 hover:bg-zinc-100 transition-colors dark:border-zinc-800 dark:bg-zinc-800/60 dark:text-zinc-200 dark:hover:bg-zinc-800 cursor-pointer"
+                className="flex w-full items-center justify-between rounded-md border border-[#E5E7EB] bg-[#F3F4F6] px-4 py-2.5 text-left text-xs font-semibold text-zinc-800 hover:bg-zinc-100 transition-colors dark:border-zinc-800 dark:bg-zinc-800/60 dark:text-zinc-200 dark:hover:bg-zinc-800 cursor-pointer"
               >
                 <span className="inline-flex items-center gap-2">
                   <Building2 className="h-4 w-4 text-zinc-500 dark:text-zinc-400" aria-hidden="true" />
@@ -3908,7 +3858,7 @@ export function EditorPanel({
               </button>
 
               {showCompanyDrawer && (
-                <div className="mt-3 space-y-4 rounded-lg border border-[#E5E4DF] p-4 dark:border-zinc-800 dark:bg-zinc-900/50">
+                <div className="mt-3 space-y-4 rounded-lg border border-[#E5E7EB] p-4 dark:border-zinc-800 dark:bg-zinc-900/50">
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div>
                       <label className={labelClass}>Nombre Comercial</label>
@@ -3940,7 +3890,7 @@ export function EditorPanel({
                         onChange={(e) =>
                           updateCompany('cedulaJuridica', e.target.value)
                         }
-                        className={`${inputClass} font-mono`}
+                        className={`${inputClass} `}
                       />
                     </div>
                     <div>
@@ -3996,10 +3946,10 @@ export function EditorPanel({
                       onClick={() => {
                         onSaveCompanyDefaults(data.company);
                         flashBanner(
-                          'Datos de empresa guardados como predeterminados.'
+'Datos de empresa guardados como predeterminados.'
                         );
                       }}
-                      className="rounded-md border border-[#DCDAD3] bg-[#FAF9F6] px-3 py-1.5 text-xs font-medium text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
+                      className="rounded-md border border-[#E5E7EB] bg-[#F3F4F6] px-3 py-1.5 text-xs font-medium text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
                     >
                       Guardar como predeterminado
                     </button>
@@ -4029,9 +3979,9 @@ export function EditorPanel({
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 {renderClearSectionButton(
-                  'productos',
-                  'Líneas de Producto y Alcance',
-                  'Se eliminarán todas las líneas de producto de esta proforma (el subtotal quedará en 0 hasta agregar o importar nuevos ítems).'
+'productos',
+'Líneas de Producto y Alcance',
+'Se eliminarán todas las líneas de producto de esta proforma (el subtotal quedará en 0 hasta agregar o importar nuevos ítems).'
                 )}
                 <select
                   aria-label="Tipo de Proforma"
@@ -4039,7 +3989,7 @@ export function EditorPanel({
                   onChange={(e) =>
                     handleChangeProformaType(e.target.value as ProformaType)
                   }
-                  className="rounded-md border border-[#DCDAD3] bg-[#FAF9F6] px-2.5 py-2 text-xs font-medium text-zinc-800 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:focus:border-amber-500"
+                  className="rounded-md border border-[#E5E7EB] bg-[#F3F4F6] px-2.5 py-2 text-xs font-medium text-zinc-800 focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:focus:border-[#3F4D36]"
                 >
                   {PROFORMA_TYPE_OPTIONS.map((opt) => (
                     <option key={opt.value} value={opt.value}>
@@ -4049,7 +3999,7 @@ export function EditorPanel({
                 </select>
                 <label
                   title="Mostrar u ocultar la columna de Imagen en la tabla de productos (Vista Previa, PDF y Editor)"
-                  className="inline-flex items-center gap-1.5 rounded-md border border-[#DCDAD3] bg-white px-2.5 py-2 text-xs font-medium text-zinc-800 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer select-none whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1.5 rounded-md border border-[#E5E7EB] bg-white px-2.5 py-2 text-xs font-medium text-zinc-800 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer select-none whitespace-nowrap shrink-0"
                 >
                   <input
                     type="checkbox"
@@ -4060,13 +4010,13 @@ export function EditorPanel({
                         showProductImageColumn: e.target.checked,
                       }))
                     }
-                    className="h-3.5 w-3.5 rounded border-zinc-300 accent-[#8C5A32] cursor-pointer dark:border-zinc-600"
+                    className="h-3.5 w-3.5 rounded border-zinc-300 accent-[#3F4D36] cursor-pointer dark:border-zinc-600"
                   />
                   <span>Columna Imagen</span>
                 </label>
                 <label
                   title="Mostrar u ocultar la columna de Acabado (texto y/o miniatura) entre Imagen y Descripción"
-                  className="inline-flex items-center gap-1.5 rounded-md border border-[#DCDAD3] bg-white px-2.5 py-2 text-xs font-medium text-zinc-800 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer select-none whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1.5 rounded-md border border-[#E5E7EB] bg-white px-2.5 py-2 text-xs font-medium text-zinc-800 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer select-none whitespace-nowrap shrink-0"
                 >
                   <input
                     type="checkbox"
@@ -4084,7 +4034,7 @@ export function EditorPanel({
                 {anySpaceDefined && (
                   <label
                     title="Mostrar u ocultar el desglose de subtotales por Espacio / Ambiente"
-                    className="inline-flex items-center gap-1.5 rounded-md border border-[#DCDAD3] bg-white px-2.5 py-2 text-xs font-medium text-zinc-800 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer select-none whitespace-nowrap shrink-0"
+                    className="inline-flex items-center gap-1.5 rounded-md border border-[#E5E7EB] bg-white px-2.5 py-2 text-xs font-medium text-zinc-800 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer select-none whitespace-nowrap shrink-0"
                   >
                     <input
                       type="checkbox"
@@ -4111,51 +4061,57 @@ export function EditorPanel({
               </div>
             </div>
 
-            {/* Panel opcional plegable: Importar desde Google Sheets / Excel */}
-            <div className="rounded-lg border border-[#E5E4DF] bg-[#FAF9F6] dark:border-zinc-800 dark:bg-zinc-800/40">
-              <button
-                type="button"
-                onClick={() => setShowSheetsDrawer((v) => !v)}
-                className="flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left text-xs font-semibold text-zinc-800 hover:bg-zinc-100/70 transition-colors dark:text-zinc-200 dark:hover:bg-zinc-800/70 cursor-pointer"
-              >
-                <span className="inline-flex items-center gap-2">
-                  <FileSpreadsheet
-                    className={`h-4 w-4 ${
-                      isSheetsImportReady || isExcelFileImportReady
-                        ? 'text-emerald-600 dark:text-emerald-400'
-                        : 'text-red-600 dark:text-red-400'
-                    }`}
-                    aria-hidden="true"
-                  />
-                  <span>Importar desde Google Sheets / Excel</span>
-                  <span className="rounded border border-[#DCDAD3] bg-white px-1.5 py-0.5 text-[10px] font-medium text-zinc-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-400">
-                    Opcional
-                  </span>
-                </span>
-                {showSheetsDrawer ? (
-                  <ChevronUp className="h-4 w-4 text-zinc-500 dark:text-zinc-400" aria-hidden="true" />
-                ) : (
-                  <ChevronDown className="h-4 w-4 text-zinc-500 dark:text-zinc-400" aria-hidden="true" />
-                )}
-              </button>
+            {/* Acciones de importación limpias bajo demanda (sin Plantillas rápidas ni cajón gigante) */}
+            <div className="space-y-3 border-b border-[#E5E7EB] pb-3 dark:border-zinc-800">
+              <input
+                ref={spreadsheetFileInputRef}
+                type="file"
+                accept=".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
+                onChange={handleSpreadsheetFileUpload}
+                className="hidden"
+                aria-label="Subir archivo CSV o Excel (.xlsx)"
+              />
 
-              {showSheetsDrawer && (
-                <div className="space-y-4 border-t border-[#E5E4DF] bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
-                  <input
-                    ref={spreadsheetFileInputRef}
-                    type="file"
-                    accept=".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
-                    onChange={handleSpreadsheetFileUpload}
-                    className="hidden"
-                    aria-label="Subir archivo CSV o Excel (.xlsx)"
-                  />
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setActiveImportMode((prev) =>
+                      prev === 'drive_excel' ? 'none' : 'drive_excel'
+                    )
+                  }
+                  className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                    activeImportMode === 'drive_excel'
+                      ? 'border-[#3F4D36] bg-[#3F4D36] text-white'
+                      : 'border-[#E5E7EB] bg-white text-[#171717] hover:bg-[#F3F4F6] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800'
+                  }`}
+                >
+                  <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Importar desde Drive / Excel</span>
+                </button>
 
-                  {/* Elegir Reemplazar o Agregar */}
-                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-[#E5E4DF] bg-[#FAF9F6] px-3 py-2 text-xs dark:border-zinc-800 dark:bg-zinc-800/60">
-                    <span className="font-medium text-zinc-700 dark:text-zinc-300">
-                      Al importar filas:
-                    </span>
-                    <div className="flex flex-wrap items-center gap-4">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setActiveImportMode((prev) =>
+                      prev === 'sheets' ? 'none' : 'sheets'
+                    )
+                  }
+                  className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                    activeImportMode === 'sheets'
+                      ? 'border-[#3F4D36] bg-[#3F4D36] text-white'
+                      : 'border-[#E5E7EB] bg-white text-[#171717] hover:bg-[#F3F4F6] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800'
+                  }`}
+                >
+                  <FileSpreadsheet className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Importar desde Google Sheets</span>
+                </button>
+              </div>
+
+              {activeImportMode === 'drive_excel' && (
+                <div className="space-y-3 rounded-lg border border-[#E5E7EB] bg-white p-3.5 dark:border-zinc-800 dark:bg-zinc-900">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center gap-4 text-xs">
                       <label className="inline-flex items-center gap-1.5 cursor-pointer">
                         <input
                           type="radio"
@@ -4167,9 +4123,9 @@ export function EditorPanel({
                               strategy: 'replace',
                             })
                           }
-                          className="accent-[#8C5A32]"
+                          className="accent-[#3F4D36]"
                         />
-                        <span className="font-medium text-zinc-800 dark:text-zinc-200">
+                        <span className="text-[#171717] dark:text-zinc-200">
                           Reemplazar líneas actuales
                         </span>
                       </label>
@@ -4184,77 +4140,138 @@ export function EditorPanel({
                               strategy: 'append',
                             })
                           }
-                          className="accent-[#8C5A32]"
+                          className="accent-[#3F4D36]"
                         />
-                        <span className="font-medium text-zinc-800 dark:text-zinc-200">
+                        <span className="text-[#171717] dark:text-zinc-200">
                           Agregar a las líneas existentes
                         </span>
                       </label>
                     </div>
+
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={sheetsLoading}
+                        onClick={() => spreadsheetFileInputRef.current?.click()}
+                        className="inline-flex items-center gap-1.5 rounded-md bg-[#3F4D36] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#313C2A] disabled:opacity-60 whitespace-nowrap cursor-pointer"
+                      >
+                        <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Subir archivo (.xlsx / .csv)</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setActiveImportMode('none')}
+                        aria-label="Cerrar panel de importación"
+                        className="rounded p-1 text-[#5F6368] hover:bg-[#F3F4F6] hover:text-[#171717] cursor-pointer"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   </div>
 
-                  {/* Nombre de pestaña configurable (EXPORTACION por defecto) */}
-                  <div className="rounded-md border border-[#E5E4DF] bg-[#FAF9F6] p-3 dark:border-zinc-800 dark:bg-zinc-800/50">
-                    <div className="flex flex-wrap items-end justify-between gap-2">
+                  {loadedExcel && (
+                    <div className="flex flex-wrap items-end gap-2 border-t border-[#E5E7EB] pt-3 dark:border-zinc-800">
                       <div className="min-w-[210px] flex-1">
                         <label
-                          htmlFor="gsheets-sheetname-input"
+                          htmlFor="excel-sheet-select"
                           className={labelClass}
                         >
-                          Nombre de la hoja / pestaña a leer (Excel y Google Sheets)
+                          Hoja de {loadedExcel.fileName}
                         </label>
-                        <input
-                          id="gsheets-sheetname-input"
-                          type="text"
-                          placeholder={DEFAULT_IMPORT_SHEET_NAME}
-                          value={sheetsConfig.sheetName}
-                          onChange={(e) =>
-                            onSheetsConfigChange({
-                              ...sheetsConfig,
-                              sheetName: e.target.value,
-                            })
-                          }
+                        <select
+                          id="excel-sheet-select"
+                          value={selectedExcelSheet}
+                          onChange={(e) => setSelectedExcelSheet(e.target.value)}
                           className={inputClass}
-                        />
+                        >
+                          {loadedExcel.sheetNames.map((sheetName) => (
+                            <option key={sheetName} value={sheetName}>
+                              {sheetName}
+                            </option>
+                          ))}
+                        </select>
                       </div>
-                      {sheetsConfig.sheetName.trim().toUpperCase() !==
-                        DEFAULT_IMPORT_SHEET_NAME && (
-                        <button
-                          type="button"
-                          onClick={() =>
+                      <button
+                        type="button"
+                        onClick={handleImportSelectedExcelSheet}
+                        className="inline-flex items-center gap-1.5 rounded-md bg-[#3F4D36] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#313C2A] whitespace-nowrap cursor-pointer"
+                      >
+                        <FileSpreadsheet className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Importar hoja</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setLoadedExcel(null);
+                          setSelectedExcelSheet('');
+                        }}
+                        className="rounded-md border border-[#E5E7EB] px-2.5 py-2 text-xs text-[#5F6368] hover:bg-[#F3F4F6] cursor-pointer"
+                      >
+                        Quitar
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {activeImportMode === 'sheets' && (
+                <div className="space-y-3 rounded-lg border border-[#E5E7EB] bg-white p-3.5 dark:border-zinc-800 dark:bg-zinc-900">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center gap-4 text-xs">
+                      <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                        <input
+                          type="radio"
+                          name="sheets-strategy"
+                          checked={sheetsConfig.strategy === 'replace'}
+                          onChange={() =>
                             onSheetsConfigChange({
                               ...sheetsConfig,
-                              sheetName: DEFAULT_IMPORT_SHEET_NAME,
+                              strategy: 'replace',
                             })
                           }
-                          className="rounded-md border border-[#DCDAD3] bg-white px-2.5 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-50 hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
-                        >
-                          Usar EXPORTACION
-                        </button>
-                      )}
+                          className="accent-[#3F4D36]"
+                        />
+                        <span className="text-[#171717] dark:text-zinc-200">
+                          Reemplazar líneas actuales
+                        </span>
+                      </label>
+                      <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                        <input
+                          type="radio"
+                          name="sheets-strategy"
+                          checked={sheetsConfig.strategy === 'append'}
+                          onChange={() =>
+                            onSheetsConfigChange({
+                              ...sheetsConfig,
+                              strategy: 'append',
+                            })
+                          }
+                          className="accent-[#3F4D36]"
+                        />
+                        <span className="text-[#171717] dark:text-zinc-200">
+                          Agregar a las líneas existentes
+                        </span>
+                      </label>
                     </div>
-                    <p className="mt-1.5 text-[11px] text-zinc-500 dark:text-zinc-400">
-                      Por defecto busca la hoja{' '}
-                      <span className="font-mono font-semibold text-zinc-700 dark:text-zinc-300">
-                        EXPORTACION
-                      </span>{' '}
-                      sin importar su orden (insensible a mayúsculas y espacios extra). Los CSV publicados sin pestañas se leen directamente.
-                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setActiveImportMode('none')}
+                      aria-label="Cerrar panel de Google Sheets"
+                      className="rounded p-1 text-[#5F6368] hover:bg-[#F3F4F6] hover:text-[#171717] cursor-pointer"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
                   </div>
 
-                  {/* Opción A: URL de Google Sheets */}
-                  <div className="space-y-2.5">
-                    <div>
-                      <label
-                        htmlFor="gsheets-url-input"
-                        className={labelClass}
-                      >
-                        Enlace de Google Sheets (enlace normal o publicado como CSV)
+                  <div className="flex flex-wrap items-end gap-2">
+                    <div className="min-w-[240px] flex-1">
+                      <label htmlFor="gsheets-url-input" className={labelClass}>
+                        Enlace de Google Sheets
                       </label>
                       <input
                         id="gsheets-url-input"
                         type="url"
-                        placeholder="https://docs.google.com/spreadsheets/d/... o .../pub?output=csv"
+                        placeholder="https://docs.google.com/spreadsheets/d/..."
                         value={sheetsConfig.sheetUrl}
                         onChange={(e) =>
                           onSheetsConfigChange({
@@ -4265,233 +4282,130 @@ export function EditorPanel({
                         className={inputClass}
                       />
                     </div>
+                    <button
+                      type="button"
+                      disabled={sheetsLoading}
+                      onClick={() => handleImportFromSheets('import')}
+                      className="inline-flex items-center gap-1.5 rounded-md bg-[#3F4D36] px-3 py-2 text-xs font-semibold text-white hover:bg-[#313C2A] disabled:opacity-60 whitespace-nowrap cursor-pointer"
+                    >
+                      {sheetsLoading ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                      ) : (
+                        <FileSpreadsheet className="h-3.5 w-3.5" aria-hidden="true" />
+                      )}
+                      <span>Importar</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={sheetsLoading}
+                      onClick={() => handleImportFromSheets('update')}
+                      className="inline-flex items-center gap-1.5 rounded-md border border-[#E5E7EB] bg-white px-3 py-2 text-xs font-medium text-[#171717] hover:bg-[#F3F4F6] disabled:opacity-60 whitespace-nowrap cursor-pointer dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
+                    >
+                      <RefreshCw
+                        className={`h-3.5 w-3.5 ${sheetsLoading ? 'animate-spin' : ''}`}
+                        aria-hidden="true"
+                      />
+                      <span>Actualizar precios</span>
+                    </button>
+                  </div>
+                </div>
+              )}
 
+              {/* Emparejar imágenes por Código o Acabado: visible SOLO si Imagen o Acabado está marcado */}
+              {(showProductImageColumn || showAcabadoColumn) && (
+                <div className="space-y-2.5 rounded-lg border border-[#E5E7EB] bg-[#F3F4F6]/60 p-3 dark:border-zinc-800 dark:bg-zinc-800/40">
+                  <input
+                    ref={batchMatchImagesInputRef}
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    onChange={(e) => void handleBatchMatchImagesByCode(e)}
+                    className="hidden"
+                  />
+                  <input
+                    ref={batchMatchFolderInputRef}
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    {...({ webkitdirectory: '', directory: '' } as Record<string, string>)}
+                    onChange={(e) => void handleBatchMatchImagesByCode(e)}
+                    className="hidden"
+                  />
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-[#171717] dark:text-zinc-200">
+                      Emparejar imágenes por Código o Acabado
+                    </span>
                     <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
-                        disabled={sheetsLoading}
-                        onClick={() => handleImportFromSheets('import')}
-                        className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors disabled:opacity-60 cursor-pointer ${getConnectionButtonClasses(isSheetsImportReady, 'solid')}`}
+                        disabled={batchMatchLoading}
+                        onClick={() => batchMatchImagesInputRef.current?.click()}
+                        className="inline-flex items-center gap-1.5 rounded-md border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-xs font-medium text-[#171717] hover:bg-[#F3F4F6] disabled:opacity-50 cursor-pointer dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
                       >
-                        {sheetsLoading ? (
-                          <Loader2
-                            className="h-3.5 w-3.5 animate-spin"
-                            aria-hidden="true"
-                          />
-                        ) : (
-                          <FileSpreadsheet
-                            className="h-3.5 w-3.5"
-                            aria-hidden="true"
-                          />
-                        )}
-                        <span>Importar desde Google Sheets</span>
+                        <ImagePlus className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>{batchMatchLoading ? 'Emparejando...' : 'Subir imágenes'}</span>
                       </button>
-
                       <button
                         type="button"
-                        disabled={sheetsLoading}
-                        onClick={() => handleImportFromSheets('update')}
-                        className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-60 cursor-pointer ${getConnectionButtonClasses(isSheetsImportReady, 'outline')}`}
-                      >
-                        <RefreshCw
-                          className={`h-3.5 w-3.5 ${
-                            sheetsLoading ? 'animate-spin' : ''
-                          }`}
-                          aria-hidden="true"
-                        />
-                        <span>Actualizar precios/filas</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Opción B: Archivo local .csv o .xlsx */}
-                  <div className="space-y-3 border-t border-[#E5E4DF] pt-3 dark:border-zinc-800">
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <div>
-                        <div className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">
-                          O subir archivo local (.csv o .xlsx)
-                        </div>
-                        <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                          Columnas: Producto, Descripcion, Cantidad, Unidad y Valor. Se omiten filas vacías, con Valor 0/no numérico o totales (TOTAL, SUBTOTAL, IVA, IMPUESTO, RESUMEN).
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        disabled={sheetsLoading}
-                        onClick={() => spreadsheetFileInputRef.current?.click()}
-                        className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-60 whitespace-nowrap shrink-0 cursor-pointer ${getConnectionButtonClasses(isExcelFileImportReady, 'outline')}`}
+                        disabled={batchMatchLoading}
+                        onClick={() => batchMatchFolderInputRef.current?.click()}
+                        className="inline-flex items-center gap-1.5 rounded-md border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-xs font-medium text-[#171717] hover:bg-[#F3F4F6] disabled:opacity-50 cursor-pointer dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
                       >
                         <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Subir archivo (.csv / .xlsx)</span>
+                        <span>Subir carpeta</span>
                       </button>
                     </div>
-
-                    {loadedExcel && (
-                      <div className="rounded-md border border-[#DCDAD3] bg-[#FAF9F6] p-3 space-y-2.5 dark:border-zinc-700 dark:bg-zinc-800/60">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
-                            Archivo Excel: {loadedExcel.fileName}{' '}
-                            <span className="font-normal text-zinc-500 dark:text-zinc-400">
-                              ({loadedExcel.sheetNames.length}{' '}
-                              {loadedExcel.sheetNames.length === 1
-                                ? 'hoja'
-                                : 'hojas'}
-                              )
-                            </span>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setLoadedExcel(null);
-                              setSelectedExcelSheet('');
-                            }}
-                            title="Cerrar selección de archivo Excel"
-                            aria-label="Cerrar selección de archivo Excel"
-                            className="rounded p-1 text-zinc-400 hover:bg-zinc-200/60 hover:text-zinc-700 dark:text-zinc-500 dark:hover:bg-zinc-700 dark:hover:text-zinc-200 cursor-pointer"
-                          >
-                            <X className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-
-                        <div className="flex flex-wrap items-end gap-2">
-                          <div className="min-w-[210px] flex-1">
-                            <label
-                              htmlFor="excel-sheet-select"
-                              className={labelClass}
-                            >
-                              Seleccionar hoja del archivo
-                            </label>
-                            <select
-                              id="excel-sheet-select"
-                              value={selectedExcelSheet}
-                              onChange={(e) =>
-                                setSelectedExcelSheet(e.target.value)
-                              }
-                              className={inputClass}
-                            >
-                              {loadedExcel.sheetNames.map((sheetName) => (
-                                <option key={sheetName} value={sheetName}>
-                                  {sheetName}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-
-                          <button
-                            type="button"
-                            onClick={handleImportSelectedExcelSheet}
-                            className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${getConnectionButtonClasses(isExcelSheetReady, 'solid')}`}
-                          >
-                            <FileSpreadsheet
-                              className="h-3.5 w-3.5"
-                              aria-hidden="true"
-                            />
-                            <span>Importar hoja</span>
-                          </button>
-                        </div>
-                      </div>
-                    )}
                   </div>
-
-                  {/* Opción C: Emparejamiento masivo de imágenes por código / acabado */}
-                  <div className="space-y-2.5 border-t border-[#E5E4DF] pt-3 dark:border-zinc-800">
-                    <input
-                      ref={batchMatchImagesInputRef}
-                      type="file"
-                      accept="image/*"
-                      multiple
-                      onChange={(e) => void handleBatchMatchImagesByCode(e)}
-                      className="hidden"
-                    />
-                    <input
-                      ref={batchMatchFolderInputRef}
-                      type="file"
-                      accept="image/*"
-                      multiple
-                      {...({ webkitdirectory: '', directory: '' } as Record<string, string>)}
-                      onChange={(e) => void handleBatchMatchImagesByCode(e)}
-                      className="hidden"
-                    />
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <div className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">
-                          Emparejar imágenes por Código o Acabado
-                        </div>
-                        <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                          Nombra cada archivo como el código (<span className="font-medium">1BGNLSNSN.png</span>) o acabado (<span className="font-medium">Satin Nickel.png</span>) para asignarlo automáticamente a cada fila.
-                        </p>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <button
-                          type="button"
-                          disabled={batchMatchLoading}
-                          onClick={() => batchMatchImagesInputRef.current?.click()}
-                          className="inline-flex items-center gap-1.5 rounded-md border border-zinc-300 bg-white px-3 py-1.5 text-xs font-medium text-zinc-800 hover:bg-zinc-50 disabled:opacity-50 cursor-pointer dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
-                        >
-                          <ImagePlus className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>{batchMatchLoading ? 'Emparejando...' : 'Subir imágenes'}</span>
-                        </button>
-                        <button
-                          type="button"
-                          disabled={batchMatchLoading}
-                          onClick={() => batchMatchFolderInputRef.current?.click()}
-                          className="inline-flex items-center gap-1.5 rounded-md border border-zinc-300 bg-white px-3 py-1.5 text-xs font-medium text-zinc-800 hover:bg-zinc-50 disabled:opacity-50 cursor-pointer dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
-                        >
-                          <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>Subir carpeta</span>
-                        </button>
-                      </div>
-                    </div>
-                    <ThirdPartyDriveBrowser
-                      webhookUrl={driveImagesWebhookUrl}
-                      secretToken={driveImagesSecretToken}
-                      collapsible
-                      defaultCollapsed
-                      onFolderLoaded={setLinkedDriveEntries}
-                      disableLinkButton={data.items.length === 0}
-                      onLinkFolderImages={({
+                  <ThirdPartyDriveBrowser
+                    webhookUrl={driveImagesWebhookUrl}
+                    secretToken={driveImagesSecretToken}
+                    collapsible
+                    defaultCollapsed
+                    onFolderLoaded={setLinkedDriveEntries}
+                    disableLinkButton={data.items.length === 0}
+                    onLinkFolderImages={({
+                      imagesByKey,
+                      entries,
+                      folderName,
+                    }) => {
+                      setLinkedDriveEntries(entries);
+                      setDriveMissingCodes([]);
+                      const report = matchDriveImagesToRecords(
+                        data.items,
                         imagesByKey,
-                        entries,
-                        folderName,
-                      }) => {
-                        setLinkedDriveEntries(entries);
-                        setDriveMissingCodes([]);
-                        const report = matchDriveImagesToRecords(
-                          data.items,
-                          imagesByKey,
-                          (it) =>
-                            it.producto.trim() ||
-                            it.descripcion.split(/\s+/)[0]?.trim() ||
-                            '',
-                          (it, url) => ({ ...it, imagen: url })
-                        );
-                        onChange((prev) => ({
-                          ...prev,
-                          items: report.updatedRows,
-                        }));
-                        setDriveMissingCodes(report.missingCodes);
-                        setSheetsStatus({
-                          text:
-                            report.missingCodes.length > 0
-                              ? `${report.matchedCount} imagen(es) vinculada(s) desde "${folderName}" (${entries.length} archivos). Faltaron ${report.missingCodes.length} código(s).`
-                              : `Todas las líneas coincidieron: ${report.matchedCount} imagen(es) vinculada(s) desde "${folderName}".`,
-                          isError: false,
-                        });
-                      }}
-                    />
+                        (it) =>
+                          it.producto.trim() ||
+                          it.descripcion.split(/\s+/)[0]?.trim() ||
+                          '',
+                        (it, url) => ({ ...it, imagen: url })
+                      );
+                      onChange((prev) => ({
+                        ...prev,
+                        items: report.updatedRows,
+                      }));
+                      setDriveMissingCodes(report.missingCodes);
+                      setSheetsStatus({
+                        text:
+                          report.missingCodes.length > 0
+                            ? `${report.matchedCount} imagen(es) vinculada(s) desde "${folderName}" (${entries.length} archivos). Faltaron ${report.missingCodes.length} código(s).`
+                            : `Todas las líneas coincidieron: ${report.matchedCount} imagen(es) vinculada(s) desde "${folderName}".`,
+                        isError: false,
+                      });
+                    }}
+                  />
 
-                    {driveMissingCodes.length > 0 && (
-                      <div className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-800/80 dark:bg-amber-950/60 dark:text-amber-200">
-                        <p className="font-semibold">
-                          Códigos sin imagen en Google Drive (
-                          {driveMissingCodes.length}):
-                        </p>
-                        <p className="mt-0.5 break-words font-mono text-[11px] leading-relaxed">
-                          {driveMissingCodes.join(', ')}
-                        </p>
-                      </div>
-                    )}
+                  {driveMissingCodes.length > 0 && (
+                    <div className="rounded-md border border-[#E5E7EB] bg-white px-3 py-2 text-xs text-[#171717] dark:border-zinc-700 dark:bg-zinc-900 dark:text-gray-200">
+                      <p className="font-semibold">
+                        Códigos sin imagen en Google Drive ({driveMissingCodes.length}):
+                      </p>
+                      <p className="mt-0.5 break-words text-[11px] text-[#5F6368] leading-relaxed">
+                        {driveMissingCodes.join(', ')}
+                      </p>
+                    </div>
+                  )}
 
+                  {showAcabadoColumn && (
                     <BulkFinishAssignPanel
                       title="Asignar Acabado rápido (texto + imagen Drive)"
                       totalCount={data.items.length}
@@ -4542,87 +4456,50 @@ export function EditorPanel({
                         });
                       }}
                     />
-                  </div>
-
-                  {sheetsStatus && (
-                    <div
-                      className={`rounded-md border px-3 py-2 text-xs ${
-                        sheetsStatus.isError
-                          ? 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800/80 dark:bg-amber-950/60 dark:text-amber-200'
-                          : 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800/80 dark:bg-emerald-950/60 dark:text-emerald-200'
-                      }`}
-                    >
-                      <p>{sheetsStatus.text}</p>
-
-                      {pendingSheetChoice &&
-                        pendingSheetChoice.error.availableSheets.length > 0 && (
-                          <div className="mt-2.5 border-t border-amber-200/80 pt-2 dark:border-amber-800/60">
-                            <span className="block text-[11px] font-semibold text-amber-950 dark:text-amber-200">
-                              Selecciona una de las hojas disponibles para importar:
-                            </span>
-                            <div className="mt-1.5 flex flex-wrap gap-1.5">
-                              {pendingSheetChoice.error.availableSheets.map(
-                                (sheetOption) => (
-                                  <button
-                                    key={sheetOption}
-                                    type="button"
-                                    onClick={() =>
-                                      handlePickAvailableSheet(sheetOption)
-                                    }
-                                    className="rounded border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-medium text-zinc-800 hover:border-[#8C5A32] hover:bg-[#FAF9F6] dark:border-amber-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800 cursor-pointer"
-                                  >
-                                    {sheetOption}
-                                  </button>
-                                )
-                              )}
-                            </div>
-                          </div>
-                        )}
-                    </div>
                   )}
+                </div>
+              )}
+
+              {sheetsStatus && (
+                <div
+                  className={`rounded-md border px-3 py-2 text-xs ${
+                    sheetsStatus.isError
+                      ? 'border-[#B42318]/30 bg-red-50 text-[#B42318] dark:border-red-800/80 dark:bg-red-950/40 dark:text-red-200'
+                      : 'border-[#E5E7EB] bg-[#F3F4F6] text-[#171717] dark:border-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-200'
+                  }`}
+                >
+                  <p>{sheetsStatus.text}</p>
+
+                  {pendingSheetChoice &&
+                    pendingSheetChoice.error.availableSheets.length > 0 && (
+                      <div className="mt-2 border-t border-[#E5E7EB] pt-2 dark:border-zinc-700">
+                        <span className="block text-[11px] font-semibold">
+                          Selecciona una hoja disponible:
+                        </span>
+                        <div className="mt-1.5 flex flex-wrap gap-1.5">
+                          {pendingSheetChoice.error.availableSheets.map(
+                            (sheetOption) => (
+                              <button
+                                key={sheetOption}
+                                type="button"
+                                onClick={() =>
+                                  handlePickAvailableSheet(sheetOption)
+                                }
+                                className="rounded border border-[#E5E7EB] bg-white px-2.5 py-1 text-[11px] font-medium text-[#171717] hover:border-[#3F4D36] hover:bg-[#F3F4F6] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 cursor-pointer"
+                              >
+                                {sheetOption}
+                              </button>
+                            )
+                          )}
+                        </div>
+                      </div>
+                    )}
                 </div>
               )}
             </div>
 
-            {/* Plantillas rápidas guardadas por el usuario */}
-            <div className="flex flex-wrap items-center gap-1.5 border-y border-[#E5E4DF] py-2.5 dark:border-zinc-800">
-              <span className="mr-1 text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
-                Plantillas rápidas:
-              </span>
-              {productTemplates.length === 0 ? (
-                <span className="text-[11px] text-zinc-400 dark:text-zinc-500">
-                  Sin plantillas guardadas. Usa &ldquo;Guardar plantilla&rdquo; en cualquier producto para reutilizarlo.
-                </span>
-              ) : (
-                productTemplates.map((tpl) => (
-                  <div
-                    key={tpl.id}
-                    className="inline-flex items-center overflow-hidden rounded border border-[#E5E4DF] bg-[#FAF9F6] dark:border-zinc-700 dark:bg-zinc-800"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => applyTemplate(tpl)}
-                      title={`Aplicar plantilla: ${tpl.producto} · ${tpl.cantidad} ${tpl.unidad} · ${formatMoney(tpl.valor, data.clientProject.moneda)}`}
-                      className="px-2 py-1 text-[11px] font-medium text-zinc-700 hover:bg-zinc-100 hover:text-zinc-900 transition-colors dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
-                    >
-                      + {tpl.producto}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onDeleteProductTemplate(tpl.id)}
-                      aria-label={`Eliminar plantilla ${tpl.producto}`}
-                      title={`Eliminar plantilla ${tpl.producto}`}
-                      className="border-l border-[#E5E4DF] px-1.5 py-1 text-zinc-400 hover:bg-red-50 hover:text-red-700 transition-colors dark:border-zinc-700 dark:text-zinc-500 dark:hover:bg-red-950/60 dark:hover:text-red-300 cursor-pointer"
-                    >
-                      <X className="h-3 w-3" />
-                    </button>
-                  </div>
-                ))
-              )}
-            </div>
-
             {data.items.length > 0 && (
-              <div className="space-y-3 rounded-lg border border-[#E5E4DF] bg-[#FAF9F6] p-3.5 dark:border-zinc-800 dark:bg-zinc-800/50">
+              <div className="space-y-3 rounded-lg border border-[#E5E7EB] bg-[#F3F4F6] p-3.5 dark:border-zinc-800 dark:bg-zinc-800/50">
                 {/* Buscador dentro de productos */}
                 <div className="flex flex-wrap items-center gap-2">
                   <div className="relative min-w-[210px] flex-1">
@@ -4636,7 +4513,7 @@ export function EditorPanel({
                       placeholder="Buscar producto por nombre o descripción..."
                       value={productSearchQuery}
                       onChange={(e) => setProductSearchQuery(e.target.value)}
-                      className="w-full rounded-md border border-[#DCDAD3] bg-white py-1.5 pl-8 pr-8 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[#8C5A32] focus:outline-none focus:ring-2 focus:ring-[#8C5A32]/15 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:border-amber-500"
+                      className="w-full rounded-md border border-[#E5E7EB] bg-white py-1.5 pl-8 pr-8 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[#3F4D36] focus:outline-none focus:ring-2 focus:ring-[#3F4D36]/15 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:border-[#3F4D36]"
                     />
                     {productSearchQuery && (
                       <button
@@ -4655,7 +4532,7 @@ export function EditorPanel({
                     <button
                       type="button"
                       onClick={() => setProductSearchQuery('')}
-                      className="inline-flex items-center gap-1 rounded-md border border-[#DCDAD3] bg-white px-2.5 py-1.5 text-[11px] font-medium text-zinc-700 hover:bg-zinc-50 hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 whitespace-nowrap shrink-0 cursor-pointer"
+                      className="inline-flex items-center gap-1 rounded-md border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-[11px] font-medium text-zinc-700 hover:bg-zinc-50 hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 whitespace-nowrap shrink-0 cursor-pointer"
                     >
                       <X className="h-3 w-3" aria-hidden="true" />
                       <span>Limpiar filtro ({filteredProductEntries.length}/{data.items.length})</span>
@@ -4664,13 +4541,13 @@ export function EditorPanel({
                 </div>
 
                 {/* Resumen comprimido con navegación por clic y comprimir/expandir detalle */}
-                <div className="rounded-md border border-[#E5E4DF] bg-white dark:border-zinc-800 dark:bg-zinc-900">
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#F0EFEA] px-3 py-2 dark:border-zinc-800">
+                <div className="rounded-md border border-[#E5E7EB] bg-white dark:border-zinc-800 dark:bg-zinc-900">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E7EB] px-3 py-2 dark:border-zinc-800">
                     <div className="flex items-center gap-2 text-[11px]">
                       <span className="font-semibold text-zinc-800 dark:text-zinc-200">
                         Resumen rápido de productos
                       </span>
-                      <span className="rounded border border-[#E5E4DF] bg-[#FAF9F6] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-zinc-600 tabular-nums dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
+                      <span className="rounded border border-[#E5E7EB] bg-[#F3F4F6] px-1.5 py-0.5 text-[10px] font-semibold text-zinc-600 tabular-nums dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
                         {filteredProductEntries.length}
                         {productSearchQuery ? ` de ${data.items.length}` : ''}
                       </span>
@@ -4681,18 +4558,18 @@ export function EditorPanel({
                         type="button"
                         onClick={handleCollapseAllProducts}
                         title="Comprimir detalle de todos los productos"
-                        className="inline-flex items-center gap-1 rounded border border-[#DCDAD3] bg-[#FAF9F6] px-2 py-1 text-[11px] font-medium text-zinc-700 hover:bg-zinc-100 hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
+                        className="inline-flex items-center gap-1 rounded border border-[#E5E7EB] bg-[#F3F4F6] px-2 py-1 text-[11px] font-medium text-zinc-700 hover:bg-zinc-100 hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
                       >
-                        <ChevronsDownUp className="h-3 w-3 text-[#8C5A32] dark:text-amber-400" aria-hidden="true" />
+                        <ChevronsDownUp className="h-3 w-3 text-[#3F4D36] dark:text-[#9AB089]" aria-hidden="true" />
                         <span>Comprimir detalle</span>
                       </button>
                       <button
                         type="button"
                         onClick={handleExpandAllProducts}
                         title="Expandir detalle de todos los productos"
-                        className="inline-flex items-center gap-1 rounded border border-[#DCDAD3] bg-white px-2 py-1 text-[11px] font-medium text-zinc-700 hover:bg-zinc-50 hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
+                        className="inline-flex items-center gap-1 rounded border border-[#E5E7EB] bg-white px-2 py-1 text-[11px] font-medium text-zinc-700 hover:bg-zinc-50 hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
                       >
-                        <ChevronsUpDown className="h-3 w-3 text-[#8C5A32] dark:text-amber-400" aria-hidden="true" />
+                        <ChevronsUpDown className="h-3 w-3 text-[#3F4D36] dark:text-[#9AB089]" aria-hidden="true" />
                         <span>Expandir detalle</span>
                       </button>
                     </div>
@@ -4703,7 +4580,7 @@ export function EditorPanel({
                       Ningún producto coincide con &ldquo;{productSearchQuery}&rdquo;.
                     </div>
                   ) : (
-                    <div className="max-h-44 divide-y divide-[#F0EFEA] overflow-y-auto dark:divide-zinc-800">
+                    <div className="max-h-44 divide-y divide-[#E5E7EB] overflow-y-auto dark:divide-zinc-800">
                       {filteredProductEntries.map(({ item, idx }) => {
                         const unitLabel =
                           item.unidad.trim() ||
@@ -4724,10 +4601,10 @@ export function EditorPanel({
                             type="button"
                             onClick={() => handleJumpToProduct(item.id)}
                             title="Ir a este producto en el listado principal"
-                            className="flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left text-xs transition-colors hover:bg-[#FAF9F6] dark:hover:bg-zinc-800/70 cursor-pointer"
+                            className="flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left text-xs transition-colors hover:bg-[#F3F4F6] dark:hover:bg-zinc-800/70 cursor-pointer"
                           >
                             <div className="flex min-w-0 flex-1 items-center gap-2">
-                              <span className="font-mono text-[11px] font-semibold text-zinc-400 dark:text-zinc-500 tabular-nums shrink-0">
+                              <span className="text-[11px] font-semibold text-zinc-400 dark:text-zinc-500 tabular-nums shrink-0">
                                 #{String(idx + 1).padStart(2, '0')}
                               </span>
                               <span className="truncate font-medium text-zinc-800 dark:text-zinc-200">
@@ -4739,7 +4616,7 @@ export function EditorPanel({
                                 </span>
                               )}
                             </div>
-                            <div className="flex items-center gap-3 shrink-0 font-mono text-[11px] tabular-nums">
+                            <div className="flex items-center gap-3 shrink-0 text-[11px] tabular-nums">
                               <span className="text-zinc-500 dark:text-zinc-400">
                                 {isQtyMerged
                                   ? `Unida (${qtyAnchorLabel})`
@@ -4761,7 +4638,7 @@ export function EditorPanel({
             )}
 
             {data.items.length === 0 ? (
-              <div className="rounded-lg border border-dashed border-[#DCDAD3] bg-[#FAF9F6] px-6 py-10 text-center dark:border-zinc-700 dark:bg-zinc-800/40">
+              <div className="rounded-lg border border-dashed border-[#E5E7EB] bg-[#F3F4F6] px-6 py-10 text-center dark:border-zinc-700 dark:bg-zinc-800/40">
                 <p className="text-sm font-medium text-zinc-800 dark:text-zinc-200">
                   No hay líneas de producto en esta proforma
                 </p>
@@ -4779,7 +4656,7 @@ export function EditorPanel({
                 </button>
               </div>
             ) : filteredProductEntries.length === 0 ? (
-              <div className="rounded-lg border border-dashed border-[#DCDAD3] bg-[#FAF9F6] px-6 py-8 text-center dark:border-zinc-700 dark:bg-zinc-800/40">
+              <div className="rounded-lg border border-dashed border-[#E5E7EB] bg-[#F3F4F6] px-6 py-8 text-center dark:border-zinc-700 dark:bg-zinc-800/40">
                 <p className="text-sm font-medium text-zinc-800 dark:text-zinc-200">
                   No se encontraron productos para &ldquo;{productSearchQuery}&rdquo;
                 </p>
@@ -4789,7 +4666,7 @@ export function EditorPanel({
                 <button
                   type="button"
                   onClick={() => setProductSearchQuery('')}
-                  className="mt-3 inline-flex items-center gap-1.5 rounded-md border border-[#DCDAD3] bg-white px-3.5 py-1.5 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
+                  className="mt-3 inline-flex items-center gap-1.5 rounded-md border border-[#E5E7EB] bg-white px-3.5 py-1.5 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
                 >
                   <X className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Limpiar filtro y ver todos</span>
@@ -4857,7 +4734,7 @@ export function EditorPanel({
                     const isCantidadMerged = Boolean(rowMerge?.cantidad.isMergedChild);
                     const isValorMerged = Boolean(rowMerge?.valor.isMergedChild);
                     const formatAnchorNum = (col: ProductMergeableColumn) =>
-                      `#${String((rowMerge?.[col].anchorIndex ?? 0) + 1).padStart(2, '0')}`;
+`#${String((rowMerge?.[col].anchorIndex ?? 0) + 1).padStart(2, '0')}`;
                     const itemImages = getProductItemImages(item);
                     const imageLayout = getProductItemImageLayout(item);
                     const isDragged = draggedItemId === item.id;
@@ -4914,16 +4791,16 @@ export function EditorPanel({
                         }}
                         className={`rounded-lg border bg-white transition-all scroll-mt-36 dark:bg-zinc-900 ${
                           isDragTarget
-                            ? 'border-[#8C5A32] ring-2 ring-[#8C5A32]/30 dark:border-amber-400 dark:ring-amber-400/30'
+                            ? 'border-[#3F4D36] ring-2 ring-[#3F4D36]/30 dark:border-amber-400 dark:ring-amber-400/30'
                             : isHighlighted
-                              ? 'border-[#8C5A32] ring-2 ring-[#8C5A32]/25 dark:border-amber-500'
+                              ? 'border-[#3F4D36] ring-2 ring-[#3F4D36]/25 dark:border-amber-500'
                               : hasAnyMerge
-                                ? 'border-[#E5E4DF] border-l-4 border-l-[#8C5A32] dark:border-zinc-800 dark:border-l-amber-500'
-                                : 'border-[#E5E4DF] dark:border-zinc-800'
+                                ? 'border-[#E5E7EB] border-l-4 border-l-[#3F4D36] dark:border-zinc-800 dark:border-l-amber-500'
+                                : 'border-[#E5E7EB] dark:border-zinc-800'
                         } ${isDragged ? 'opacity-50' : ''} ${undoFlashClass(`item.${item.id}`)}`}
                       >
                         {/* Encabezado de tarjeta del producto */}
-                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#ECEAE3] bg-[#FAF9F6] px-3.5 py-2.5 rounded-t-lg dark:border-zinc-800 dark:bg-zinc-800/60">
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E7EB] bg-[#F3F4F6] px-3.5 py-2.5 rounded-t-lg dark:border-zinc-800 dark:bg-zinc-800/60">
                           <div className="flex min-w-0 flex-1 items-center gap-2">
                             <span
                               draggable
@@ -4942,7 +4819,7 @@ export function EditorPanel({
                               }}
                               title="Arrastra desde aquí para reordenar este producto"
                               aria-label={`Arrastrar producto #${idx + 1}`}
-                              className="inline-flex cursor-grab items-center gap-0.5 rounded border border-transparent px-1.5 py-1 text-zinc-400 hover:border-[#DCDAD3] hover:bg-white hover:text-zinc-700 active:cursor-grabbing dark:text-zinc-500 dark:hover:border-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200 select-none shrink-0"
+                              className="inline-flex cursor-grab items-center gap-0.5 rounded border border-transparent px-1.5 py-1 text-zinc-400 hover:border-[#E5E7EB] hover:bg-white hover:text-zinc-700 active:cursor-grabbing dark:text-zinc-500 dark:hover:border-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200 select-none shrink-0"
                             >
                               <GripVertical className="h-4 w-4" aria-hidden="true" />
                             </span>
@@ -4963,7 +4840,7 @@ export function EditorPanel({
                               className="h-3.5 w-3.5 rounded border-zinc-300 accent-[#3F4D36] cursor-pointer shrink-0"
                             />
 
-                            <span className="font-mono text-xs font-bold text-zinc-500 dark:text-zinc-400 tabular-nums shrink-0">
+                            <span className="text-xs font-bold text-zinc-500 dark:text-zinc-400 tabular-nums shrink-0">
                               #{String(idx + 1).padStart(2, '0')}
                             </span>
 
@@ -4987,7 +4864,7 @@ export function EditorPanel({
                             {mergedBelowCols.length > 0 && (
                               <span
                                 title={`Principal ↓ (${mergedBelowCols.map((c) => mergeColShortNames[c]).join(', ')})`}
-                                className="inline-flex items-center gap-1 rounded border border-[#8C5A32]/30 bg-[#8C5A32]/10 px-1.5 py-0.5 text-[10px] font-semibold text-[#8C5A32] dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-300 shrink-0"
+                                className="inline-flex items-center gap-1 rounded border border-[#3F4D36]/30 bg-[#3F4D36]/10 px-1.5 py-0.5 text-[10px] font-semibold text-[#3F4D36] dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-gray-300 shrink-0"
                               >
                                 <span>
                                   Principal ({mergedBelowCols.map((c) => mergeColShortNames[c]).join(', ')})
@@ -4998,7 +4875,7 @@ export function EditorPanel({
 
                           <div className="flex items-center gap-1.5 shrink-0">
                             {isCollapsed && (
-                              <span className="hidden sm:inline font-mono text-[11px] font-semibold text-zinc-600 dark:text-zinc-300 tabular-nums mr-1">
+                              <span className="hidden sm:inline text-[11px] font-semibold text-zinc-600 dark:text-zinc-300 tabular-nums mr-1">
                                 {isCantidadMerged
                                   ? `Cant. ${formatAnchorNum('cantidad')}`
                                   : `${item.cantidad} ${unitLabel}`}{' '}
@@ -5019,7 +4896,7 @@ export function EditorPanel({
                                   : 'Comprimir detalle del producto'
                               }
                               title={isCollapsed ? 'Expandir detalle' : 'Comprimir detalle'}
-                              className="inline-flex items-center gap-1 rounded border border-[#E5E4DF] bg-white px-2 py-1 text-[11px] font-medium text-zinc-600 hover:bg-zinc-50 hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700 cursor-pointer"
+                              className="inline-flex items-center gap-1 rounded border border-[#E5E7EB] bg-white px-2 py-1 text-[11px] font-medium text-zinc-600 hover:bg-zinc-50 hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700 cursor-pointer"
                             >
                               {isCollapsed ? (
                                 <>
@@ -5044,7 +4921,7 @@ export function EditorPanel({
                                   ? 'Guardar como plantilla rápida'
                                   : 'Escribe el nombre del producto para guardar plantilla'
                               }
-                              className="flex items-center justify-center rounded border border-[#E5E4DF] bg-white p-1.5 text-[#8C5A32] hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-amber-400 dark:hover:bg-zinc-700 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                              className="flex items-center justify-center rounded border border-[#E5E7EB] bg-white p-1.5 text-[#3F4D36] hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-[#9AB089] dark:hover:bg-zinc-700 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
                             >
                               <BookmarkPlus className="h-3.5 w-3.5" />
                             </button>
@@ -5054,7 +4931,7 @@ export function EditorPanel({
                               onClick={() => duplicateItem(idx)}
                               aria-label="Duplicar línea"
                               title="Duplicar producto"
-                              className="flex items-center justify-center rounded border border-[#E5E4DF] bg-white p-1.5 text-zinc-500 hover:bg-zinc-50 hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-zinc-100 cursor-pointer"
+                              className="flex items-center justify-center rounded border border-[#E5E7EB] bg-white p-1.5 text-zinc-500 hover:bg-zinc-50 hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-zinc-100 cursor-pointer"
                             >
                               <Copy className="h-3.5 w-3.5" />
                             </button>
@@ -5064,524 +4941,184 @@ export function EditorPanel({
                               onClick={() => removeItem(item.id)}
                               aria-label="Eliminar línea"
                               title="Eliminar producto"
-                              className="flex items-center justify-center rounded border border-[#E5E4DF] bg-white p-1.5 text-zinc-500 hover:border-red-200 hover:bg-red-50 hover:text-red-700 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-400 dark:hover:bg-red-950/60 dark:hover:text-red-300 cursor-pointer"
+                              className="flex items-center justify-center rounded border border-[#E5E7EB] bg-white p-1.5 text-zinc-500 hover:border-red-200 hover:bg-red-50 hover:text-red-700 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-400 dark:hover:bg-red-950/60 dark:hover:text-red-300 cursor-pointer"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
                             </button>
                           </div>
                         </div>
 
-                        {/* Cuerpo de la tarjeta */}
+                        {/* Cuerpo de la tarjeta en 2 columnas limpias */}
                         {!isCollapsed && (
-                          <div className="space-y-4 p-4">
-                            {/* Espacio / Ambiente y Acabado */}
-                            <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
-                              <div className={showAcabadoColumn ? 'md:col-span-5' : 'md:col-span-6'}>
-                                <label className={labelClass}>
-                                  Espacio / Ambiente
-                                </label>
-                                <input
-                                  type="text"
-                                  list="olmo-space-suggestions"
-                                  aria-label={`Espacio fila ${idx + 1}`}
-                                  placeholder="Ej. KITCHEN, POWDER, BATHROOM 1, MASTER 1"
-                                  value={item.espacio ?? ''}
-                                  onChange={(e) =>
-                                    updateItem(item.id, 'espacio', e.target.value)
-                                  }
-                                  className={inputClass}
-                                />
-                              </div>
+                          <div className="p-4">
+                            <input
+                              ref={(el) => {
+                                itemImageFileInputRefs.current[item.id] = el;
+                              }}
+                              type="file"
+                              multiple
+                              accept={ACCEPTED_LOGO_INPUT}
+                              onChange={(e) => {
+                                const fileList = e.target.files
+                                  ? Array.from(e.target.files)
+                                  : [];
+                                e.target.value = '';
+                                if (fileList.length > 0) {
+                                  handleItemImageUpload(item.id, fileList);
+                                }
+                              }}
+                              className="hidden"
+                              aria-label={`Subir imágenes para ${item.producto || 'ítem'}`}
+                            />
+                            <input
+                              ref={(el) => {
+                                finishImageInputRefs.current[item.id] = el;
+                              }}
+                              type="file"
+                              accept={ACCEPTED_LOGO_INPUT}
+                              className="hidden"
+                              onChange={(e) => {
+                                const f = e.target.files?.[0];
+                                e.target.value = '';
+                                if (f) handleFinishImageUpload(item.id, f);
+                              }}
+                            />
 
-                              {(showAcabadoColumn || item.acabado || item.acabadoImagen) && (
-                                <div className="md:col-span-7">
-                                  <label className={labelClass}>
-                                    Acabado (texto y/o muestra)
-                                  </label>
-                                  <div className="flex items-center gap-2">
-                                    <input
-                                      type="text"
-                                      aria-label={`Acabado fila ${idx + 1}`}
-                                      placeholder="Ej. Satin Nickel, Matte Black, Brushed Gold"
-                                      value={item.acabado ?? ''}
-                                      onChange={(e) =>
-                                        updateItem(item.id, 'acabado', e.target.value)
-                                      }
-                                      className={`${inputClass} flex-1`}
-                                    />
-                                    <input
-                                      ref={(el) => {
-                                        finishImageInputRefs.current[item.id] = el;
-                                      }}
-                                      type="file"
-                                      accept={ACCEPTED_LOGO_INPUT}
-                                      className="hidden"
-                                      onChange={(e) => {
-                                        const f = e.target.files?.[0];
-                                        e.target.value = '';
-                                        if (f) handleFinishImageUpload(item.id, f);
-                                      }}
-                                    />
-                                    {item.acabadoImagen ? (
-                                      <div className="flex items-center gap-1 shrink-0">
-                                        <button
-                                          type="button"
-                                          onClick={() =>
-                                            finishImageInputRefs.current[item.id]?.click()
-                                          }
-                                          title="Cambiar imagen de acabado"
-                                          className="h-9 w-9 overflow-hidden rounded border border-zinc-300 bg-white cursor-pointer"
-                                        >
-                                          <img
-                                            src={item.acabadoImagen}
-                                            alt={item.acabado || 'Acabado'}
-                                            className="h-full w-full object-cover"
-                                          />
-                                        </button>
-                                        <button
-                                          type="button"
-                                          onClick={() =>
-                                            updateItem(item.id, 'acabadoImagen', undefined)
-                                          }
-                                          title="Quitar imagen de acabado"
-                                          className="rounded border border-zinc-200 p-1.5 text-zinc-500 hover:bg-red-50 hover:text-red-700 cursor-pointer"
-                                        >
-                                          <X className="h-3.5 w-3.5" />
-                                        </button>
-                                      </div>
-                                    ) : (
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          finishImageInputRefs.current[item.id]?.click()
-                                        }
-                                        title="Subir miniatura de acabado"
-                                        className="inline-flex shrink-0 items-center gap-1 rounded-md border border-zinc-300 bg-white px-2.5 py-2 text-[11px] font-medium text-zinc-700 hover:bg-zinc-50 cursor-pointer dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
-                                      >
-                                        <ImagePlus className="h-3.5 w-3.5" aria-hidden="true" />
-                                        <span>Muestra</span>
-                                      </button>
-                                    )}
-                                  </div>
-                                </div>
-                              )}
-                            </div>
-
-                            <div className="grid grid-cols-1 gap-4 md:grid-cols-12">
-                              {/* Producto / Espacio / Código */}
-                              <div
-                                data-undo-target={`item.${item.id}.producto`}
-                                className={`md:col-span-5 scroll-mt-36 ${undoFlashClass(`item.${item.id}.producto`)}`}
-                              >
-                                <label className={labelClass}>
-                                  {isCielos
-                                    ? 'Espacio'
-                                    : proformaType === 'griferia'
-                                      ? 'Código Producto'
-                                      : 'Producto'}
-                                </label>
-                                {isProductoMerged ? (
-                                  <div className="relative flex items-center justify-between gap-2 rounded-md border border-[#DCDAD3] bg-zinc-100 px-3 py-2 text-xs text-zinc-500 select-none dark:border-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-400">
-                                    <span className="truncate italic">
-                                      {item.producto || 'Celda combinada'}
-                                    </span>
-                                    <span className="inline-flex items-center gap-1 rounded border border-zinc-300 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-zinc-700 shrink-0 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-200">
-                                      <Lock className="h-2.5 w-2.5 text-[#8C5A32] dark:text-amber-400" aria-hidden="true" />
-                                      <span>Unido a línea {formatAnchorNum('producto')}</span>
-                                    </span>
-                                  </div>
-                                ) : (
-                                  <input
-                                    type="text"
-                                    aria-label={`Producto fila ${idx + 1}`}
-                                    placeholder={
-                                      isCielos
-                                        ? 'Ej. Sala Principal / Cocina'
-                                        : proformaType === 'griferia'
-                                          ? 'Ej. K-22020-CP'
-                                          : proformaType === 'puertas'
-                                            ? 'Ej. Puerta Principal Pivotante'
-                                            : proformaType === 'accesorios_otros'
-                                              ? 'Ej. Espejo LED / Accesorio'
-                                              : 'Ej. COCINA N1'
-                                    }
-                                    value={item.producto}
-                                    onChange={(e) =>
-                                      updateItem(item.id, 'producto', e.target.value)
-                                    }
-                                    className={`${inputClass} font-semibold`}
-                                  />
-                                )}
-                              </div>
-
-                              {/* Descripción / Acabado */}
-                              <div
-                                data-undo-target={`item.${item.id}.descripcion`}
-                                className={`md:col-span-7 scroll-mt-36 ${undoFlashClass(`item.${item.id}.descripcion`)}`}
-                              >
-                                <label className={labelClass}>
-                                  {isCielos ? 'Acabado' : 'Descripción'}
-                                </label>
-                                {isDescMerged ? (
-                                  <div className="relative flex min-h-[70px] items-center justify-between gap-2 rounded-md border border-[#DCDAD3] bg-zinc-100 px-3 py-2 text-xs text-zinc-500 select-none dark:border-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-400">
-                                    <span className="line-clamp-2 italic">
-                                      {item.descripcion || 'Descripción combinada con la fila superior'}
-                                    </span>
-                                    <span className="inline-flex items-center gap-1 rounded border border-zinc-300 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-zinc-700 shrink-0 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-200">
-                                      <Lock className="h-2.5 w-2.5 text-[#8C5A32] dark:text-amber-400" aria-hidden="true" />
-                                      <span>Unido a línea {formatAnchorNum('descripcion')}</span>
-                                    </span>
-                                  </div>
-                                ) : (
-                                  <textarea
-                                    rows={3}
-                                    aria-label={`Descripción fila ${idx + 1}`}
-                                    placeholder={
-                                      isCielos
-                                        ? 'Tipo de piso o cielo, formato, tono, acabado, zócalo...'
-                                        : proformaType === 'puertas'
-                                          ? 'Medidas, espesor, núcleo, chapa/acabado, marco, herrajes...'
-                                          : proformaType === 'griferia'
-                                            ? 'Marca, línea, acabado, especificaciones técnicas...'
-                                            : proformaType === 'accesorios_otros'
-                                              ? 'Marca, medidas, acabado, especificaciones...'
-                                              : 'Detalle constructivo, acabados, herrajes, módulos...'
-                                    }
-                                    value={item.descripcion}
-                                    onChange={(e) =>
-                                      updateItem(item.id, 'descripcion', e.target.value)
-                                    }
-                                    className={`${inputClass} resize-y text-xs leading-relaxed`}
-                                  />
-                                )}
-                              </div>
-                            </div>
-
-                            {/* Unidad (bloqueada por defecto con candado sobrepuesto), Cantidad, Valor Unitario y Valor Total */}
-                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                              {/* Unidad */}
-                              <div>
-                                <div className="mb-1.5 flex items-center justify-between gap-1">
-                                  <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400">
-                                    Unidad
-                                  </label>
-                                  {!isCantidadMerged && isUnitUnlocked && (
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        setUnlockedUnitIds((prev) => ({
-                                          ...prev,
-                                          [item.id]: false,
-                                        }))
-                                      }
-                                      title="Volver a bloquear unidad"
-                                      className="inline-flex items-center gap-0.5 text-[10px] font-medium text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 cursor-pointer"
-                                    >
-                                      <Unlock className="h-2.5 w-2.5" aria-hidden="true" />
-                                      <span>Bloquear</span>
-                                    </button>
-                                  )}
-                                </div>
-
-                                {isCantidadMerged ? (
-                                  <div className="flex items-center justify-between gap-1.5 rounded-md border border-[#DCDAD3] bg-zinc-100 px-2.5 py-2 text-xs text-zinc-500 select-none dark:border-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-400">
-                                    <span className="truncate font-mono">{unitLabel}</span>
-                                    <span className="inline-flex items-center gap-1 rounded border border-zinc-300 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-zinc-700 shrink-0 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-200">
-                                      <Lock className="h-2.5 w-2.5 text-[#8C5A32] dark:text-amber-400" aria-hidden="true" />
-                                      <span>Unido {formatAnchorNum('cantidad')}</span>
-                                    </span>
-                                  </div>
-                                ) : isUnitUnlocked ? (
-                                  <input
-                                    type="text"
-                                    aria-label={`Unidad fila ${idx + 1}`}
-                                    placeholder={isCielos ? 'm²' : 'und(s)'}
-                                    value={item.unidad}
-                                    onChange={(e) =>
-                                      updateItem(item.id, 'unidad', e.target.value)
-                                    }
-                                    className={inputClass}
-                                  />
-                                ) : (
-                                  <div className="relative">
-                                    <input
-                                      type="text"
-                                      disabled
-                                      readOnly
-                                      aria-label={`Unidad bloqueada fila ${idx + 1}`}
-                                      value={unitLabel}
-                                      className="w-full rounded-md border border-[#DCDAD3] bg-zinc-100 px-3 py-2 pr-10 text-sm text-zinc-500 select-none dark:border-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-400"
-                                    />
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        setUnlockedUnitIds((prev) => ({
-                                          ...prev,
-                                          [item.id]: true,
-                                        }))
-                                      }
-                                      title="Unidad bloqueada por defecto. Clic para desbloquear y editar."
-                                      aria-label={`Desbloquear unidad de fila ${idx + 1}`}
-                                      className="absolute inset-0 flex items-center justify-end rounded-md bg-zinc-200/20 px-2 transition-colors hover:bg-zinc-200/45 dark:bg-zinc-900/25 dark:hover:bg-zinc-800/50 cursor-pointer"
-                                    >
-                                      <span className="inline-flex items-center gap-1 rounded border border-[#DCDAD3] bg-white/95 px-1.5 py-0.5 text-[10px] font-medium text-zinc-700 shadow-2xs dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200">
-                                        <Lock className="h-3 w-3 text-[#8C5A32] dark:text-amber-400" aria-hidden="true" />
-                                      </span>
-                                    </button>
-                                  </div>
-                                )}
-                              </div>
-
-                              {/* Cantidad (siempre libre y editable por defecto; solo bloqueada si está unida hacia arriba) */}
-                              <div
-                                data-undo-target={`item.${item.id}.cantidad`}
-                                className={`scroll-mt-36 ${undoFlashClass(`item.${item.id}.cantidad`)}`}
-                              >
-                                <label className={labelClass}>Cantidad</label>
-                                {isCantidadMerged ? (
-                                  <div className="flex items-center justify-between gap-1.5 rounded-md border border-[#DCDAD3] bg-zinc-100 px-2.5 py-2 text-xs text-zinc-500 select-none dark:border-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-400">
-                                    <span className="font-mono">—</span>
-                                    <span className="inline-flex items-center gap-1 rounded border border-zinc-300 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-zinc-700 shrink-0 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-200">
-                                      <Lock className="h-2.5 w-2.5 text-[#8C5A32] dark:text-amber-400" aria-hidden="true" />
-                                      <span>Unido a línea {formatAnchorNum('cantidad')}</span>
-                                    </span>
-                                  </div>
-                                ) : (
-                                  <input
-                                    type="number"
-                                    aria-label={`Cantidad fila ${idx + 1}`}
-                                    min={0}
-                                    step="any"
-                                    value={item.cantidad}
-                                    onChange={(e) => {
-                                      const val = parseFloat(e.target.value);
-                                      updateItemPricing(
-                                        item.id,
-                                        'cantidad',
-                                        Number.isNaN(val) ? 0 : Math.max(0, val),
-                                        isCielos
-                                      );
-                                    }}
-                                    className={`${inputClass} font-mono tabular-nums`}
-                                  />
-                                )}
-                              </div>
-
-                              {/* Valor Unitario */}
-                              <div>
-                                <label className={labelClass}>Valor Unitario</label>
-                                {isValorMerged || isCantidadMerged ? (
-                                  <div className="flex items-center justify-between gap-1.5 rounded-md border border-[#DCDAD3] bg-zinc-100 px-2.5 py-2 text-xs text-zinc-500 select-none dark:border-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-400">
-                                    <span className="font-mono">—</span>
-                                    <span className="inline-flex items-center gap-1 rounded border border-zinc-300 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-zinc-700 shrink-0 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-200">
-                                      <Lock className="h-2.5 w-2.5 text-[#8C5A32] dark:text-amber-400" aria-hidden="true" />
-                                      <span>
-                                        Unido a línea{' '}
-                                        {isValorMerged
-                                          ? formatAnchorNum('valor')
-                                          : formatAnchorNum('cantidad')}
-                                      </span>
-                                    </span>
-                                  </div>
-                                ) : (
-                                  <input
-                                    type="number"
-                                    aria-label={`Valor unitario fila ${idx + 1}`}
-                                    min={0}
-                                    step="0.01"
-                                    value={getEffectiveUnitPrice(item)}
-                                    onChange={(e) => {
-                                      const val = parseFloat(e.target.value);
-                                      updateItemPricing(
-                                        item.id,
-                                        'valorUnitario',
-                                        Number.isNaN(val) ? 0 : Math.max(0, val),
-                                        isCielos
-                                      );
-                                    }}
-                                    className={`${inputClass} font-mono text-right tabular-nums`}
-                                  />
-                                )}
-                              </div>
-
-                              {/* Valor Total */}
-                              <div
-                                data-undo-target={`item.${item.id}.valor`}
-                                className={`scroll-mt-36 ${undoFlashClass(`item.${item.id}.valor`)}`}
-                              >
-                                <label className={labelClass}>
-                                  Valor ({getCurrencyCode(data.clientProject.moneda)})
-                                </label>
-                                {isValorMerged ? (
-                                  <div className="flex items-center justify-between gap-1.5 rounded-md border border-[#DCDAD3] bg-zinc-100 px-2.5 py-2 text-xs text-zinc-500 select-none dark:border-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-400">
-                                    <span className="font-mono">No suma</span>
-                                    <span className="inline-flex items-center gap-1 rounded border border-zinc-300 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-zinc-700 shrink-0 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-200">
-                                      <Lock className="h-2.5 w-2.5 text-[#8C5A32] dark:text-amber-400" aria-hidden="true" />
-                                      <span>Unido a línea {formatAnchorNum('valor')}</span>
-                                    </span>
-                                  </div>
-                                ) : (
-                                  <input
-                                    type="number"
-                                    aria-label={`Valor total fila ${idx + 1}`}
-                                    min={0}
-                                    step="0.01"
-                                    value={item.valor}
-                                    onChange={(e) => {
-                                      const val = parseFloat(e.target.value);
-                                      updateItemPricing(
-                                        item.id,
-                                        'valor',
-                                        Number.isNaN(val) ? 0 : Math.max(0, val),
-                                        isCielos
-                                      );
-                                    }}
-                                    className={`${inputClass} font-mono text-right font-semibold tabular-nums`}
-                                  />
-                                )}
-                              </div>
-                            </div>
-
-                            {/* Imagen del producto (condicional) */}
-                            {showProductImageColumn && (
+                            <div className="flex flex-col gap-4 sm:flex-row">
+                              {/* Columna izquierda: imagen compacta del producto */}
                               <div
                                 data-undo-target={`item.${item.id}.imagen`}
-                                className={`border-t border-[#ECEAE3] pt-3 scroll-mt-36 dark:border-zinc-800 ${undoFlashClass(`item.${item.id}.imagen`)}`}
+                                className={`flex w-full shrink-0 flex-col items-center gap-1.5 sm:w-[116px] scroll-mt-36 ${undoFlashClass(`item.${item.id}.imagen`)}`}
                               >
-                                <label className={labelClass}>
-                                  Imagen de referencia del producto
-                                </label>
-                                <input
-                                  ref={(el) => {
-                                    itemImageFileInputRefs.current[item.id] = el;
-                                  }}
-                                  type="file"
-                                  multiple
-                                  accept={ACCEPTED_LOGO_INPUT}
-                                  onChange={(e) => {
-                                    const fileList = e.target.files
-                                      ? Array.from(e.target.files)
-                                      : [];
-                                    e.target.value = '';
-                                    if (fileList.length > 0) {
-                                      handleItemImageUpload(item.id, fileList);
-                                    }
-                                  }}
-                                  className="hidden"
-                                  aria-label={`Subir imágenes para ${item.producto || 'ítem'}`}
-                                />
-                                {isImagenMerged ? (
-                                  <div className="flex items-center justify-between gap-2 rounded-md border border-[#DCDAD3] bg-zinc-100 px-3 py-2 text-xs text-zinc-500 select-none dark:border-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-400">
-                                    <span>Imagen compartida desde la fila superior</span>
-                                    <span className="inline-flex items-center gap-1 rounded border border-zinc-300 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-zinc-700 shrink-0 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-200">
-                                      <Lock className="h-2.5 w-2.5 text-[#8C5A32] dark:text-amber-400" aria-hidden="true" />
-                                      <span>Unido a línea {formatAnchorNum('imagen')}</span>
-                                    </span>
+                                {!showProductImageColumn ? (
+                                  <div
+                                    title="Activa 'Columna Imagen' para habilitar la imagen del producto"
+                                    className="flex h-[108px] w-full flex-col items-center justify-center gap-1 rounded-md border border-dashed border-[#E5E7EB] bg-[#F3F4F6] text-[#5F6368] opacity-65 select-none dark:border-zinc-700 dark:bg-zinc-800/60"
+                                  >
+                                    <Lock className="h-4 w-4" aria-hidden="true" />
+                                    <span className="text-[10px]">Imagen</span>
+                                  </div>
+                                ) : isImagenMerged ? (
+                                  <div className="flex h-[108px] w-full flex-col items-center justify-center gap-1 rounded-md border border-[#E5E7EB] bg-[#F3F4F6] px-2 text-center text-[10px] text-[#5F6368] select-none dark:border-zinc-700 dark:bg-zinc-800/60">
+                                    <Lock className="h-3.5 w-3.5 text-[#3F4D36] dark:text-[#9AB089]" aria-hidden="true" />
+                                    <span>Unido línea {formatAnchorNum('imagen')}</span>
                                   </div>
                                 ) : (
-                                  <div className="space-y-2">
-                                    {itemImages.length > 0 && (
-                                      <div
-                                        className={
-                                          imageLayout === 'vertical'
-                                            ? 'flex flex-col items-start gap-2 rounded-md border border-[#EFECE6] bg-white p-2 dark:border-zinc-800 dark:bg-zinc-950/50'
-                                            : 'flex flex-wrap items-center gap-2 rounded-md border border-[#EFECE6] bg-white p-2 dark:border-zinc-800 dark:bg-zinc-950/50'
-                                        }
-                                      >
-                                        {itemImages.map((imgSrc, imgIdx) => (
-                                          <div
-                                            key={`${item.id}-img-${imgIdx}`}
-                                            className="flex items-center gap-1.5 rounded border border-[#DCDAD3] bg-white p-1.5 dark:border-zinc-700"
+                                  <>
+                                    <div className="relative flex h-[108px] w-full items-center justify-center overflow-hidden rounded-md border border-[#E5E7EB] bg-white p-1.5 dark:border-zinc-700 dark:bg-zinc-950/60">
+                                      {itemImages.length > 0 ? (
+                                        <>
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              pendingReplaceImageIdxRef.current[item.id] = 0;
+                                              itemImageFileInputRefs.current[item.id]?.click();
+                                            }}
+                                            title="Clic para reemplazar la imagen"
+                                            className="flex h-full w-full items-center justify-center cursor-pointer"
                                           >
-                                            <button
-                                              type="button"
-                                              onClick={() => {
-                                                pendingReplaceImageIdxRef.current[item.id] = imgIdx;
-                                                itemImageFileInputRefs.current[item.id]?.click();
-                                              }}
-                                              title={`Reemplazar imagen #${imgIdx + 1}`}
-                                              className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded bg-white hover:ring-1 hover:ring-[#8C5A32] cursor-pointer"
-                                            >
-                                              <ResilientImage
-                                                src={imgSrc}
-                                                alt={`${item.producto || 'Producto'} (${imgIdx + 1})`}
-                                                className="max-h-11 max-w-11 object-contain"
-                                                fallback={
-                                                  <div className="flex h-full w-full items-center justify-center rounded bg-[#e5e7eb] px-0.5 text-[8px] font-medium text-zinc-600 text-center leading-tight">
-                                                    Sin vista
-                                                  </div>
-                                                }
-                                              />
-                                            </button>
-                                            <button
-                                              type="button"
-                                              onClick={() => removeItemImageAt(item.id, imgIdx)}
-                                              title="Eliminar esta imagen"
-                                              aria-label={`Eliminar imagen ${imgIdx + 1}`}
-                                              className="rounded p-1 text-zinc-400 hover:bg-red-50 hover:text-red-700 cursor-pointer"
-                                            >
-                                              <X className="h-3.5 w-3.5" />
-                                            </button>
-                                          </div>
-                                        ))}
-                                      </div>
-                                    )}
+                                            <ResilientImage
+                                              src={itemImages[0]}
+                                              alt={item.producto || 'Producto'}
+                                              className="max-h-full max-w-full object-contain"
+                                              fallback={
+                                                <span className="text-[10px] text-[#5F6368]">
+                                                  Sin vista
+                                                </span>
+                                              }
+                                            />
+                                          </button>
+                                          {itemImages.length > 1 && (
+                                            <span className="absolute bottom-1 left-1 rounded bg-[#171717]/80 px-1.5 py-0.5 text-[9.5px] font-medium text-white tabular-nums">
+                                              +{itemImages.length - 1}
+                                            </span>
+                                          )}
+                                          <button
+                                            type="button"
+                                            onClick={() => removeItemImageAt(item.id, 0)}
+                                            title="Quitar imagen"
+                                            aria-label="Quitar imagen"
+                                            className="absolute right-1 top-1 rounded bg-white/90 p-0.5 text-[#5F6368] hover:bg-red-50 hover:text-[#B42318] cursor-pointer"
+                                          >
+                                            <X className="h-3 w-3" />
+                                          </button>
+                                        </>
+                                      ) : (
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            pendingReplaceImageIdxRef.current[item.id] = null;
+                                            itemImageFileInputRefs.current[item.id]?.click();
+                                          }}
+                                          className="flex h-full w-full flex-col items-center justify-center gap-1 text-[#5F6368] hover:text-[#171717] cursor-pointer"
+                                        >
+                                          <ImagePlus className="h-5 w-5" aria-hidden="true" />
+                                          <span className="text-[10px]">Sin imagen</span>
+                                        </button>
+                                      )}
+                                    </div>
 
-                                    <div className="flex flex-wrap items-center gap-2">
+                                    <div className="flex items-center justify-center gap-1.5 text-[11px] font-medium text-[#5F6368]">
                                       <button
                                         type="button"
                                         onClick={() => {
                                           pendingReplaceImageIdxRef.current[item.id] = null;
                                           itemImageFileInputRefs.current[item.id]?.click();
                                         }}
-                                        className="inline-flex items-center gap-1 rounded-md border border-[#DCDAD3] bg-white px-2.5 py-1.5 text-xs font-semibold text-zinc-800 hover:border-[#8C5A32]/50 hover:bg-[#FAF9F6] dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
+                                        className="hover:text-[#3F4D36] cursor-pointer"
                                       >
-                                        <Plus className="h-3.5 w-3.5 text-[#8C5A32] dark:text-amber-400" aria-hidden="true" />
-                                        <span>{itemImages.length > 0 ? 'Agregar imagen' : 'Subir imagen'}</span>
+                                        Subir
                                       </button>
+                                      <span aria-hidden="true">·</span>
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setOpenItemUrlInputIds((prev) => ({
+                                            ...prev,
+                                            [item.id]: !prev[item.id],
+                                          }))
+                                        }
+                                        className="hover:text-[#3F4D36] cursor-pointer"
+                                      >
+                                        URL
+                                      </button>
+                                    </div>
 
-                                      {itemImages.length > 1 && (
-                                        <div
-                                          role="group"
-                                          aria-label="Disposición de múltiples imágenes"
-                                          className="inline-flex items-center rounded border border-[#DCDAD3] bg-[#FAF9F6] p-0.5 dark:border-zinc-700 dark:bg-zinc-800"
+                                    {itemImages.length > 1 && (
+                                      <div className="inline-flex items-center rounded border border-[#E5E7EB] bg-[#F3F4F6] p-0.5 dark:border-zinc-700 dark:bg-zinc-800">
+                                        <button
+                                          type="button"
+                                          onClick={() => updateItem(item.id, 'imagenLayout', 'horizontal')}
+                                          title="Horizontal"
+                                          className={`rounded px-1.5 py-0.5 cursor-pointer ${
+                                            imageLayout === 'horizontal'
+                                              ? 'bg-[#3F4D36] text-white'
+                                              : 'text-[#5F6368]'
+                                          }`}
                                         >
-                                          <button
-                                            type="button"
-                                            onClick={() =>
-                                              updateItem(item.id, 'imagenLayout', 'horizontal')
-                                            }
-                                            title="Horizontal (Al lado)"
-                                            className={`rounded px-2 py-1 text-[11px] font-semibold cursor-pointer ${
-                                              imageLayout === 'horizontal'
-                                                ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
-                                                : 'text-zinc-600 dark:text-zinc-300'
-                                            }`}
-                                          >
-                                            <Columns2 className="h-3 w-3" aria-hidden="true" />
-                                          </button>
-                                          <button
-                                            type="button"
-                                            onClick={() =>
-                                              updateItem(item.id, 'imagenLayout', 'vertical')
-                                            }
-                                            title="Vertical (Abajo)"
-                                            className={`rounded px-2 py-1 text-[11px] font-semibold cursor-pointer ${
-                                              imageLayout === 'vertical'
-                                                ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
-                                                : 'text-zinc-600 dark:text-zinc-300'
-                                            }`}
-                                          >
-                                            <Rows2 className="h-3 w-3" aria-hidden="true" />
-                                          </button>
-                                        </div>
-                                      )}
+                                          <Columns2 className="h-3 w-3" aria-hidden="true" />
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => updateItem(item.id, 'imagenLayout', 'vertical')}
+                                          title="Vertical"
+                                          className={`rounded px-1.5 py-0.5 cursor-pointer ${
+                                            imageLayout === 'vertical'
+                                              ? 'bg-[#3F4D36] text-white'
+                                              : 'text-[#5F6368]'
+                                          }`}
+                                        >
+                                          <Rows2 className="h-3 w-3" aria-hidden="true" />
+                                        </button>
+                                      </div>
+                                    )}
 
-                                      <div className="flex min-w-[200px] flex-1 items-center gap-1.5">
+                                    {openItemUrlInputIds[item.id] && (
+                                      <div className="flex w-full flex-col gap-1">
                                         <input
                                           type="url"
-                                          aria-label={`URL de imagen adicional para ${item.producto || 'ítem'}`}
-                                          placeholder="Pegar URL de imagen o enlace de Google Drive..."
+                                          aria-label={`URL de imagen para ${item.producto || 'ítem'}`}
+                                          placeholder="URL..."
                                           value={itemImageUrlInputs[item.id] ?? ''}
                                           onChange={(e) => {
                                             const val = e.target.value;
@@ -5602,54 +5139,318 @@ export function EditorPanel({
                                               handleLoadItemImageUrl(item.id);
                                             }
                                           }}
-                                          className="min-w-0 flex-1 rounded-md border border-[#DCDAD3] bg-white px-2.5 py-1.5 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                                          className="w-full rounded border border-[#E5E7EB] bg-white px-2 py-1 text-[11px] text-[#171717] focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                                         />
                                         <button
                                           type="button"
                                           disabled={Boolean(itemImageLoading[item.id])}
                                           onClick={() => handleLoadItemImageUrl(item.id)}
-                                          title="Agregar imagen desde URL"
-                                          className="rounded-md border border-[#DCDAD3] bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 disabled:opacity-50 cursor-pointer"
+                                          className="w-full rounded bg-[#3F4D36] py-1 text-[10.5px] font-medium text-white disabled:opacity-50 cursor-pointer"
                                         >
-                                          {itemImageLoading[item.id] ? (
-                                            <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                                          ) : (
-                                            'Aplicar URL'
-                                          )}
+                                          {itemImageLoading[item.id] ? 'Cargando...' : 'Aplicar'}
                                         </button>
                                       </div>
-
-                                      {itemImages.length > 0 && (
-                                        <button
-                                          type="button"
-                                          onClick={() => {
-                                            applyItemImagesChange(item.id, () => []);
-                                            setItemImageUrlInputs((prev) => ({
-                                              ...prev,
-                                              [item.id]: '',
-                                            }));
-                                            setItemImageErrors((prev) => ({
-                                              ...prev,
-                                              [item.id]: null,
-                                            }));
-                                          }}
-                                          title="Quitar todas las imágenes"
-                                          className="rounded p-1.5 text-zinc-400 hover:bg-red-50 hover:text-red-700 dark:hover:bg-red-950/60 dark:hover:text-red-300 cursor-pointer"
-                                        >
-                                          <Trash2 className="h-3.5 w-3.5" />
-                                        </button>
-                                      )}
-                                    </div>
+                                    )}
 
                                     {itemImageErrors[item.id] && (
-                                      <p className="rounded border border-amber-300 bg-amber-50 px-2 py-1 text-[11px] text-amber-900 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200">
+                                      <p className="w-full rounded border border-[#B42318]/30 bg-red-50 px-1.5 py-1 text-[10px] text-[#B42318]">
                                         {itemImageErrors[item.id]}
                                       </p>
                                     )}
-                                  </div>
+                                  </>
                                 )}
                               </div>
-                            )}
+
+                              {/* Columna derecha: campos en 3 filas ordenadas */}
+                              <div className="min-w-0 flex-1 space-y-3">
+                                {/* Fila 1: Espacio | Producto | Acabado (muestra bloqueada si !showAcabadoColumn) */}
+                                <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
+                                  <div className="md:col-span-3">
+                                    <label className={labelClass}>Espacio</label>
+                                    <input
+                                      type="text"
+                                      list="olmo-space-suggestions"
+                                      aria-label={`Espacio fila ${idx + 1}`}
+                                      placeholder="Ej. KITCHEN"
+                                      value={item.espacio ?? ''}
+                                      onChange={(e) =>
+                                        updateItem(item.id, 'espacio', e.target.value)
+                                      }
+                                      className={inputClass}
+                                    />
+                                  </div>
+
+                                  <div
+                                    data-undo-target={`item.${item.id}.producto`}
+                                    className={`md:col-span-4 scroll-mt-36 ${undoFlashClass(`item.${item.id}.producto`)}`}
+                                  >
+                                    <label className={labelClass}>
+                                      {isCielos
+                                        ? 'Ambiente'
+                                        : proformaType === 'griferia'
+                                          ? 'Código'
+                                          : 'Producto'}
+                                    </label>
+                                    {isProductoMerged ? (
+                                      <div className="flex items-center justify-between gap-2 rounded-md border border-[#E5E7EB] bg-[#F3F4F6] px-2.5 py-2 text-xs text-[#5F6368] select-none dark:border-zinc-700 dark:bg-zinc-800/80">
+                                        <span className="truncate italic">
+                                          {item.producto || 'Celda combinada'}
+                                        </span>
+                                        <Lock className="h-3 w-3 shrink-0 text-[#3F4D36] dark:text-[#9AB089]" aria-hidden="true" />
+                                      </div>
+                                    ) : (
+                                      <input
+                                        type="text"
+                                        aria-label={`Producto fila ${idx + 1}`}
+                                        placeholder={
+                                          isCielos
+                                            ? 'Sala / Cocina'
+                                            : proformaType === 'griferia'
+                                              ? 'Ej. K-22020-CP'
+                                              : 'Producto'
+                                        }
+                                        value={item.producto}
+                                        onChange={(e) =>
+                                          updateItem(item.id, 'producto', e.target.value)
+                                        }
+                                        className={`${inputClass} font-semibold`}
+                                      />
+                                    )}
+                                  </div>
+
+                                  <div className="md:col-span-5">
+                                    <label className={labelClass}>Acabado</label>
+                                    <div className="flex items-center gap-1.5">
+                                      <input
+                                        type="text"
+                                        aria-label={`Acabado fila ${idx + 1}`}
+                                        placeholder="Ej. Satin Nickel"
+                                        value={item.acabado ?? ''}
+                                        onChange={(e) =>
+                                          updateItem(item.id, 'acabado', e.target.value)
+                                        }
+                                        className={`${inputClass} flex-1 min-w-0`}
+                                      />
+                                      {!showAcabadoColumn ? (
+                                        <div
+                                          title="Activa 'Columna Acabado' para habilitar la muestra"
+                                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-dashed border-[#E5E7EB] bg-[#F3F4F6] text-[#5F6368] opacity-60 select-none dark:border-zinc-700 dark:bg-zinc-800/60"
+                                        >
+                                          <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+                                        </div>
+                                      ) : item.acabadoImagen ? (
+                                        <div className="flex items-center gap-1 shrink-0">
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              finishImageInputRefs.current[item.id]?.click()
+                                            }
+                                            title="Cambiar muestra de acabado"
+                                            className="h-9 w-9 overflow-hidden rounded-md border border-[#E5E7EB] bg-white cursor-pointer"
+                                          >
+                                            <img
+                                              src={item.acabadoImagen}
+                                              alt={item.acabado || 'Acabado'}
+                                              className="h-full w-full object-cover"
+                                            />
+                                          </button>
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              updateItem(item.id, 'acabadoImagen', undefined)
+                                            }
+                                            title="Quitar muestra"
+                                            className="rounded border border-[#E5E7EB] p-1 text-[#5F6368] hover:bg-red-50 hover:text-[#B42318] cursor-pointer"
+                                          >
+                                            <X className="h-3 w-3" />
+                                          </button>
+                                        </div>
+                                      ) : (
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            finishImageInputRefs.current[item.id]?.click()
+                                          }
+                                          title="Subir muestra de acabado"
+                                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-[#E5E7EB] bg-white text-[#5F6368] hover:bg-[#F3F4F6] hover:text-[#171717] cursor-pointer dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
+                                        >
+                                          <ImagePlus className="h-4 w-4" aria-hidden="true" />
+                                        </button>
+                                      )}
+                                    </div>
+                                  </div>
+                                </div>
+
+                                {/* Fila 2: Descripción */}
+                                <div
+                                  data-undo-target={`item.${item.id}.descripcion`}
+                                  className={`scroll-mt-36 ${undoFlashClass(`item.${item.id}.descripcion`)}`}
+                                >
+                                  <label className={labelClass}>
+                                    {isCielos ? 'Acabado / Detalle' : 'Descripción'}
+                                  </label>
+                                  {isDescMerged ? (
+                                    <div className="flex min-h-[60px] items-center justify-between gap-2 rounded-md border border-[#E5E7EB] bg-[#F3F4F6] px-3 py-2 text-xs text-[#5F6368] select-none dark:border-zinc-700 dark:bg-zinc-800/80">
+                                      <span className="line-clamp-2 italic">
+                                        {item.descripcion || 'Descripción combinada con la fila superior'}
+                                      </span>
+                                      <Lock className="h-3 w-3 shrink-0 text-[#3F4D36] dark:text-[#9AB089]" aria-hidden="true" />
+                                    </div>
+                                  ) : (
+                                    <textarea
+                                      rows={2}
+                                      aria-label={`Descripción fila ${idx + 1}`}
+                                      placeholder="Detalle, especificaciones, medidas..."
+                                      value={item.descripcion}
+                                      onChange={(e) =>
+                                        updateItem(item.id, 'descripcion', e.target.value)
+                                      }
+                                      className={`${inputClass} resize-y text-xs leading-relaxed`}
+                                    />
+                                  )}
+                                </div>
+
+                                {/* Fila 3: Cantidad | Precio unitario | Total */}
+                                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                                  <div
+                                    data-undo-target={`item.${item.id}.cantidad`}
+                                    className={`scroll-mt-36 ${undoFlashClass(`item.${item.id}.cantidad`)}`}
+                                  >
+                                    <div className="mb-1.5 flex items-center justify-between gap-1">
+                                      <label className="text-xs font-medium text-[#5F6368] dark:text-zinc-400">
+                                        Cantidad
+                                      </label>
+                                      {!isCantidadMerged && (
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            setUnlockedUnitIds((prev) => ({
+                                              ...prev,
+                                              [item.id]: !prev[item.id],
+                                            }))
+                                          }
+                                          title={
+                                            isUnitUnlocked
+                                              ? 'Bloquear unidad'
+                                              : 'Editar unidad'
+                                          }
+                                          className="inline-flex items-center gap-0.5 text-[10px] text-[#5F6368] hover:text-[#171717] cursor-pointer"
+                                        >
+                                          {isUnitUnlocked ? (
+                                            <Unlock className="h-2.5 w-2.5" aria-hidden="true" />
+                                          ) : (
+                                            <Lock className="h-2.5 w-2.5" aria-hidden="true" />
+                                          )}
+                                          <span>{unitLabel}</span>
+                                        </button>
+                                      )}
+                                    </div>
+                                    {isCantidadMerged ? (
+                                      <div className="flex items-center justify-between gap-1.5 rounded-md border border-[#E5E7EB] bg-[#F3F4F6] px-2.5 py-2 text-xs text-[#5F6368] select-none dark:border-zinc-700 dark:bg-zinc-800/80">
+                                        <span>—</span>
+                                        <span className="inline-flex items-center gap-1 text-[10px] font-medium">
+                                          <Lock className="h-2.5 w-2.5 text-[#3F4D36] dark:text-[#9AB089]" aria-hidden="true" />
+                                          <span>Unido {formatAnchorNum('cantidad')}</span>
+                                        </span>
+                                      </div>
+                                    ) : (
+                                      <div className="flex items-center gap-1.5">
+                                        <input
+                                          type="number"
+                                          aria-label={`Cantidad fila ${idx + 1}`}
+                                          min={0}
+                                          step="any"
+                                          value={item.cantidad}
+                                          onChange={(e) => {
+                                            const val = parseFloat(e.target.value);
+                                            updateItemPricing(
+                                              item.id,
+                                              'cantidad',
+                                              Number.isNaN(val) ? 0 : Math.max(0, val),
+                                              isCielos
+                                            );
+                                          }}
+                                          className={`${inputClass} tabular-nums flex-1 min-w-0`}
+                                        />
+                                        {isUnitUnlocked && (
+                                          <input
+                                            type="text"
+                                            aria-label={`Unidad fila ${idx + 1}`}
+                                            placeholder={isCielos ? 'm²' : 'und(s)'}
+                                            value={item.unidad}
+                                            onChange={(e) =>
+                                              updateItem(item.id, 'unidad', e.target.value)
+                                            }
+                                            className={`${inputClass} w-20 shrink-0`}
+                                          />
+                                        )}
+                                      </div>
+                                    )}
+                                  </div>
+
+                                  <div>
+                                    <label className={labelClass}>Precio unitario</label>
+                                    {isValorMerged || isCantidadMerged ? (
+                                      <div className="flex items-center justify-between gap-1.5 rounded-md border border-[#E5E7EB] bg-[#F3F4F6] px-2.5 py-2 text-xs text-[#5F6368] select-none dark:border-zinc-700 dark:bg-zinc-800/80">
+                                        <span>—</span>
+                                        <Lock className="h-2.5 w-2.5 text-[#3F4D36] dark:text-[#9AB089]" aria-hidden="true" />
+                                      </div>
+                                    ) : (
+                                      <input
+                                        type="number"
+                                        aria-label={`Valor unitario fila ${idx + 1}`}
+                                        min={0}
+                                        step="0.01"
+                                        value={getEffectiveUnitPrice(item)}
+                                        onChange={(e) => {
+                                          const val = parseFloat(e.target.value);
+                                          updateItemPricing(
+                                            item.id,
+                                            'valorUnitario',
+                                            Number.isNaN(val) ? 0 : Math.max(0, val),
+                                            isCielos
+                                          );
+                                        }}
+                                        className={`${inputClass} text-right tabular-nums`}
+                                      />
+                                    )}
+                                  </div>
+
+                                  <div
+                                    data-undo-target={`item.${item.id}.valor`}
+                                    className={`scroll-mt-36 ${undoFlashClass(`item.${item.id}.valor`)}`}
+                                  >
+                                    <label className={labelClass}>
+                                      Total ({getCurrencyCode(data.clientProject.moneda)})
+                                    </label>
+                                    {isValorMerged ? (
+                                      <div className="flex items-center justify-between gap-1.5 rounded-md border border-[#E5E7EB] bg-[#F3F4F6] px-2.5 py-2 text-xs text-[#5F6368] select-none dark:border-zinc-700 dark:bg-zinc-800/80">
+                                        <span>No suma</span>
+                                        <Lock className="h-2.5 w-2.5 text-[#3F4D36] dark:text-[#9AB089]" aria-hidden="true" />
+                                      </div>
+                                    ) : (
+                                      <input
+                                        type="number"
+                                        aria-label={`Valor total fila ${idx + 1}`}
+                                        min={0}
+                                        step="0.01"
+                                        value={item.valor}
+                                        onChange={(e) => {
+                                          const val = parseFloat(e.target.value);
+                                          updateItemPricing(
+                                            item.id,
+                                            'valor',
+                                            Number.isNaN(val) ? 0 : Math.max(0, val),
+                                            isCielos
+                                          );
+                                        }}
+                                        className={`${inputClass} text-right font-semibold tabular-nums`}
+                                      />
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+                            </div>
                           </div>
                         )}
                       </div>
@@ -5661,7 +5462,7 @@ export function EditorPanel({
             )}
 
             {/* Resumen en tiempo real */}
-            <div className="rounded-lg border border-[#E5E4DF] bg-[#FAF9F6] p-4 dark:border-zinc-800 dark:bg-zinc-800/50">
+            <div className="rounded-lg border border-[#E5E7EB] bg-[#F3F4F6] p-4 dark:border-zinc-800 dark:bg-zinc-800/50">
               <div className="grid grid-cols-2 gap-4 text-xs sm:grid-cols-4">
                 <div>
                   <span className="block text-zinc-500 dark:text-zinc-400">
@@ -5669,13 +5470,13 @@ export function EditorPanel({
                       ? 'Total m²'
                       : 'Total de Unidades'}
                   </span>
-                  <span className="mt-1 block font-mono text-sm font-semibold text-zinc-900 dark:text-zinc-100 tabular-nums">
+                  <span className="mt-1 block text-sm font-semibold text-zinc-900 dark:text-zinc-100 tabular-nums">
                     {totals.unidadResumen}
                   </span>
                 </div>
                 <div>
                   <span className="block text-zinc-500 dark:text-zinc-400">Valor de Producto</span>
-                  <span className="mt-1 block font-mono text-sm font-semibold text-zinc-900 dark:text-zinc-100 tabular-nums">
+                  <span className="mt-1 block text-sm font-semibold text-zinc-900 dark:text-zinc-100 tabular-nums">
                     {formatMoney(totals.subtotal, data.clientProject.moneda)}
                   </span>
                 </div>
@@ -5683,7 +5484,7 @@ export function EditorPanel({
                   <span className="block text-zinc-500 dark:text-zinc-400">
                     Impuesto ({data.taxRate}%)
                   </span>
-                  <span className="mt-1 block font-mono text-sm font-semibold text-zinc-900 dark:text-zinc-100 tabular-nums">
+                  <span className="mt-1 block text-sm font-semibold text-zinc-900 dark:text-zinc-100 tabular-nums">
                     {formatMoney(totals.impuesto, data.clientProject.moneda)}
                   </span>
                 </div>
@@ -5691,10 +5492,10 @@ export function EditorPanel({
                   <span className="block text-zinc-500 dark:text-zinc-400">Total Cotizado</span>
                   <div className="mt-1 flex flex-wrap items-center gap-2">
                     <span
-                      className={`font-mono text-base font-bold tabular-nums ${
+                      className={`text-base font-bold tabular-nums ${
                         totals.total <= 0
-                          ? 'text-amber-700 dark:text-amber-400'
-                          : 'text-[#8C5A32] dark:text-amber-400'
+                          ? 'text-[#5F6368] dark:text-[#9AB089]'
+                          : 'text-[#3F4D36] dark:text-[#9AB089]'
                       }`}
                     >
                       {formatMoney(totals.total, data.clientProject.moneda)}
@@ -5702,7 +5503,7 @@ export function EditorPanel({
                     {totals.total <= 0 && (
                       <span
                         role="status"
-                        className="inline-flex items-center gap-1 rounded border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-900 dark:border-amber-700/80 dark:bg-amber-950/60 dark:text-amber-200"
+                        className="inline-flex items-center gap-1 rounded border border-[#E5E7EB] bg-[#F3F4F6] px-2 py-0.5 text-[11px] font-semibold text-[#171717] dark:border-zinc-700 dark:bg-zinc-800/80 dark:text-gray-200"
                       >
                         <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
                         <span>Total en cero o negativo</span>
@@ -5712,8 +5513,8 @@ export function EditorPanel({
                 </div>
               </div>
               {totals.total <= 0 && (
-                <div className="mt-3 flex items-center gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-800/80 dark:bg-amber-950/50 dark:text-amber-200">
-                  <AlertTriangle className="h-4 w-4 shrink-0 text-amber-700 dark:text-amber-400" aria-hidden="true" />
+                <div className="mt-3 flex items-center gap-2 rounded-md border border-[#E5E7EB] bg-[#F3F4F6] px-3 py-2 text-xs text-[#171717] dark:border-zinc-700 dark:bg-zinc-800/80 dark:text-gray-200">
+                  <AlertTriangle className="h-4 w-4 shrink-0 text-[#5F6368] dark:text-[#9AB089]" aria-hidden="true" />
                   <span>
                     Advertencia: el total general de la cotización es menor o igual a 0. Revisa las cantidades o precios antes de exportar el PDF.
                   </span>
@@ -5733,22 +5534,19 @@ export function EditorPanel({
           >
             <div className="space-y-2.5">
               <div>
-                <h2 className="font-display text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                <h2 className="font-display text-sm font-semibold text-[#171717] dark:text-zinc-100">
                   Referencias Visuales
                 </h2>
-                <p className="mt-0.5 text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
-                  Agrega tantos espacios de imagen como necesites desde tu PC o URL. Elige el tamaño por espacio (<strong className="font-medium text-zinc-700 dark:text-zinc-300">Pequeño</strong> hasta 3/fila, <strong className="font-medium text-zinc-700 dark:text-zinc-300">Mediano</strong> hasta 2/fila o <strong className="font-medium text-zinc-700 dark:text-zinc-300">Grande</strong> 1/fila) y arrastra para reordenar dentro del área de impresión.
-                </p>
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="rounded border border-[#DCDAD3] bg-[#FAF9F6] px-2 py-1 font-mono text-[11px] font-medium text-zinc-600 tabular-nums dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
+                <span className="rounded border border-[#E5E7EB] bg-[#F3F4F6] px-2 py-1 text-[11px] font-medium text-zinc-600 tabular-nums dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
                   {activeVisualRefsCount} cargada(s) · {editorVisualRefs.length} espacio(s)
                 </span>
                 <div className="flex flex-wrap items-center gap-2">
                   {renderClearSectionButton(
-                    'referencias',
-                    'Referencias Visuales',
-                    'Se limpiarán todas las imágenes, enlaces y espacios agregados en Referencias Visuales.'
+'referencias',
+'Referencias Visuales',
+'Se limpiarán todas las imágenes, enlaces y espacios agregados en Referencias Visuales.'
                   )}
                   <button
                     type="button"
@@ -5763,7 +5561,7 @@ export function EditorPanel({
             </div>
 
             {visualRefError && (
-              <div className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200">
+              <div className="rounded-md border border-[#E5E7EB] bg-[#F3F4F6] px-3 py-2 text-xs text-[#171717] dark:border-zinc-700 dark:bg-zinc-800/80 dark:text-gray-200">
                 {visualRefError}
               </div>
             )}
@@ -5779,7 +5577,7 @@ export function EditorPanel({
               aria-label="Importar imágenes desde archivo Excel (.xlsx)"
             />
 
-            <div className="rounded-lg border border-[#E5E4DF] bg-[#FAF9F6] px-3 py-2.5 space-y-2.5 dark:border-zinc-800 dark:bg-zinc-800/40">
+            <div className="rounded-lg border border-[#E5E7EB] bg-[#F3F4F6] px-3 py-2.5 space-y-2.5 dark:border-zinc-800 dark:bg-zinc-800/40">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <div className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">
@@ -5794,19 +5592,19 @@ export function EditorPanel({
                   type="button"
                   disabled={excelVisualImportLoading}
                   onClick={() => visualRefsExcelInputRef.current?.click()}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-[#DCDAD3] bg-white px-3 py-1.5 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800 whitespace-nowrap shrink-0 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-md border border-[#E5E7EB] bg-white px-3 py-1.5 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800 whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   {excelVisualImportLoading ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   ) : (
-                    <FileSpreadsheet className="h-3.5 w-3.5 text-[#8C5A32] dark:text-amber-400" />
+                    <FileSpreadsheet className="h-3.5 w-3.5 text-[#3F4D36] dark:text-[#9AB089]" />
                   )}
                   <span>Seleccionar .xlsx</span>
                 </button>
               </div>
 
               {loadedVisualExcel && (
-                <div className="rounded-md border border-[#DCDAD3] bg-white p-2.5 space-y-2.5 dark:border-zinc-700 dark:bg-zinc-900">
+                <div className="rounded-md border border-[#E5E7EB] bg-white p-2.5 space-y-2.5 dark:border-zinc-700 dark:bg-zinc-900">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
                       Archivo Excel: {loadedVisualExcel.fileName}{' '}
@@ -5879,7 +5677,7 @@ export function EditorPanel({
                         name="visual-refs-excel-strategy"
                         checked={excelImagesStrategy === 'replace'}
                         onChange={() => setExcelImagesStrategy('replace')}
-                        className="accent-[#8C5A32]"
+                        className="accent-[#3F4D36]"
                       />
                       <span className="font-medium text-zinc-700 dark:text-zinc-300">
                         Reemplazar existentes
@@ -5891,7 +5689,7 @@ export function EditorPanel({
                         name="visual-refs-excel-strategy"
                         checked={excelImagesStrategy === 'append'}
                         onChange={() => setExcelImagesStrategy('append')}
-                        className="accent-[#8C5A32]"
+                        className="accent-[#3F4D36]"
                       />
                       <span className="font-medium text-zinc-700 dark:text-zinc-300">
                         Añadir a existentes
@@ -5905,7 +5703,7 @@ export function EditorPanel({
                 <p
                   className={`rounded border px-2.5 py-1.5 text-[11px] ${
                     excelVisualImportStatus.isError
-                      ? 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200'
+                      ? 'border-[#E5E7EB] bg-[#F3F4F6] text-[#171717] dark:border-zinc-700 dark:bg-zinc-800/80 dark:text-gray-200'
                       : 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200'
                   }`}
                 >
@@ -5915,7 +5713,7 @@ export function EditorPanel({
             </div>
 
             {editorVisualRefs.length === 0 ? (
-              <div className="rounded-lg border border-dashed border-[#DCDAD3] bg-[#FAF9F6] px-4 py-8 text-center dark:border-zinc-700 dark:bg-zinc-800/40">
+              <div className="rounded-lg border border-dashed border-[#E5E7EB] bg-[#F3F4F6] px-4 py-8 text-center dark:border-zinc-700 dark:bg-zinc-800/40">
                 <p className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
                   No hay espacios de referencia visual agregados.
                 </p>
@@ -5991,8 +5789,8 @@ export function EditorPanel({
                             : 'sm:col-span-2'
                       } ${
                         isDragTarget
-                          ? 'border-[#8C5A32] ring-2 ring-[#8C5A32]/30 dark:border-amber-400 dark:ring-amber-400/30'
-                          : 'border-[#E5E4DF] dark:border-zinc-800'
+                          ? 'border-[#3F4D36] ring-2 ring-[#3F4D36]/30 dark:border-amber-400 dark:ring-amber-400/30'
+                          : 'border-[#E5E7EB] dark:border-zinc-800'
                       } ${isDragged ? 'opacity-50' : ''} ${undoFlashClass(`ref.${entry.id}`)}`}
                     >
                       <input
@@ -6031,7 +5829,7 @@ export function EditorPanel({
                             }}
                             title="Arrastra para ordenar"
                             aria-label={`Arrastra para ordenar espacio ${idx + 1}`}
-                            className="inline-flex cursor-grab items-center gap-0.5 rounded border border-transparent px-1 py-0.5 text-zinc-500 hover:border-[#DCDAD3] hover:bg-white hover:text-zinc-800 active:cursor-grabbing dark:text-zinc-400 dark:hover:border-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200 select-none"
+                            className="inline-flex cursor-grab items-center gap-0.5 rounded border border-transparent px-1 py-0.5 text-zinc-500 hover:border-[#E5E7EB] hover:bg-white hover:text-zinc-800 active:cursor-grabbing dark:text-zinc-400 dark:hover:border-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200 select-none"
                           >
                             <GripVertical className="h-3.5 w-3.5" aria-hidden="true" />
                             <span className="text-[10px] font-medium">Arrastra</span>
@@ -6067,7 +5865,7 @@ export function EditorPanel({
                               type="button"
                               onClick={() => handleClearVisualRefImage(entry.id)}
                               title={`Quitar imagen del espacio ${idx + 1}`}
-                              className="rounded px-1 py-0.5 text-[10px] font-medium text-zinc-500 hover:bg-amber-50 hover:text-amber-800 dark:text-zinc-400 dark:hover:bg-amber-950/60 dark:hover:text-amber-300 cursor-pointer"
+                              className="rounded px-1 py-0.5 text-[10px] font-medium text-zinc-500 hover:bg-[#F3F4F6] hover:text-[#171717] dark:text-zinc-400 dark:hover:bg-amber-950/60 dark:hover:text-amber-300 cursor-pointer"
                             >
                               Limpiar
                             </button>
@@ -6093,8 +5891,8 @@ export function EditorPanel({
                             aria-expanded={openVisualRefInsertMenuId === entry.id}
                             className={`rounded p-0.5 transition-colors cursor-pointer ${
                               openVisualRefInsertMenuId === entry.id
-                                ? 'bg-[#FAF6F1] text-[#8C5A32] dark:bg-zinc-700 dark:text-amber-300'
-                                : 'text-[#8C5A32] hover:bg-[#FAF6F1] hover:text-[#744825] dark:text-amber-400 dark:hover:bg-zinc-700 dark:hover:text-amber-300'
+                                ? 'bg-[#F3F4F6] text-[#3F4D36] dark:bg-zinc-700 dark:text-gray-300'
+                                : 'text-[#3F4D36] hover:bg-[#F3F4F6] hover:text-[#744825] dark:text-[#9AB089] dark:hover:bg-zinc-700 dark:hover:text-amber-300'
                             }`}
                           >
                             <ImagePlus className="h-3.5 w-3.5" aria-hidden="true" />
@@ -6103,16 +5901,16 @@ export function EditorPanel({
                       </div>
 
                       {openVisualRefInsertMenuId === entry.id && (
-                        <div className="mb-2 grid grid-cols-2 gap-1.5 rounded border border-[#E5E4DF] bg-white p-1.5 dark:border-zinc-700 dark:bg-zinc-900">
+                        <div className="mb-2 grid grid-cols-2 gap-1.5 rounded border border-[#E5E7EB] bg-white p-1.5 dark:border-zinc-700 dark:bg-zinc-900">
                           <button
                             type="button"
                             onClick={() => {
                               setOpenVisualRefInsertMenuId(null);
                               visualRefFileInputRefs.current[entry.id]?.click();
                             }}
-                            className="inline-flex items-center justify-center gap-1 rounded border border-[#DCDAD3] bg-[#FAF9F6] px-2 py-1 text-[10.5px] font-medium text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 cursor-pointer"
+                            className="inline-flex items-center justify-center gap-1 rounded border border-[#E5E7EB] bg-[#F3F4F6] px-2 py-1 text-[10.5px] font-medium text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 cursor-pointer"
                           >
-                            <Upload className="h-3 w-3 text-[#8C5A32] dark:text-amber-400" aria-hidden="true" />
+                            <Upload className="h-3 w-3 text-[#3F4D36] dark:text-[#9AB089]" aria-hidden="true" />
                             <span>Archivo local</span>
                           </button>
                           <button
@@ -6124,16 +5922,16 @@ export function EditorPanel({
                                 [entry.id]: true,
                               }));
                             }}
-                            className="inline-flex items-center justify-center gap-1 rounded border border-[#DCDAD3] bg-[#FAF9F6] px-2 py-1 text-[10.5px] font-medium text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 cursor-pointer"
+                            className="inline-flex items-center justify-center gap-1 rounded border border-[#E5E7EB] bg-[#F3F4F6] px-2 py-1 text-[10.5px] font-medium text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 cursor-pointer"
                           >
-                            <Link2 className="h-3 w-3 text-[#8C5A32] dark:text-amber-400" aria-hidden="true" />
+                            <Link2 className="h-3 w-3 text-[#3F4D36] dark:text-[#9AB089]" aria-hidden="true" />
                             <span>URL / Drive</span>
                           </button>
                         </div>
                       )}
 
                       <div
-                        className={`relative mb-2 flex items-center justify-center overflow-hidden rounded border border-[#E5E4DF] ${
+                        className={`relative mb-2 flex items-center justify-center overflow-hidden rounded border border-[#E5E7EB] ${
                           entry.missingImage ||
                           (!hasImage && isVisualReferenceActive(entry))
                             ? 'bg-[#e5e7eb] p-1'
@@ -6147,7 +5945,7 @@ export function EditorPanel({
                         }`}
                       >
                         {/* Selector compacto P / M / G en la esquina superior izquierda */}
-                        <div className="absolute top-1.5 left-1.5 z-10 inline-flex items-center gap-0.5 rounded border border-[#DCDAD3]/90 bg-white/90 p-0.5 shadow-2xs backdrop-blur-[2px] dark:border-zinc-700 dark:bg-zinc-900/90">
+                        <div className="absolute top-1.5 left-1.5 z-10 inline-flex items-center gap-0.5 rounded border border-[#E5E7EB]/90 bg-white/90 p-0.5 shadow-2xs backdrop-blur-[2px] dark:border-zinc-700 dark:bg-zinc-900/90">
                           <div
                             role="group"
                             aria-label={`Tamaño de impresión para espacio ${idx + 1}`}
@@ -6183,7 +5981,7 @@ export function EditorPanel({
                                     e.stopPropagation();
                                     handleVisualRefSizeChange(entry.id, opt.value);
                                   }}
-                                  className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold leading-none transition-colors cursor-pointer ${
+                                  className={`rounded px-1.5 py-0.5 text-[10px] font-semibold leading-none transition-colors cursor-pointer ${
                                     selected
                                       ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
                                       : 'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100'
@@ -6205,7 +6003,7 @@ export function EditorPanel({
                                 });
                               }}
                               title="Restablecer tamaño P / M / G"
-                              className="rounded p-0.5 text-[#8C5A32] hover:bg-[#FAF6F1] dark:text-amber-400 dark:hover:bg-zinc-800 cursor-pointer"
+                              className="rounded p-0.5 text-[#3F4D36] hover:bg-[#F3F4F6] dark:text-[#9AB089] dark:hover:bg-zinc-800 cursor-pointer"
                             >
                               <RotateCcw className="h-2.5 w-2.5" aria-hidden="true" />
                             </button>
@@ -6219,7 +6017,7 @@ export function EditorPanel({
                             onClick={() => setEditingVisualRefModal(entry)}
                             title="Recortar encuadre o rotar imagen"
                             aria-label={`Recortar encuadre o rotar imagen ${idx + 1}`}
-                            className="absolute top-1.5 right-1.5 z-10 inline-flex h-6 w-6 items-center justify-center rounded border border-[#DCDAD3]/90 bg-white/90 text-zinc-700 shadow-2xs backdrop-blur-[2px] hover:border-[#8C5A32] hover:bg-white hover:text-[#8C5A32] dark:border-zinc-700 dark:bg-zinc-900/90 dark:text-zinc-200 dark:hover:border-amber-400 dark:hover:text-amber-300 cursor-pointer"
+                            className="absolute top-1.5 right-1.5 z-10 inline-flex h-6 w-6 items-center justify-center rounded border border-[#E5E7EB]/90 bg-white/90 text-zinc-700 shadow-2xs backdrop-blur-[2px] hover:border-[#3F4D36] hover:bg-white hover:text-[#3F4D36] dark:border-zinc-700 dark:bg-zinc-900/90 dark:text-zinc-200 dark:hover:border-amber-400 dark:hover:text-amber-300 cursor-pointer"
                           >
                             <Pencil className="h-3 w-3" aria-hidden="true" />
                           </button>
@@ -6231,7 +6029,7 @@ export function EditorPanel({
                             alt={
                               entry.caption.trim() ||
                               entry.name ||
-                              `Referencia ${idx + 1}`
+`Referencia ${idx + 1}`
                             }
                             fallback={
                               <div className="relative h-full w-full">
@@ -6244,10 +6042,10 @@ export function EditorPanel({
                                         entry.id
                                       ]?.click()
                                     }
-                                    className="inline-flex items-center gap-1 rounded border border-[#DCDAD3] bg-white px-2 py-0.5 text-[10px] font-semibold text-zinc-800 shadow-xs hover:bg-zinc-50 cursor-pointer"
+                                    className="inline-flex items-center gap-1 rounded border border-[#E5E7EB] bg-white px-2 py-0.5 text-[10px] font-semibold text-zinc-800 shadow-xs hover:bg-zinc-50 cursor-pointer"
                                   >
                                     <Upload
-                                      className="h-2.5 w-2.5 text-[#8C5A32]"
+                                      className="h-2.5 w-2.5 text-[#3F4D36]"
                                       aria-hidden="true"
                                     />
                                     <span>Reemplazar PC</span>
@@ -6260,10 +6058,10 @@ export function EditorPanel({
                                         [entry.id]: true,
                                       }))
                                     }
-                                    className="inline-flex items-center gap-1 rounded border border-[#DCDAD3] bg-white px-2 py-0.5 text-[10px] font-semibold text-zinc-800 shadow-xs hover:bg-zinc-50 cursor-pointer"
+                                    className="inline-flex items-center gap-1 rounded border border-[#E5E7EB] bg-white px-2 py-0.5 text-[10px] font-semibold text-zinc-800 shadow-xs hover:bg-zinc-50 cursor-pointer"
                                   >
                                     <Link2
-                                      className="h-2.5 w-2.5 text-[#8C5A32]"
+                                      className="h-2.5 w-2.5 text-[#3F4D36]"
                                       aria-hidden="true"
                                     />
                                     <span>URL / Drive</span>
@@ -6283,10 +6081,10 @@ export function EditorPanel({
                                     entry.id
                                   ]?.click()
                                 }
-                                className="inline-flex items-center gap-1 rounded border border-[#DCDAD3] bg-white px-2 py-0.5 text-[10px] font-semibold text-zinc-800 shadow-xs hover:bg-zinc-50 cursor-pointer"
+                                className="inline-flex items-center gap-1 rounded border border-[#E5E7EB] bg-white px-2 py-0.5 text-[10px] font-semibold text-zinc-800 shadow-xs hover:bg-zinc-50 cursor-pointer"
                               >
                                 <Upload
-                                  className="h-2.5 w-2.5 text-[#8C5A32]"
+                                  className="h-2.5 w-2.5 text-[#3F4D36]"
                                   aria-hidden="true"
                                 />
                                 <span>Reemplazar PC</span>
@@ -6299,10 +6097,10 @@ export function EditorPanel({
                                     [entry.id]: true,
                                   }))
                                 }
-                                className="inline-flex items-center gap-1 rounded border border-[#DCDAD3] bg-white px-2 py-0.5 text-[10px] font-semibold text-zinc-800 shadow-xs hover:bg-zinc-50 cursor-pointer"
+                                className="inline-flex items-center gap-1 rounded border border-[#E5E7EB] bg-white px-2 py-0.5 text-[10px] font-semibold text-zinc-800 shadow-xs hover:bg-zinc-50 cursor-pointer"
                               >
                                 <Link2
-                                  className="h-2.5 w-2.5 text-[#8C5A32]"
+                                  className="h-2.5 w-2.5 text-[#3F4D36]"
                                   aria-hidden="true"
                                 />
                                 <span>URL / Drive</span>
@@ -6352,7 +6150,7 @@ export function EditorPanel({
                                   void handleLoadVisualRefUrl(entry.id, idx);
                                 }
                               }}
-                              className="min-w-0 flex-1 rounded border border-[#DCDAD3] bg-white px-2 py-1 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[#8C5A32] focus:outline-none focus:ring-2 focus:ring-[#8C5A32]/15 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:border-amber-500"
+                              className="min-w-0 flex-1 rounded border border-[#E5E7EB] bg-white px-2 py-1 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[#3F4D36] focus:outline-none focus:ring-2 focus:ring-[#3F4D36]/15 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:border-[#3F4D36]"
                             />
                             <button
                               type="button"
@@ -6360,7 +6158,7 @@ export function EditorPanel({
                               onClick={() =>
                                 void handleLoadVisualRefUrl(entry.id, idx)
                               }
-                              className="inline-flex items-center gap-1 rounded border border-[#DCDAD3] bg-white px-2 py-1 text-xs font-medium text-zinc-800 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
+                              className="inline-flex items-center gap-1 rounded border border-[#E5E7EB] bg-white px-2 py-1 text-xs font-medium text-zinc-800 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
                             >
                               {slotLoading ? (
                                 <Loader2
@@ -6369,7 +6167,7 @@ export function EditorPanel({
                                 />
                               ) : (
                                 <Link2
-                                  className="h-3.5 w-3.5 text-[#8C5A32] dark:text-amber-400"
+                                  className="h-3.5 w-3.5 text-[#3F4D36] dark:text-[#9AB089]"
                                   aria-hidden="true"
                                 />
                               )}
@@ -6396,7 +6194,7 @@ export function EditorPanel({
                         )}
 
                         {slotErr && (
-                          <p className="rounded border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[11px] leading-snug text-amber-900 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200">
+                          <p className="rounded border border-[#E5E7EB] bg-[#F3F4F6] px-2.5 py-1.5 text-[11px] leading-snug text-[#171717] dark:border-zinc-700 dark:bg-zinc-800/80 dark:text-gray-200">
                             {slotErr}
                           </p>
                         )}
@@ -6411,7 +6209,7 @@ export function EditorPanel({
                               e.target.value
                             )
                           }
-                          className="w-full rounded border border-[#DCDAD3] bg-white px-2.5 py-1.5 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[#8C5A32] focus:outline-none focus:ring-2 focus:ring-[#8C5A32]/15 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:border-amber-500"
+                          className="w-full rounded border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[#3F4D36] focus:outline-none focus:ring-2 focus:ring-[#3F4D36]/15 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:border-[#3F4D36]"
                         />
                       </div>
                     </div>
@@ -6424,7 +6222,7 @@ export function EditorPanel({
               <button
                 type="button"
                 onClick={handleAddVisualRefSlot}
-                className="inline-flex items-center gap-1.5 rounded-md border border-dashed border-[#C7C3B8] bg-white px-4 py-2 text-xs font-semibold text-zinc-700 hover:border-[#8C5A32] hover:bg-[#FAF9F6] hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:border-amber-500 dark:hover:bg-zinc-800 cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-md border border-dashed border-[#C7C3B8] bg-white px-4 py-2 text-xs font-semibold text-zinc-700 hover:border-[#3F4D36] hover:bg-[#F3F4F6] hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:border-amber-500 dark:hover:bg-zinc-800 cursor-pointer"
               >
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Agregar otro espacio de imagen</span>
@@ -6487,7 +6285,7 @@ export function EditorPanel({
                   <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   <span>
                     {aranLastMessage ||
-                      'Falta configurar la URL del script "ESPECIFICACIONES" en Integración.'}
+'Falta configurar la URL del script "ESPECIFICACIONES" en Integración.'}
                   </span>
                 </span>
                 <button
@@ -6509,7 +6307,7 @@ export function EditorPanel({
                 type="button"
                 onClick={() => toggleCollapsibleSection('section-terminos')}
                 aria-expanded={openSections['section-terminos']}
-                className="flex w-full items-center justify-between gap-2 rounded-md border border-[#E5E4DF] bg-[#FAF9F6] px-4 py-2.5 text-left transition-colors hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-800/60 dark:hover:bg-zinc-800 cursor-pointer"
+                className="flex w-full items-center justify-between gap-2 rounded-md border border-[#E5E7EB] bg-[#F3F4F6] px-4 py-2.5 text-left transition-colors hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-800/60 dark:hover:bg-zinc-800 cursor-pointer"
               >
                 <span className="font-display text-sm font-semibold text-zinc-900 dark:text-zinc-100">
                   Términos y Condiciones
@@ -6528,15 +6326,12 @@ export function EditorPanel({
 
               {openSections['section-terminos'] && (
                 <div className="mt-3">
-                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                    <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                      Agrega, reordena o carga bloques de términos desde el Sheet dentro de cada bloque.
-                    </p>
+                  <div className="mb-3 flex flex-wrap items-center justify-end gap-2">
                     <div className="flex flex-wrap items-center gap-2">
                       {renderClearSectionButton(
-                        'terminos',
-                        'Términos y Condiciones',
-                        'Se eliminarán todos los bloques de Términos y Condiciones de esta proforma.'
+'terminos',
+'Términos y Condiciones',
+'Se eliminarán todos los bloques de Términos y Condiciones de esta proforma.'
                       )}
                       <button
                         type="button"
@@ -6558,7 +6353,7 @@ export function EditorPanel({
                       <button
                         type="button"
                         onClick={addTerminoBlock}
-                        className="inline-flex items-center gap-1 rounded-md border border-[#DCDAD3] bg-[#FAF9F6] px-2.5 py-1.5 text-xs font-medium text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
+                        className="inline-flex items-center gap-1 rounded-md border border-[#E5E7EB] bg-[#F3F4F6] px-2.5 py-1.5 text-xs font-medium text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
                       >
                         <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>Agregar bloque</span>
@@ -6567,14 +6362,14 @@ export function EditorPanel({
                   </div>
 
                   {terminosBlocks.length === 0 ? (
-                    <div className="rounded-lg border border-dashed border-amber-300/80 bg-amber-50/30 px-4 py-6 text-center dark:border-amber-900/50 dark:bg-amber-950/15">
+                    <div className="rounded-lg border border-dashed border-[#E5E7EB] bg-[#F3F4F6] px-4 py-6 text-center dark:border-amber-900/50 dark:bg-zinc-800/80">
                       <p className="text-xs text-zinc-500 dark:text-zinc-400">
                         No hay bloques de Términos y Condiciones en esta proforma.
                       </p>
                       <button
                         type="button"
                         onClick={addTerminoBlock}
-                        className="mt-3 inline-flex items-center gap-1 rounded-md border border-[#DCDAD3] bg-white px-3 py-1.5 text-xs font-medium text-zinc-800 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
+                        className="mt-3 inline-flex items-center gap-1 rounded-md border border-[#E5E7EB] bg-white px-3 py-1.5 text-xs font-medium text-zinc-800 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
                       >
                         <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>Agregar bloque en blanco</span>
@@ -6587,7 +6382,7 @@ export function EditorPanel({
                         const matchingTerminos = titleQ
                           ? terminosTemplates.filter((tpl) =>
                               normalizeProductSearchText(
-                                `${tpl.titulo} ${tpl.tipoCotizacion ?? ''}`
+`${tpl.titulo} ${tpl.tipoCotizacion ?? ''}`
                               ).includes(titleQ)
                             )
                           : terminosTemplates;
@@ -6596,10 +6391,10 @@ export function EditorPanel({
                         <div
                           key={block.id}
                           data-undo-target={`termino.${block.id}`}
-                          className={`rounded-lg border border-amber-200/85 border-l-4 border-l-amber-600/85 bg-amber-50/30 p-4 scroll-mt-36 dark:border-amber-900/50 dark:border-l-amber-500 dark:bg-amber-950/15 ${undoFlashClass(`termino.${block.id}`)}`}
+                          className={`rounded-lg border border-[#E5E7EB] border-l-4 border-l-amber-600/85 bg-[#F3F4F6] p-4 scroll-mt-36 dark:border-amber-900/50 dark:border-l-amber-500 dark:bg-zinc-800/80 ${undoFlashClass(`termino.${block.id}`)}`}
                         >
                           <div className="mb-2.5 flex items-center justify-between gap-2">
-                            <span className="inline-flex items-center gap-1.5 rounded bg-amber-100/90 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-900 dark:bg-amber-900/50 dark:text-amber-200">
+                            <span className="inline-flex items-center gap-1.5 rounded bg-[#F3F4F6] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#171717] dark:bg-amber-900/50 dark:text-gray-200">
                               Términos y Condiciones · Bloque {index + 1}
                             </span>
                             <div className="flex items-center gap-1 shrink-0">
@@ -6609,7 +6404,7 @@ export function EditorPanel({
                                 onClick={() => moveTerminoBlock(block.id, 'up')}
                                 title="Subir bloque"
                                 aria-label="Subir bloque de términos"
-                                className="rounded p-1.5 text-zinc-500 hover:bg-amber-100/70 hover:text-zinc-900 disabled:opacity-30 dark:text-zinc-400 dark:hover:bg-amber-900/40 dark:hover:text-zinc-100 cursor-pointer disabled:cursor-not-allowed"
+                                className="rounded p-1.5 text-zinc-500 hover:bg-[#F3F4F6] hover:text-zinc-900 disabled:opacity-30 dark:text-zinc-400 dark:hover:bg-amber-900/40 dark:hover:text-zinc-100 cursor-pointer disabled:cursor-not-allowed"
                               >
                                 <ArrowUp className="h-3.5 w-3.5" />
                               </button>
@@ -6619,7 +6414,7 @@ export function EditorPanel({
                                 onClick={() => moveTerminoBlock(block.id, 'down')}
                                 title="Bajar bloque"
                                 aria-label="Bajar bloque de términos"
-                                className="rounded p-1.5 text-zinc-500 hover:bg-amber-100/70 hover:text-zinc-900 disabled:opacity-30 dark:text-zinc-400 dark:hover:bg-amber-900/40 dark:hover:text-zinc-100 cursor-pointer disabled:cursor-not-allowed"
+                                className="rounded p-1.5 text-zinc-500 hover:bg-[#F3F4F6] hover:text-zinc-900 disabled:opacity-30 dark:text-zinc-400 dark:hover:bg-amber-900/40 dark:hover:text-zinc-100 cursor-pointer disabled:cursor-not-allowed"
                               >
                                 <ArrowDown className="h-3.5 w-3.5" />
                               </button>
@@ -6663,7 +6458,7 @@ export function EditorPanel({
                                   onChange={(e) => {
                                     updateTerminoBlock(
                                       block.id,
-                                      'titulo',
+'titulo',
                                       e.target.value
                                     );
                                     setOpenTerminoTitleId(block.id);
@@ -6690,7 +6485,7 @@ export function EditorPanel({
                                   <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
                                 </button>
                                 {isTitleOpen && (
-                                  <div className="absolute left-0 right-0 z-[85] mt-1 max-h-56 overflow-y-auto rounded-md border border-amber-200 bg-white py-1 shadow-xl dark:border-amber-900/60 dark:bg-zinc-900">
+                                  <div className="absolute left-0 right-0 z-[85] mt-1 max-h-56 overflow-y-auto rounded-md border border-[#E5E7EB] bg-white py-1 shadow-xl dark:border-amber-900/60 dark:bg-zinc-900">
                                     {terminosTemplates.length === 0 ? (
                                       <div className="px-3 py-2 text-[11px] text-zinc-500 dark:text-zinc-400">
                                         {isSyncingAran
@@ -6710,14 +6505,14 @@ export function EditorPanel({
                                             e.preventDefault();
                                             applyTerminoTemplateToBlock(block.id, tpl.id);
                                           }}
-                                          className="flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left text-xs text-zinc-700 hover:bg-amber-50 dark:text-zinc-200 dark:hover:bg-amber-950/50 cursor-pointer"
+                                          className="flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left text-xs text-zinc-700 hover:bg-[#F3F4F6] dark:text-zinc-200 dark:hover:bg-amber-950/50 cursor-pointer"
                                         >
                                           <div className="min-w-0 flex-1">
                                             <p className="truncate font-medium">
                                               {tpl.titulo}
                                             </p>
                                             {tpl.tipoCotizacion && (
-                                              <p className="truncate text-[10.5px] text-amber-800/80 dark:text-amber-300/80">
+                                              <p className="truncate text-[10.5px] text-[#171717]/80 dark:text-gray-300/80">
                                                 {tpl.tipoCotizacion}
                                               </p>
                                             )}
@@ -6740,7 +6535,7 @@ export function EditorPanel({
                                 onChange={(e) =>
                                   updateTerminoBlock(
                                     block.id,
-                                    'subtitulo',
+'subtitulo',
                                     e.target.value
                                   )
                                 }
@@ -6760,7 +6555,7 @@ export function EditorPanel({
                               onChange={(e) =>
                                 updateTerminoBlock(
                                   block.id,
-                                  'contenido',
+'contenido',
                                   e.target.value
                                 )
                               }
@@ -6779,13 +6574,13 @@ export function EditorPanel({
             {/* Especificaciones Técnicas Generales y Acabados (plegable, desplegada por defecto) */}
             <div
               data-undo-target="section-specs"
-              className={`border-t border-[#E5E4DF] pt-4 scroll-mt-36 dark:border-zinc-800 ${undoFlashClass('section-specs')}`}
+              className={`border-t border-[#E5E7EB] pt-4 scroll-mt-36 dark:border-zinc-800 ${undoFlashClass('section-specs')}`}
             >
               <button
                 type="button"
                 onClick={() => toggleCollapsibleSection('section-specs')}
                 aria-expanded={openSections['section-specs']}
-                className="flex w-full items-center justify-between gap-2 rounded-md border border-[#E5E4DF] bg-[#FAF9F6] px-4 py-2.5 text-left transition-colors hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-800/60 dark:hover:bg-zinc-800 cursor-pointer"
+                className="flex w-full items-center justify-between gap-2 rounded-md border border-[#E5E7EB] bg-[#F3F4F6] px-4 py-2.5 text-left transition-colors hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-800/60 dark:hover:bg-zinc-800 cursor-pointer"
               >
                 <span className="font-display text-sm font-semibold text-zinc-900 dark:text-zinc-100">
                   ESPECIFICACIONES TECNICAS GENERALES Y ACABADOS DE PRODUCTOS
@@ -6811,9 +6606,9 @@ export function EditorPanel({
                 </p>
                 <div className="flex flex-wrap items-center gap-2">
                   {renderClearSectionButton(
-                    'specs',
-                    'ESPECIFICACIONES TECNICAS GENERALES Y ACABADOS DE PRODUCTOS',
-                    'Se eliminarán todos los bloques de especificaciones técnicas de esta proforma.'
+'specs',
+'ESPECIFICACIONES TECNICAS GENERALES Y ACABADOS DE PRODUCTOS',
+'Se eliminarán todos los bloques de especificaciones técnicas de esta proforma.'
                   )}
                   <button
                     type="button"
@@ -6831,7 +6626,7 @@ export function EditorPanel({
                   <button
                     type="button"
                     onClick={addSpecBlock}
-                    className="inline-flex items-center gap-1 rounded-md border border-[#DCDAD3] bg-[#FAF9F6] px-2.5 py-1.5 text-xs font-medium text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
+                    className="inline-flex items-center gap-1 rounded-md border border-[#E5E7EB] bg-[#F3F4F6] px-2.5 py-1.5 text-xs font-medium text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
                   >
                     <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Agregar bloque</span>
@@ -6847,7 +6642,7 @@ export function EditorPanel({
                   <button
                     type="button"
                     onClick={addSpecBlock}
-                    className="mt-3 inline-flex items-center gap-1 rounded-md border border-[#DCDAD3] bg-white px-3 py-1.5 text-xs font-medium text-zinc-800 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
+                    className="mt-3 inline-flex items-center gap-1 rounded-md border border-[#E5E7EB] bg-white px-3 py-1.5 text-xs font-medium text-zinc-800 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
                   >
                     <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Agregar bloque en blanco</span>
@@ -6860,7 +6655,7 @@ export function EditorPanel({
                   const matchingSpecs = titleQ
                     ? aranTemplates.filter((tpl) =>
                         normalizeProductSearchText(
-                          `${tpl.titulo} ${tpl.subtitulo ?? ''}`
+`${tpl.titulo} ${tpl.subtitulo ?? ''}`
                         ).includes(titleQ)
                       )
                     : aranTemplates;
@@ -7007,7 +6802,7 @@ export function EditorPanel({
                           onChange={(e) =>
                             updateSpecBlock(
                               block.id,
-                              'subtitulo',
+'subtitulo',
                               e.target.value
                             )
                           }
@@ -7055,7 +6850,7 @@ export function EditorPanel({
                 type="button"
                 onClick={() => toggleCollapsibleSection('section-banco')}
                 aria-expanded={openSections['section-banco']}
-                className="flex w-full items-center justify-between gap-2 rounded-md border border-[#E5E4DF] bg-[#FAF9F6] px-4 py-2.5 text-left transition-colors hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-800/60 dark:hover:bg-zinc-800 cursor-pointer"
+                className="flex w-full items-center justify-between gap-2 rounded-md border border-[#E5E7EB] bg-[#F3F4F6] px-4 py-2.5 text-left transition-colors hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-800/60 dark:hover:bg-zinc-800 cursor-pointer"
               >
                 <span className="font-display text-sm font-semibold text-zinc-900 dark:text-zinc-100">
                   Cuenta Bancaria
@@ -7071,7 +6866,7 @@ export function EditorPanel({
               </button>
 
               {openSections['section-banco'] && (
-              <div className="mt-3 space-y-3 rounded-lg border border-[#E5E4DF] p-4 dark:border-zinc-800 dark:bg-zinc-900/40">
+              <div className="mt-3 space-y-3 rounded-lg border border-[#E5E7EB] p-4 dark:border-zinc-800 dark:bg-zinc-900/40">
               <div className="flex flex-wrap items-center justify-end gap-3">
                 <button
                   type="button"
@@ -7091,10 +6886,10 @@ export function EditorPanel({
                   onClick={() => {
                     onSaveBankDefaults(data.bankAccount);
                     flashBanner(
-                      'Cuenta bancaria guardada como predeterminada.'
+'Cuenta bancaria guardada como predeterminada.'
                     );
                   }}
-                  className="rounded-md border border-[#DCDAD3] bg-[#FAF9F6] px-2.5 py-1 text-xs font-medium text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
+                  className="rounded-md border border-[#E5E7EB] bg-[#F3F4F6] px-2.5 py-1 text-xs font-medium text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
                 >
                   Guardar como predeterminada
                 </button>
@@ -7138,7 +6933,7 @@ export function EditorPanel({
                     onChange={(e) =>
                       updateBank('cedulaJuridica', e.target.value)
                     }
-                    className={`${inputClass} font-mono`}
+                    className={`${inputClass} `}
                   />
                 </div>
                 <div
@@ -7162,7 +6957,7 @@ export function EditorPanel({
                     type="text"
                     value={data.bankAccount.cuenta}
                     onChange={(e) => updateBank('cuenta', e.target.value)}
-                    className={`${inputClass} font-mono`}
+                    className={`${inputClass} `}
                   />
                 </div>
                 <div
@@ -7174,7 +6969,7 @@ export function EditorPanel({
                     type="text"
                     value={data.bankAccount.cuentaIban}
                     onChange={(e) => updateBank('cuentaIban', e.target.value)}
-                    className={`${inputClass} font-mono`}
+                    className={`${inputClass} `}
                   />
                 </div>
               </div>
@@ -7185,19 +6980,19 @@ export function EditorPanel({
             {/* Desglose de Pagos (plegable, desplegada por defecto) */}
             <div
               data-undo-target="section-pagos"
-              className={`border-t border-[#E5E4DF] pt-4 scroll-mt-36 dark:border-zinc-800 ${undoFlashClass('section-pagos')}`}
+              className={`border-t border-[#E5E7EB] pt-4 scroll-mt-36 dark:border-zinc-800 ${undoFlashClass('section-pagos')}`}
             >
               <button
                 type="button"
                 onClick={() => toggleCollapsibleSection('section-pagos')}
                 aria-expanded={openSections['section-pagos']}
-                className="flex w-full items-center justify-between gap-2 rounded-md border border-[#E5E4DF] bg-[#FAF9F6] px-4 py-2.5 text-left transition-colors hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-800/60 dark:hover:bg-zinc-800 cursor-pointer"
+                className="flex w-full items-center justify-between gap-2 rounded-md border border-[#E5E7EB] bg-[#F3F4F6] px-4 py-2.5 text-left transition-colors hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-800/60 dark:hover:bg-zinc-800 cursor-pointer"
               >
                 <span className="font-display text-sm font-semibold text-zinc-900 dark:text-zinc-100">
                   Desglose de Pagos
                 </span>
                 <span className="flex items-center gap-2 shrink-0">
-                  <span className="font-mono text-xs text-zinc-500 dark:text-zinc-400 tabular-nums">
+                  <span className="text-xs text-zinc-500 dark:text-zinc-400 tabular-nums">
                     {totals.totalPorcentajePagos}%
                   </span>
                   {openSections['section-pagos'] ? (
@@ -7210,11 +7005,7 @@ export function EditorPanel({
 
               {openSections['section-pagos'] && (
               <div className="mt-3">
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                  Las filas en 0% se omiten automáticamente en la vista final
-                  y PDF.
-                </p>
+              <div className="mb-3 flex flex-wrap items-center justify-end gap-2">
                 <div className="flex items-center gap-3">
                   <button
                     type="button"
@@ -7234,7 +7025,7 @@ export function EditorPanel({
                   <button
                     type="button"
                     onClick={addPaymentRow}
-                    className="inline-flex items-center gap-1 rounded-md border border-[#DCDAD3] bg-[#FAF9F6] px-2.5 py-1.5 text-xs font-medium text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
+                    className="inline-flex items-center gap-1 rounded-md border border-[#E5E7EB] bg-[#F3F4F6] px-2.5 py-1.5 text-xs font-medium text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
                   >
                     <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Agregar fila</span>
@@ -7247,7 +7038,7 @@ export function EditorPanel({
                   <div
                     key={row.id}
                     data-undo-target={`payment.${row.id}`}
-                    className={`grid grid-cols-1 items-center gap-2 rounded-md border border-[#E5E4DF] p-2.5 scroll-mt-36 sm:grid-cols-[1fr_92px_125px_32px] dark:border-zinc-800 dark:bg-zinc-800/30 ${undoFlashClass(`payment.${row.id}`)}`}
+                    className={`grid grid-cols-1 items-center gap-2 rounded-md border border-[#E5E7EB] p-2.5 scroll-mt-36 sm:grid-cols-[1fr_92px_125px_32px] dark:border-zinc-800 dark:bg-zinc-800/30 ${undoFlashClass(`payment.${row.id}`)}`}
                   >
                     <input
                       type="text"
@@ -7269,18 +7060,18 @@ export function EditorPanel({
                           const val = parseFloat(e.target.value);
                           updatePaymentRow(
                             row.id,
-                            'porcentaje',
+'porcentaje',
                             Number.isNaN(val) ? 0 : Math.max(0, val)
                           );
                         }}
                         aria-label="Porcentaje"
-                        className={`${inputClass} pr-7 text-right font-mono tabular-nums`}
+                        className={`${inputClass} pr-7 text-right tabular-nums`}
                       />
                       <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-zinc-400 dark:text-zinc-500">
                         %
                       </span>
                     </div>
-                    <div className="rounded-md bg-[#FAF9F6] px-3 py-2 text-right font-mono text-xs font-semibold text-zinc-800 tabular-nums dark:bg-zinc-800 dark:text-zinc-200">
+                    <div className="rounded-md bg-[#F3F4F6] px-3 py-2 text-right text-xs font-semibold text-zinc-800 tabular-nums dark:bg-zinc-800 dark:text-zinc-200">
                       {formatMoney(row.monto, data.clientProject.moneda)}
                     </div>
                     <button
@@ -7299,8 +7090,8 @@ export function EditorPanel({
               <div
                 className={`mt-3 flex items-center justify-between rounded-md border px-3.5 py-2 text-xs ${
                   Math.abs(totals.totalPorcentajePagos - 100) < 0.01
-                    ? 'border-[#E5E4DF] bg-[#FAF9F6] text-zinc-700 dark:border-zinc-800 dark:bg-zinc-800/50 dark:text-zinc-300'
-                    : 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200'
+                    ? 'border-[#E5E7EB] bg-[#F3F4F6] text-zinc-700 dark:border-zinc-800 dark:bg-zinc-800/50 dark:text-zinc-300'
+                    : 'border-[#E5E7EB] bg-[#F3F4F6] text-[#171717] dark:border-zinc-700 dark:bg-zinc-800/80 dark:text-gray-200'
                 }`}
               >
                 <span className="inline-flex items-center gap-1.5 font-medium">
@@ -7311,7 +7102,7 @@ export function EditorPanel({
                     />
                   ) : (
                     <AlertCircle
-                      className="h-3.5 w-3.5 text-amber-700 dark:text-amber-400"
+                      className="h-3.5 w-3.5 text-[#5F6368] dark:text-[#9AB089]"
                       aria-hidden="true"
                     />
                   )}
@@ -7321,7 +7112,7 @@ export function EditorPanel({
                       : `Atención: la suma actual es ${totals.totalPorcentajePagos}% (se recomienda 100%).`}
                   </span>
                 </span>
-                <span className="font-mono font-semibold tabular-nums">
+                <span className="font-semibold tabular-nums">
                   {formatMoney(
                     totals.paymentRows.reduce((acc, r) => acc + r.monto, 0),
                     data.clientProject.moneda
@@ -7335,13 +7126,13 @@ export function EditorPanel({
             {/* Notas Finales y Firmas (plegable) */}
             <div
               data-undo-target="section-firmas"
-              className={`border-t border-[#E5E4DF] pt-4 scroll-mt-36 dark:border-zinc-800 ${undoFlashClass('section-firmas')}`}
+              className={`border-t border-[#E5E7EB] pt-4 scroll-mt-36 dark:border-zinc-800 ${undoFlashClass('section-firmas')}`}
             >
               <button
                 type="button"
                 onClick={() => toggleCollapsibleSection('section-firmas')}
                 aria-expanded={openSections['section-firmas']}
-                className="flex w-full items-center justify-between gap-2 rounded-md border border-[#E5E4DF] bg-[#FAF9F6] px-4 py-2.5 text-left transition-colors hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-800/60 dark:hover:bg-zinc-800 cursor-pointer"
+                className="flex w-full items-center justify-between gap-2 rounded-md border border-[#E5E7EB] bg-[#F3F4F6] px-4 py-2.5 text-left transition-colors hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-800/60 dark:hover:bg-zinc-800 cursor-pointer"
               >
                 <span className="font-display text-sm font-semibold text-zinc-900 dark:text-zinc-100">
                   Notas Finales y Bloque de Firmas
@@ -7354,7 +7145,7 @@ export function EditorPanel({
               </button>
 
               {openSections['section-firmas'] && (
-              <div className="mt-3 space-y-4 rounded-lg border border-[#E5E4DF] p-4 dark:border-zinc-800 dark:bg-zinc-900/40">
+              <div className="mt-3 space-y-4 rounded-lg border border-[#E5E7EB] p-4 dark:border-zinc-800 dark:bg-zinc-900/40">
               <div
                 data-undo-target="sig.notasFinales"
                 className={`scroll-mt-36 ${undoFlashClass('sig.notasFinales')}`}
@@ -7372,7 +7163,7 @@ export function EditorPanel({
                           notasFinales: DEFAULT_NOTAS_FINALES,
                         }))
                       }
-                      className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-[#8C5A32] hover:bg-[#FAF6F1] dark:text-[#D59B69] dark:hover:bg-zinc-800 cursor-pointer"
+                      className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-[#3F4D36] hover:bg-[#F3F4F6] dark:text-[#9AB089] dark:hover:bg-zinc-800 cursor-pointer"
                     >
                       <RotateCcw className="h-3 w-3" aria-hidden="true" />
                       <span>Restaurar predeterminado</span>
@@ -7532,7 +7323,7 @@ export function EditorPanel({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-xl border border-[#E5E4DF] bg-white p-5 shadow-xl dark:border-zinc-700 dark:bg-zinc-900"
+            className="w-full max-w-md rounded-xl border border-[#E5E7EB] bg-white p-5 shadow-xl dark:border-zinc-700 dark:bg-zinc-900"
           >
             <div className="flex items-start gap-3">
               <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-red-200 bg-red-50 text-red-700 dark:border-red-900/70 dark:bg-red-950/60 dark:text-red-300">
@@ -7555,7 +7346,7 @@ export function EditorPanel({
               <button
                 type="button"
                 onClick={() => setPendingClearSection(null)}
-                className="rounded-md border border-[#DCDAD3] bg-white px-3.5 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
+                className="rounded-md border border-[#E5E7EB] bg-white px-3.5 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
               >
                 Cancelar
               </button>

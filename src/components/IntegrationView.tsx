@@ -57,7 +57,7 @@ export function IntegrationView({
   onSaveSheetShortcutUrls,
 }: IntegrationViewProps) {
   const cardSurface =
-    'rounded-xl border border-[#E3E1DA] bg-white shadow-[0_1px_3px_rgba(24,24,27,0.04)] dark:border-zinc-800 dark:bg-zinc-900 dark:shadow-none';
+'rounded-xl border border-[#E5E7EB] bg-white shadow-[0_1px_3px_rgba(24,24,27,0.04)] dark:border-zinc-800 dark:bg-zinc-900 dark:shadow-none';
   const [draftConfig, setDraftConfig] = useState<CloudSyncConfig>(config);
   const [feedback, setFeedback] = useState<{
     ok: boolean;
@@ -148,7 +148,7 @@ export function IntegrationView({
       setFeedback({
         ok: true,
         message:
-          'Se limpió la URL de la hoja "ESPECIFICACIONES". Pega una nueva o restaura la predeterminada.',
+'Se limpió la URL de la hoja "ESPECIFICACIONES". Pega una nueva o restaura la predeterminada.',
       });
     };
 
@@ -250,8 +250,8 @@ export function IntegrationView({
           aria-pressed={!isLocked}
           className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
             isLocked
-              ? 'border border-[#8C5A32] bg-[#FAF6F1] text-[#6F4423] hover:bg-[#F3ECE2] dark:border-amber-600/80 dark:bg-amber-950/50 dark:text-amber-200 dark:hover:bg-amber-950/80'
-              : 'border border-[#DCDAD3] bg-white text-zinc-800 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700'
+              ? 'border border-[#3F4D36] bg-[#F3F4F6] text-[#6F4423] hover:bg-[#F3ECE2] dark:border-amber-600/80 dark:bg-zinc-800/80 dark:text-gray-200 dark:hover:bg-amber-950/80'
+              : 'border border-[#E5E7EB] bg-white text-zinc-800 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700'
           }`}
         >
           {isLocked ? (
@@ -261,7 +261,7 @@ export function IntegrationView({
             </>
           ) : (
             <>
-              <Lock className="h-3.5 w-3.5 text-[#8C5A32] dark:text-amber-400" aria-hidden="true" />
+              <Lock className="h-3.5 w-3.5 text-[#3F4D36] dark:text-[#9AB089]" aria-hidden="true" />
               <span>Bloquear</span>
             </>
           )}
@@ -308,10 +308,10 @@ export function IntegrationView({
             }`}
           >
             {/* Resumen visible de la URL guardada actualmente en localStorage */}
-            <div className="rounded-md border border-[#E5E4DF] bg-[#FAF9F6] p-3 text-xs dark:border-zinc-800 dark:bg-zinc-800/70">
+            <div className="rounded-md border border-[#E5E7EB] bg-[#F3F4F6] p-3 text-xs dark:border-zinc-800 dark:bg-zinc-800/70">
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 font-semibold text-zinc-700 dark:text-zinc-300">
-                  <Link2 className="h-3.5 w-3.5 text-[#8C5A32] dark:text-amber-400" aria-hidden="true" />
+                  <Link2 className="h-3.5 w-3.5 text-[#3F4D36] dark:text-[#9AB089]" aria-hidden="true" />
                   <span>URL configurada actualmente:</span>
                 </span>
                 <div className="flex items-center gap-1.5">
@@ -320,7 +320,7 @@ export function IntegrationView({
                       type="button"
                       disabled={isLocked}
                       onClick={handleRestoreDefaultWebhookUrl}
-                      className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-[#8C5A32] dark:text-amber-400 ${
+                      className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-[#3F4D36] dark:text-[#9AB089] ${
                         isLocked
                           ? 'cursor-not-allowed'
                           : 'hover:bg-[#F3ECE2] dark:hover:bg-zinc-700 cursor-pointer'
@@ -348,7 +348,7 @@ export function IntegrationView({
                 </div>
               </div>
               {configuredUrl ? (
-                <p className="mt-1.5 break-all font-mono text-[11px] text-zinc-900 dark:text-zinc-100">
+                <p className="mt-1.5 break-all text-[11px] text-zinc-900 dark:text-zinc-100">
                   {configuredUrl}
                 </p>
               ) : (
@@ -389,7 +389,7 @@ export function IntegrationView({
                       webhookUrl: val,
                     }));
                   }}
-                  className={`w-full rounded-md border border-[#DCDAD3] px-3 py-2 font-mono text-xs placeholder:text-zinc-400 focus:border-[#8C5A32] focus:outline-none focus:ring-2 focus:ring-[#8C5A32]/15 dark:border-zinc-700 dark:placeholder:text-zinc-500 dark:focus:border-amber-500 ${
+                  className={`w-full rounded-md border border-[#E5E7EB] px-3 py-2 text-xs placeholder:text-zinc-400 focus:border-[#3F4D36] focus:outline-none focus:ring-2 focus:ring-[#3F4D36]/15 dark:border-zinc-700 dark:placeholder:text-zinc-500 dark:focus:border-[#3F4D36] ${
                     isLocked
                       ? 'cursor-not-allowed bg-zinc-100 text-zinc-500 dark:bg-zinc-800/70 dark:text-zinc-400'
                       : 'bg-white text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100'
@@ -417,7 +417,7 @@ export function IntegrationView({
                       secretToken: val,
                     }));
                   }}
-                  className={`w-full rounded-md border border-[#DCDAD3] px-3 py-2 font-mono text-xs placeholder:text-zinc-400 focus:border-[#8C5A32] focus:outline-none focus:ring-2 focus:ring-[#8C5A32]/15 dark:border-zinc-700 dark:placeholder:text-zinc-500 dark:focus:border-amber-500 ${
+                  className={`w-full rounded-md border border-[#E5E7EB] px-3 py-2 text-xs placeholder:text-zinc-400 focus:border-[#3F4D36] focus:outline-none focus:ring-2 focus:ring-[#3F4D36]/15 dark:border-zinc-700 dark:placeholder:text-zinc-500 dark:focus:border-[#3F4D36] ${
                     isLocked
                       ? 'cursor-not-allowed bg-zinc-100 text-zinc-500 dark:bg-zinc-800/70 dark:text-zinc-400'
                       : 'bg-white text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100'
@@ -426,10 +426,10 @@ export function IntegrationView({
               </div>
 
               <label
-                className={`flex items-start gap-2.5 rounded-md border border-[#E5E4DF] p-3 dark:border-zinc-800 ${
+                className={`flex items-start gap-2.5 rounded-md border border-[#E5E7EB] p-3 dark:border-zinc-800 ${
                   isLocked
                     ? 'cursor-not-allowed bg-zinc-100/80 dark:bg-zinc-800/60'
-                    : 'cursor-pointer bg-[#FAF9F6] dark:bg-zinc-800/80'
+                    : 'cursor-pointer bg-[#F3F4F6] dark:bg-zinc-800/80'
                 }`}
               >
                 <input
@@ -443,7 +443,7 @@ export function IntegrationView({
                       autoSyncOnSave: checked,
                     }));
                   }}
-                  className={`mt-0.5 h-4 w-4 accent-[#8C5A32] ${
+                  className={`mt-0.5 h-4 w-4 accent-[#3F4D36] ${
                     isLocked ? 'cursor-not-allowed' : ''
                   }`}
                 />
@@ -457,7 +457,7 @@ export function IntegrationView({
               </label>
 
               {/* Configuración del script de ESPECIFICACIONES y TERMINOS_Y_CONDICIONES */}
-              <div className="space-y-3 border-t border-[#E5E4DF] pt-4 dark:border-zinc-800">
+              <div className="space-y-3 border-t border-[#E5E7EB] pt-4 dark:border-zinc-800">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
                     Script Hojas &ldquo;ESPECIFICACIONES&rdquo; y &ldquo;TERMINOS_Y_CONDICIONES&rdquo;
@@ -477,11 +477,11 @@ export function IntegrationView({
                   </span>
                 </div>
 
-                <div className="rounded-md border border-[#E5E4DF] bg-[#FAF9F6] p-3 text-xs dark:border-zinc-800 dark:bg-zinc-800/70">
+                <div className="rounded-md border border-[#E5E7EB] bg-[#F3F4F6] p-3 text-xs dark:border-zinc-800 dark:bg-zinc-800/70">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1.5 font-semibold text-zinc-700 dark:text-zinc-300">
                       <Link2
-                        className="h-3.5 w-3.5 text-[#8C5A32] dark:text-amber-400"
+                        className="h-3.5 w-3.5 text-[#3F4D36] dark:text-[#9AB089]"
                         aria-hidden="true"
                       />
                       <span>URL ESPECIFICACIONES configurada actualmente:</span>
@@ -492,7 +492,7 @@ export function IntegrationView({
                           type="button"
                           disabled={isLocked}
                           onClick={handleRestoreDefaultAranUrl}
-                          className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-[#8C5A32] dark:text-amber-400 ${
+                          className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-[#3F4D36] dark:text-[#9AB089] ${
                             isLocked
                               ? 'cursor-not-allowed'
                               : 'hover:bg-[#F3ECE2] dark:hover:bg-zinc-700 cursor-pointer'
@@ -520,7 +520,7 @@ export function IntegrationView({
                     </div>
                   </div>
                   {configuredAranUrl ? (
-                    <p className="mt-1.5 break-all font-mono text-[11px] text-zinc-900 dark:text-zinc-100">
+                    <p className="mt-1.5 break-all text-[11px] text-zinc-900 dark:text-zinc-100">
                       {configuredAranUrl}
                     </p>
                   ) : (
@@ -531,13 +531,13 @@ export function IntegrationView({
                   <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-zinc-500 dark:text-zinc-400">
                     <span>
                       Especificaciones disponibles:{' '}
-                      <strong className="font-mono text-zinc-700 dark:text-zinc-200 tabular-nums">
+                      <strong className="text-zinc-700 dark:text-zinc-200 tabular-nums">
                         {aranTemplatesCount}
                       </strong>
                     </span>
                     <span>
                       Términos disponibles:{' '}
-                      <strong className="font-mono text-zinc-700 dark:text-zinc-200 tabular-nums">
+                      <strong className="text-zinc-700 dark:text-zinc-200 tabular-nums">
                         {terminosTemplatesCount}
                       </strong>
                     </span>
@@ -546,7 +546,7 @@ export function IntegrationView({
                         Última consulta:{' '}
                         <strong className="text-zinc-700 dark:text-zinc-200">
                           {new Date(draftConfig.aranLastSyncedAt).toLocaleString(
-                            'es-CR'
+'es-CR'
                           )}
                         </strong>
                       </span>
@@ -576,7 +576,7 @@ export function IntegrationView({
                         aranLastMessage: undefined,
                       }));
                     }}
-                    className={`w-full rounded-md border border-[#DCDAD3] px-3 py-2 font-mono text-xs placeholder:text-zinc-400 focus:border-[#8C5A32] focus:outline-none focus:ring-2 focus:ring-[#8C5A32]/15 dark:border-zinc-700 dark:placeholder:text-zinc-500 dark:focus:border-amber-500 ${
+                    className={`w-full rounded-md border border-[#E5E7EB] px-3 py-2 text-xs placeholder:text-zinc-400 focus:border-[#3F4D36] focus:outline-none focus:ring-2 focus:ring-[#3F4D36]/15 dark:border-zinc-700 dark:placeholder:text-zinc-500 dark:focus:border-[#3F4D36] ${
                       isLocked
                         ? 'cursor-not-allowed bg-zinc-100 text-zinc-500 dark:bg-zinc-800/70 dark:text-zinc-400'
                         : 'bg-white text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100'
@@ -586,7 +586,7 @@ export function IntegrationView({
               </div>
 
               {/* Conexión independiente — Control de Proyectos (hoja PROYECTOS) */}
-              <div className="space-y-3 border-t border-[#E5E4DF] pt-4 dark:border-zinc-800">
+              <div className="space-y-3 border-t border-[#E5E7EB] pt-4 dark:border-zinc-800">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
                     Control de Proyectos (hoja &ldquo;PROYECTOS&rdquo;)
@@ -596,7 +596,7 @@ export function IntegrationView({
                       href={CONTROL_PROYECTOS_SHEET_URL}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 rounded-md border border-[#DCDAD3] bg-white px-2.5 py-1 text-[11px] font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
+                      className="inline-flex items-center gap-1 rounded-md border border-[#E5E7EB] bg-white px-2.5 py-1 text-[11px] font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
                     >
                       <Link2 className="h-3 w-3" aria-hidden="true" />
                       <span>Abrir Sheet</span>
@@ -605,7 +605,7 @@ export function IntegrationView({
                       type="button"
                       disabled={isLocked}
                       onClick={handleRestoreDefaultProjectsUrl}
-                      className={`inline-flex items-center gap-1 rounded-md border border-[#DCDAD3] px-2.5 py-1 text-[11px] font-medium dark:border-zinc-700 ${
+                      className={`inline-flex items-center gap-1 rounded-md border border-[#E5E7EB] px-2.5 py-1 text-[11px] font-medium dark:border-zinc-700 ${
                         isLocked
                           ? 'cursor-not-allowed bg-zinc-100 text-zinc-400 dark:bg-zinc-800/70'
                           : 'bg-white text-zinc-700 hover:bg-zinc-50 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer'
@@ -635,7 +635,7 @@ export function IntegrationView({
                           appsScriptUrl: e.target.value,
                         }))
                       }
-                      className={`w-full rounded-md border border-[#DCDAD3] px-3 py-2 font-mono text-xs placeholder:text-zinc-400 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 ${
+                      className={`w-full rounded-md border border-[#E5E7EB] px-3 py-2 text-xs placeholder:text-zinc-400 focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 ${
                         isLocked
                           ? 'cursor-not-allowed bg-zinc-100 text-zinc-500 dark:bg-zinc-800/70 dark:text-zinc-400'
                           : 'bg-white text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100'
@@ -664,7 +664,7 @@ export function IntegrationView({
                   <button
                     type="button"
                     onClick={() => setShowProjectsScript((prev) => !prev)}
-                    className="text-[11px] font-semibold text-[#8C5A32] hover:underline dark:text-[#D59B69] cursor-pointer"
+                    className="text-[11px] font-semibold text-[#3F4D36] hover:underline dark:text-[#9AB089] cursor-pointer"
                   >
                     {showProjectsScript
                       ? 'Ocultar plantilla Code.gs de PROYECTOS'
@@ -672,13 +672,13 @@ export function IntegrationView({
                   </button>
                   {showProjectsScript && (
                     <div className="mt-2 space-y-2">
-                      <pre className="max-h-48 overflow-auto rounded-md border border-[#E5E4DF] bg-[#FAF9F6] p-3 font-mono text-[10px] leading-relaxed text-zinc-800 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-200">
+                      <pre className="max-h-48 overflow-auto rounded-md border border-[#E5E7EB] bg-[#F3F4F6] p-3 text-[10px] leading-relaxed text-zinc-800 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-200">
                         {PROJECTS_APPS_SCRIPT_TEMPLATE}
                       </pre>
                       <button
                         type="button"
                         onClick={handleCopyProjectsScript}
-                        className="inline-flex items-center gap-1.5 rounded-md border border-[#DCDAD3] bg-white px-2.5 py-1 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
+                        className="inline-flex items-center gap-1.5 rounded-md border border-[#E5E7EB] bg-white px-2.5 py-1 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
                       >
                         {copiedProjectsScript ? (
                           <>
@@ -698,7 +698,7 @@ export function IntegrationView({
               </div>
 
               {/* Accesos directos a Google Sheets */}
-              <div className="space-y-3 border-t border-[#E5E4DF] pt-4 dark:border-zinc-800">
+              <div className="space-y-3 border-t border-[#E5E7EB] pt-4 dark:border-zinc-800">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
                     Accesos Directos a Google Sheets
@@ -724,7 +724,7 @@ export function IntegrationView({
                           proformasSheetUrl: e.target.value,
                         })
                       }
-                      className={`w-full rounded-md border border-[#DCDAD3] px-3 py-1.5 font-mono text-xs placeholder:text-zinc-400 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:placeholder:text-zinc-500 ${
+                      className={`w-full rounded-md border border-[#E5E7EB] px-3 py-1.5 text-xs placeholder:text-zinc-400 focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:placeholder:text-zinc-500 ${
                         isLocked
                           ? 'cursor-not-allowed bg-zinc-100 text-zinc-500 dark:bg-zinc-800/70 dark:text-zinc-400'
                           : 'bg-white text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100'
@@ -750,7 +750,7 @@ export function IntegrationView({
                           clientsSheetUrl: e.target.value,
                         })
                       }
-                      className={`w-full rounded-md border border-[#DCDAD3] px-3 py-1.5 font-mono text-xs placeholder:text-zinc-400 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:placeholder:text-zinc-500 ${
+                      className={`w-full rounded-md border border-[#E5E7EB] px-3 py-1.5 text-xs placeholder:text-zinc-400 focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:placeholder:text-zinc-500 ${
                         isLocked
                           ? 'cursor-not-allowed bg-zinc-100 text-zinc-500 dark:bg-zinc-800/70 dark:text-zinc-400'
                           : 'bg-white text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100'
@@ -776,7 +776,7 @@ export function IntegrationView({
                           specsSheetUrl: e.target.value,
                         })
                       }
-                      className={`w-full rounded-md border border-[#DCDAD3] px-3 py-1.5 font-mono text-xs placeholder:text-zinc-400 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:placeholder:text-zinc-500 ${
+                      className={`w-full rounded-md border border-[#E5E7EB] px-3 py-1.5 text-xs placeholder:text-zinc-400 focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:placeholder:text-zinc-500 ${
                         isLocked
                           ? 'cursor-not-allowed bg-zinc-100 text-zinc-500 dark:bg-zinc-800/70 dark:text-zinc-400'
                           : 'bg-white text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100'
@@ -792,7 +792,7 @@ export function IntegrationView({
                 type="button"
                 onClick={handleSaveSettings}
                 disabled={isLocked}
-                className={`inline-flex items-center gap-1.5 rounded-md border border-[#DCDAD3] px-3.5 py-2 text-xs font-semibold dark:border-zinc-700 ${
+                className={`inline-flex items-center gap-1.5 rounded-md border border-[#E5E7EB] px-3.5 py-2 text-xs font-semibold dark:border-zinc-700 ${
                   isLocked
                     ? 'cursor-not-allowed bg-zinc-100 text-zinc-500 dark:bg-zinc-800/70 dark:text-zinc-400'
                     : 'bg-white text-zinc-800 hover:bg-zinc-50 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 disabled:opacity-50 cursor-pointer'
@@ -838,7 +838,7 @@ export function IntegrationView({
               <button
                 type="button"
                 onClick={handleCopyScript}
-                className="inline-flex items-center gap-1.5 rounded-md border border-[#DCDAD3] bg-[#FAF9F6] px-2.5 py-1.5 text-xs font-medium text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-md border border-[#E5E7EB] bg-[#F3F4F6] px-2.5 py-1.5 text-xs font-medium text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
               >
                 {copiedScript ? (
                   <>
@@ -853,7 +853,7 @@ export function IntegrationView({
                 )}
               </button>
             </div>
-            <pre className="max-h-64 overflow-auto rounded-md border border-[#E5E4DF] bg-[#FAF9F6] p-3 font-mono text-[11px] leading-relaxed text-zinc-800 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-200">
+            <pre className="max-h-64 overflow-auto rounded-md border border-[#E5E7EB] bg-[#F3F4F6] p-3 text-[11px] leading-relaxed text-zinc-800 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-200">
               {GOOGLE_APPS_SCRIPT_TEMPLATE}
             </pre>
           </div>
@@ -862,7 +862,7 @@ export function IntegrationView({
             <h2 className="mb-2 font-display text-sm font-semibold text-zinc-900 dark:text-zinc-100">
               Vista previa del payload JSON (Proforma {formatProformaNumberLabel(proforma)})
             </h2>
-            <pre className="max-h-48 overflow-auto rounded-md border border-[#E5E4DF] bg-[#FAF9F6] p-3 font-mono text-[11px] leading-relaxed text-zinc-700 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-300">
+            <pre className="max-h-48 overflow-auto rounded-md border border-[#E5E7EB] bg-[#F3F4F6] p-3 text-[11px] leading-relaxed text-zinc-700 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-300">
               {JSON.stringify(samplePayload, null, 2)}
             </pre>
           </div>

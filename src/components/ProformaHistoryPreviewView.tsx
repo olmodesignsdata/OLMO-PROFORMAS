@@ -330,7 +330,7 @@ export function ProformaHistoryPreviewView({
                   const clientName =
                     rec.data.clientProject.cliente ||
                     rec.data.clientProject.contacto ||
-                    'Sin cliente';
+'Sin cliente';
                   const recTotals = computeProformaTotals(rec.data);
                   const totalDisplay = formatMoney(
                     Number.isFinite(recTotals.total) && recTotals.total > 0
@@ -379,12 +379,12 @@ export function ProformaHistoryPreviewView({
           className="flex-1 overflow-auto bg-zinc-100 p-4 sm:p-6 dark:bg-zinc-950"
         >
           {selectedIntegrity.linesMissing && (
-            <div className="mx-auto mb-4 flex w-[816px] max-w-full flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950 dark:border-amber-700/80 dark:bg-amber-950/70 dark:text-amber-100">
+            <div className="mx-auto mb-4 flex w-[816px] max-w-full flex-wrap items-center justify-between gap-3 rounded-lg border border-[#E5E7EB] bg-[#F3F4F6] px-4 py-3 text-xs text-[#171717] dark:border-zinc-700 dark:bg-zinc-800/80 dark:text-gray-100">
               <div className="flex items-start gap-2">
-                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300" aria-hidden="true" />
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#5F6368] dark:text-gray-300" aria-hidden="true" />
                 <span>
                   {selectedIntegrity.warning ||
-                    'Faltan líneas de producto en este registro de Google Sheets.'}
+'Faltan líneas de producto en este registro de Google Sheets.'}
                 </span>
               </div>
               {hasWebhookUrl && (
@@ -392,7 +392,7 @@ export function ProformaHistoryPreviewView({
                   type="button"
                   disabled={isLoading}
                   onClick={() => (onRetrySyncBypassCache ?? onRefreshList)()}
-                  className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-amber-400 bg-white px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-50 cursor-pointer dark:border-amber-600 dark:bg-amber-900/50 dark:text-amber-100"
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-amber-400 bg-white px-3 py-1.5 text-xs font-semibold text-[#171717] hover:bg-[#F3F4F6] disabled:opacity-50 cursor-pointer dark:border-amber-600 dark:bg-amber-900/50 dark:text-gray-100"
                 >
                   <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`} aria-hidden="true" />
                   <span>Reintentar sincronización desde Sheet</span>

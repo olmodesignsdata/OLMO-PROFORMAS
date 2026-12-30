@@ -151,9 +151,9 @@ export function PdfExportDriveModal({
       aria-labelledby="pdf-export-drive-modal-title"
       className="no-print fixed inset-0 z-[120] flex items-center justify-center bg-zinc-900/55 p-3 sm:p-4 backdrop-blur-[1px] dark:bg-black/75"
     >
-      <div className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-[#E5E4DF] bg-white shadow-2xl dark:border-zinc-700 dark:bg-zinc-900">
+      <div className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-[#E5E7EB] bg-white shadow-2xl dark:border-zinc-700 dark:bg-zinc-900">
         {/* Header */}
-        <div className="flex items-start justify-between gap-3 border-b border-[#E5E4DF] bg-[#FAF9F6] px-5 py-3.5 dark:border-zinc-800 dark:bg-zinc-800/70">
+        <div className="flex items-start justify-between gap-3 border-b border-[#E5E7EB] bg-[#F3F4F6] px-5 py-3.5 dark:border-zinc-800 dark:bg-zinc-800/70">
           <div className="flex items-start gap-3">
             <div className="rounded-md bg-emerald-50 p-2 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300">
               <PdfIcon className="h-5 w-5" />
@@ -187,7 +187,7 @@ export function PdfExportDriveModal({
         {/* Body */}
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-5">
           {/* Nombre del archivo + descarga local */}
-          <div className="rounded-lg border border-[#E5E4DF] bg-[#FAF9F6] p-3.5 dark:border-zinc-800 dark:bg-zinc-800/40">
+          <div className="rounded-lg border border-[#E5E7EB] bg-[#F3F4F6] p-3.5 dark:border-zinc-800 dark:bg-zinc-800/40">
             <label
               htmlFor="pdf-export-filename"
               className="mb-1 block text-xs font-semibold text-zinc-800 dark:text-zinc-200"
@@ -201,15 +201,15 @@ export function PdfExportDriveModal({
                 value={editedFileName}
                 onChange={(e) => setEditedFileName(e.target.value)}
                 disabled={isBusy}
-                className="min-w-[220px] flex-1 rounded-md border border-[#DCDAD3] bg-white px-3 py-1.5 font-mono text-xs text-zinc-900 focus:border-[#8C5A32] focus:outline-none focus:ring-2 focus:ring-[#8C5A32]/15 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                className="min-w-[220px] flex-1 rounded-md border border-[#E5E7EB] bg-white px-3 py-1.5 text-xs text-zinc-900 focus:border-[#3F4D36] focus:outline-none focus:ring-2 focus:ring-[#3F4D36]/15 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
               />
               <button
                 type="button"
                 disabled={!pdfBlob || isBusy}
                 onClick={() => void onDownloadLocal(normalizedName)}
-                className="inline-flex items-center gap-1.5 rounded-md border border-[#DCDAD3] bg-white px-3 py-1.5 text-xs font-semibold text-zinc-800 hover:bg-zinc-100 disabled:opacity-45 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800 cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-md border border-[#E5E7EB] bg-white px-3 py-1.5 text-xs font-semibold text-zinc-800 hover:bg-zinc-100 disabled:opacity-45 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800 cursor-pointer"
               >
-                <Download className="h-3.5 w-3.5 text-[#8C5A32] dark:text-[#D59B69]" />
+                <Download className="h-3.5 w-3.5 text-[#3F4D36] dark:text-[#9AB089]" />
                 <span>Descargar en dispositivo</span>
               </button>
             </div>
@@ -219,8 +219,8 @@ export function PdfExportDriveModal({
           <div
             className={`rounded-xl border p-4 ${
               isDriveUploadLocked
-                ? 'border-[#E5E4DF] bg-zinc-50/80 dark:border-zinc-800 dark:bg-zinc-900/50'
-                : 'border-[#E5E4DF] bg-white dark:border-zinc-800 dark:bg-zinc-950/50'
+                ? 'border-[#E5E7EB] bg-zinc-50/80 dark:border-zinc-800 dark:bg-zinc-900/50'
+                : 'border-[#E5E7EB] bg-white dark:border-zinc-800 dark:bg-zinc-950/50'
             }`}
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -228,7 +228,7 @@ export function PdfExportDriveModal({
                 {isDriveUploadLocked ? (
                   <Lock className="h-4 w-4 text-zinc-400" />
                 ) : (
-                  <FolderOpen className="h-4 w-4 text-[#8C5A32] dark:text-[#D59B69]" />
+                  <FolderOpen className="h-4 w-4 text-[#3F4D36] dark:text-[#9AB089]" />
                 )}
                 <div>
                   <h3 className="font-display text-sm font-semibold text-zinc-900 dark:text-zinc-100">
@@ -254,7 +254,7 @@ export function PdfExportDriveModal({
                       : undefined
                   }
                   onClick={onRefreshDriveCatalog}
-                  className="inline-flex items-center gap-1 rounded-md border border-[#DCDAD3] bg-white px-2.5 py-1 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-100 disabled:opacity-45 disabled:cursor-not-allowed dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 cursor-pointer"
+                  className="inline-flex items-center gap-1 rounded-md border border-[#E5E7EB] bg-white px-2.5 py-1 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-100 disabled:opacity-45 disabled:cursor-not-allowed dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 cursor-pointer"
                 >
                   <RefreshCw
                     className={`h-3 w-3 ${isLoadingDrive ? 'animate-spin' : ''}`}
@@ -281,7 +281,7 @@ export function PdfExportDriveModal({
             )}
 
             {!hasAppsScriptUrl ? (
-              <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50/75 px-3 py-2.5 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">
+              <div className="mt-3 rounded-lg border border-[#E5E7EB] bg-[#F3F4F6] px-3 py-2.5 text-xs text-[#171717] dark:border-amber-900/60 dark:bg-zinc-800/80 dark:text-gray-200">
                 Configura primero la URL de Google Apps Script en la pestaña
                 Integración para guardar el PDF en Drive.
               </div>
@@ -299,14 +299,14 @@ export function PdfExportDriveModal({
                 )}
 
                 {/* Breadcrumb y botón Volver */}
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#E5E4DF] bg-[#FAF9F6] px-3 py-2 text-xs dark:border-zinc-800 dark:bg-zinc-900">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#E5E7EB] bg-[#F3F4F6] px-3 py-2 text-xs dark:border-zinc-800 dark:bg-zinc-900">
                   <div className="flex flex-wrap items-center gap-1 min-w-0">
                     {folderPath.length > 1 && (
                       <button
                         type="button"
                         disabled={isDriveUploadLocked || isLoadingDrive || isBusy}
                         onClick={handleGoBack}
-                        className="mr-1 inline-flex items-center gap-1 rounded border border-[#DCDAD3] bg-white px-2 py-0.5 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-100 disabled:cursor-not-allowed dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
+                        className="mr-1 inline-flex items-center gap-1 rounded border border-[#E5E7EB] bg-white px-2 py-0.5 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-100 disabled:cursor-not-allowed dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
                       >
                         <ArrowLeft className="h-3 w-3" />
                         <span>Volver</span>
@@ -333,7 +333,7 @@ export function PdfExportDriveModal({
                             onClick={() => handleJumpBreadcrumb(idx)}
                             className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${
                               isLast
-                                ? 'bg-[#8C5A32]/10 text-[#8C5A32] dark:bg-[#C68B59]/20 dark:text-[#D59B69]'
+                                ? 'bg-[#3F4D36]/10 text-[#3F4D36] dark:bg-[#9AB089]/20 dark:text-[#9AB089]'
                                 : 'text-zinc-600 hover:bg-zinc-200/70 disabled:cursor-not-allowed dark:text-zinc-300 dark:hover:bg-zinc-800 cursor-pointer'
                             }`}
                           >
@@ -343,13 +343,13 @@ export function PdfExportDriveModal({
                       );
                     })}
                   </div>
-                  <span className="font-mono text-[10px] text-zinc-400">
+                  <span className="text-[10px] text-zinc-400">
                     Carpeta destino
                   </span>
                 </div>
 
                 {/* Lista de subcarpetas navegables */}
-                <div className="max-h-40 overflow-y-auto space-y-1 rounded-lg border border-[#E5E4DF] bg-[#FAF9F6] p-2 dark:border-zinc-800 dark:bg-zinc-900">
+                <div className="max-h-40 overflow-y-auto space-y-1 rounded-lg border border-[#E5E7EB] bg-[#F3F4F6] p-2 dark:border-zinc-800 dark:bg-zinc-900">
                   {isLoadingDrive ? (
                     <p className="py-3 text-center text-xs text-zinc-500">
                       Consultando subcarpetas en {rootNode.name}...
@@ -369,13 +369,13 @@ export function PdfExportDriveModal({
                         type="button"
                         disabled={isDriveUploadLocked || isLoadingDrive || isBusy}
                         onClick={() => void handleEnterSubfolder(sub)}
-                        className="flex w-full items-center justify-between gap-2 rounded border border-[#E5E4DF] bg-white px-2.5 py-1.5 text-left text-xs hover:border-[#8C5A32]/50 hover:bg-[#FAF6F1] disabled:cursor-not-allowed dark:border-zinc-800 dark:bg-zinc-950 dark:hover:bg-zinc-800 cursor-pointer"
+                        className="flex w-full items-center justify-between gap-2 rounded border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-left text-xs hover:border-[#3F4D36]/50 hover:bg-[#F3F4F6] disabled:cursor-not-allowed dark:border-zinc-800 dark:bg-zinc-950 dark:hover:bg-zinc-800 cursor-pointer"
                       >
                         <span className="flex items-center gap-2 font-medium text-zinc-800 dark:text-zinc-200">
-                          <Folder className="h-3.5 w-3.5 text-[#8C5A32] dark:text-[#D59B69]" />
+                          <Folder className="h-3.5 w-3.5 text-[#3F4D36] dark:text-[#9AB089]" />
                           <span className="truncate">{sub.name}</span>
                         </span>
-                        <span className="text-[10.5px] font-medium text-[#8C5A32] dark:text-[#D59B69]">
+                        <span className="text-[10.5px] font-medium text-[#3F4D36] dark:text-[#9AB089]">
                           Abrir carpeta →
                         </span>
                       </button>
@@ -390,7 +390,7 @@ export function PdfExportDriveModal({
                     className="mb-1 flex items-center justify-between text-[11px] font-semibold text-zinc-700 dark:text-zinc-300"
                   >
                     <span>Nota corta del PDF vinculado (opcional)</span>
-                    <span className="font-mono text-[10px] text-zinc-400 tabular-nums">
+                    <span className="text-[10px] text-zinc-400 tabular-nums">
                       {shortNote.length}/160
                     </span>
                   </label>
@@ -402,7 +402,7 @@ export function PdfExportDriveModal({
                     onChange={(e) => setShortNote(e.target.value)}
                     disabled={isDriveUploadLocked || isBusy}
                     placeholder="Ej: Versión enviada al cliente, incluye descuento o detalle..."
-                    className="w-full rounded-md border border-[#DCDAD3] bg-white px-3 py-1.5 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[#8C5A32] focus:outline-none disabled:cursor-not-allowed disabled:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:disabled:bg-zinc-900"
+                    className="w-full rounded-md border border-[#E5E7EB] bg-white px-3 py-1.5 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[#3F4D36] focus:outline-none disabled:cursor-not-allowed disabled:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:disabled:bg-zinc-900"
                   />
                 </div>
 
@@ -439,8 +439,8 @@ export function PdfExportDriveModal({
                     }}
                     className={
                       isDriveUploadLocked
-                        ? 'inline-flex items-center gap-1.5 rounded-md border border-[#DCDAD3] bg-zinc-200 px-3.5 py-2 text-xs font-semibold text-zinc-500 opacity-70 cursor-not-allowed dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-400'
-                        : 'inline-flex items-center gap-1.5 rounded-md bg-[#8C5A32] px-3.5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-[#734827] disabled:opacity-45 dark:bg-[#C68B59] dark:text-zinc-950 dark:hover:bg-[#b57c4b] cursor-pointer'
+                        ? 'inline-flex items-center gap-1.5 rounded-md border border-[#E5E7EB] bg-zinc-200 px-3.5 py-2 text-xs font-semibold text-zinc-500 opacity-70 cursor-not-allowed dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-400'
+                        : 'inline-flex items-center gap-1.5 rounded-md bg-[#3F4D36] px-3.5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-[#734827] disabled:opacity-45 dark:bg-[#9AB089] dark:text-zinc-950 dark:hover:bg-[#b57c4b] cursor-pointer'
                     }
                   >
                     {isDriveUploadLocked ? (
@@ -502,12 +502,12 @@ export function PdfExportDriveModal({
         </div>
 
         {/* Footer */}
-        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[#E5E4DF] bg-[#FAF9F6] px-5 py-3 dark:border-zinc-800 dark:bg-zinc-800/60">
+        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[#E5E7EB] bg-[#F3F4F6] px-5 py-3 dark:border-zinc-800 dark:bg-zinc-800/60">
           <button
             type="button"
             disabled={isBusy}
             onClick={onContinueWorking}
-            className="rounded-md border border-[#DCDAD3] bg-white px-3.5 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-45 cursor-pointer dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
+            className="rounded-md border border-[#E5E7EB] bg-white px-3.5 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-45 cursor-pointer dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
           >
             {isActiveTarget ? 'Seguir trabajando en la cotización' : 'Cerrar'}
           </button>

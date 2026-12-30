@@ -33,7 +33,7 @@ export function VisualRefMissingPlaceholder({
 }: {
   item: Pick<
     VisualReferenceItem,
-    'caption' | 'name' | 'size' | 'width' | 'height'
+'caption' | 'name' | 'size' | 'width' | 'height'
   >;
   isEnglish?: boolean;
   hideCaption?: boolean;
@@ -68,7 +68,7 @@ export function VisualRefMissingPlaceholder({
           : 'Imagen no cargada en este dispositivo'}
       </span>
       {hasDims ? (
-        <span className="font-mono text-[9.5px] text-zinc-500 tabular-nums">
+        <span className="text-[9.5px] text-zinc-500 tabular-nums">
           {item.width} × {item.height} px
         </span>
       ) : null}

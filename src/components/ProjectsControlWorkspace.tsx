@@ -123,7 +123,7 @@ export function ProjectsControlWorkspace({
   const [scheduleYear, setScheduleYear] = useState<number>(DEFAULT_SCHEDULE_YEAR);
   const [searchQuery, setSearchQuery] = useState('');
   const [scheduleFilter, setScheduleFilter] = useState<'ALL' | 'ON' | 'OFF'>(
-    'ALL'
+'ALL'
   );
   const [blockingMessage, setBlockingMessage] = useState<string | null>(null);
   const [isMutating, setIsMutating] = useState(false);
@@ -197,7 +197,7 @@ export function ProjectsControlWorkspace({
         Date.parse(
           protectedProject?.seguimiento?.updatedAt ??
             protectedProject?.updatedAt ??
-            ''
+''
         ) || 0;
 
       // If Apps Script briefly serves an older row right after our POST, keep the saved seguimiento
@@ -263,7 +263,7 @@ export function ProjectsControlWorkspace({
 
   // Reminders view quick-add
   const [remFilter, setRemFilter] = useState<'pending' | 'overdue' | 'all'>(
-    'pending'
+'pending'
   );
   const [remProjectId, setRemProjectId] = useState('');
   const [remText, setRemText] = useState('');
@@ -304,7 +304,7 @@ export function ProjectsControlWorkspace({
       setSyncConfig(updatedCfg);
       if (!silentOverlay && (!silentOnEmpty || merged.length > 0)) {
         onNotify(
-          `${merged.length} proyecto${merged.length === 1 ? '' : 's'} sincronizado${merged.length === 1 ? '' : 's'} desde PROYECTOS.`
+`${merged.length} proyecto${merged.length === 1 ? '' : 's'} sincronizado${merged.length === 1 ? '' : 's'} desde PROYECTOS.`
         );
       }
     } catch (err) {
@@ -995,7 +995,7 @@ export function ProjectsControlWorkspace({
 
       {/* DB VIEW */}
       {subView === 'db' && (
-        <section className="overflow-hidden rounded-xl border border-[#E3E1DA] bg-white shadow-2xs dark:border-zinc-800 dark:bg-zinc-900">
+        <section className="overflow-hidden rounded-xl border border-[#E5E7EB] bg-white shadow-2xs dark:border-zinc-800 dark:bg-zinc-900">
           {filteredProjects.length === 0 ? (
             <div className="flex flex-col items-center justify-center px-6 py-14 text-center">
               <FolderKanban className="h-10 w-10 text-zinc-300 dark:text-zinc-600" />
@@ -1024,7 +1024,7 @@ export function ProjectsControlWorkspace({
             <div className="overflow-x-auto">
               <table className="w-full min-w-[760px] border-collapse text-left text-xs">
                 <thead>
-                  <tr className="border-b border-[#E3E1DA] bg-[#FAF9F6] text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:border-zinc-800 dark:bg-zinc-950/60 dark:text-zinc-400">
+                  <tr className="border-b border-[#E5E7EB] bg-[#F3F4F6] text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:border-zinc-800 dark:bg-zinc-950/60 dark:text-zinc-400">
                     <th className="px-4 py-3">ID</th>
                     <th className="px-4 py-3">Proyecto y ubicación</th>
                     <th className="px-4 py-3">Cronograma</th>
@@ -1033,11 +1033,11 @@ export function ProjectsControlWorkspace({
                     <th className="px-4 py-3 text-right">Acciones</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#ECEAE3] dark:divide-zinc-800">
+                <tbody className="divide-y divide-[#E5E7EB] dark:divide-zinc-800">
                   {filteredProjects.map((project) => {
                     const isInSchedule =
                       (project.seguimiento.estadoVenta ?? 'Sin asignar') ===
-                      'Venta ganada';
+'Venta ganada';
                     const linkedCount = project.proformasVinculadas.length;
                     const pdfCount =
                       (project.seguimiento.proformaPdfs?.length ?? 0) +
@@ -1055,9 +1055,9 @@ export function ProjectsControlWorkspace({
                     return (
                       <tr
                         key={project.idProyecto}
-                        className="transition-colors hover:bg-[#FAF9F6]/70 dark:hover:bg-zinc-800/40"
+                        className="transition-colors hover:bg-[#F3F4F6]/70 dark:hover:bg-zinc-800/40"
                       >
-                        <td className="whitespace-nowrap px-4 py-3 font-mono text-[11px] font-semibold text-zinc-600 dark:text-zinc-400">
+                        <td className="whitespace-nowrap px-4 py-3 text-[11px] font-semibold text-zinc-600 dark:text-zinc-400">
                           {project.idProyecto}
                         </td>
                         <td className="px-4 py-3">
@@ -1133,7 +1133,7 @@ export function ProjectsControlWorkspace({
                               {overdueRem.length} vencida{overdueRem.length === 1 ? '' : 's'}
                             </span>
                           ) : pendingRem.length > 0 ? (
-                            <span className="text-[11px] font-medium text-amber-700 dark:text-amber-400">
+                            <span className="text-[11px] font-medium text-[#5F6368] dark:text-[#9AB089]">
                               {pendingRem.length} pendiente{pendingRem.length === 1 ? '' : 's'}
                             </span>
                           ) : (
@@ -1148,7 +1148,7 @@ export function ProjectsControlWorkspace({
                                 setModalFocusTarget(null);
                                 setActiveProjectId(project.idProyecto);
                               }}
-                              className="rounded-md border border-[#DCDAD3] bg-white px-2.5 py-1 text-[11px] font-semibold text-zinc-800 hover:border-[#8C5A32] hover:text-[#8C5A32] dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:border-[#D59B69] dark:hover:text-[#D59B69] cursor-pointer"
+                              className="rounded-md border border-[#E5E7EB] bg-white px-2.5 py-1 text-[11px] font-semibold text-zinc-800 hover:border-[#3F4D36] hover:text-[#3F4D36] dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:border-[#9AB089] dark:hover:text-[#9AB089] cursor-pointer"
                             >
                               Seguimiento
                             </button>
@@ -1156,7 +1156,7 @@ export function ProjectsControlWorkspace({
                               type="button"
                               onClick={() => openEditBasic(project)}
                               title="Editar solo Nombre y Ubicación"
-                              className="rounded-md border border-[#DCDAD3] bg-white p-1.5 text-zinc-600 hover:bg-zinc-50 hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700 cursor-pointer"
+                              className="rounded-md border border-[#E5E7EB] bg-white p-1.5 text-zinc-600 hover:bg-zinc-50 hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700 cursor-pointer"
                             >
                               <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
                             </button>
@@ -1164,7 +1164,7 @@ export function ProjectsControlWorkspace({
                               type="button"
                               onClick={() => openDuplicateModal(project)}
                               title="Duplicar solo Nombre y Ubicación (seguimiento limpio)"
-                              className="rounded-md border border-[#DCDAD3] bg-white p-1.5 text-zinc-600 hover:bg-zinc-50 hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700 cursor-pointer"
+                              className="rounded-md border border-[#E5E7EB] bg-white p-1.5 text-zinc-600 hover:bg-zinc-50 hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700 cursor-pointer"
                             >
                               <Copy className="h-3.5 w-3.5" aria-hidden="true" />
                             </button>
@@ -1173,7 +1173,7 @@ export function ProjectsControlWorkspace({
                               disabled={isMutating}
                               onClick={() => setDeleteTarget(project)}
                               title="Eliminar proyecto de PROYECTOS"
-                              className="rounded-md border border-[#DCDAD3] bg-white p-1.5 text-zinc-500 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-400 dark:hover:border-rose-800 dark:hover:bg-rose-950/60 dark:hover:text-rose-300 cursor-pointer"
+                              className="rounded-md border border-[#E5E7EB] bg-white p-1.5 text-zinc-500 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-400 dark:hover:border-rose-800 dark:hover:bg-rose-950/60 dark:hover:text-rose-300 cursor-pointer"
                             >
                               <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                             </button>
@@ -1215,7 +1215,7 @@ export function ProjectsControlWorkspace({
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
           <form
             onSubmit={(e) => void handleQuickAddReminder(e)}
-            className="space-y-3 rounded-xl border border-[#E3E1DA] bg-white p-4 shadow-2xs lg:col-span-1 dark:border-zinc-800 dark:bg-zinc-900"
+            className="space-y-3 rounded-xl border border-[#E5E7EB] bg-white p-4 shadow-2xs lg:col-span-1 dark:border-zinc-800 dark:bg-zinc-900"
           >
             <h2 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
               Nuevo recordatorio de proyecto
@@ -1227,7 +1227,7 @@ export function ProjectsControlWorkspace({
               <select
                 value={remProjectId}
                 onChange={(e) => setRemProjectId(e.target.value)}
-                className="w-full rounded-lg border border-[#DCDAD3] bg-[#FAF9F6] px-3 py-2 text-xs text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
+                className="w-full rounded-lg border border-[#E5E7EB] bg-[#F3F4F6] px-3 py-2 text-xs text-zinc-900 focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
               >
                 <option value="">Seleccionar proyecto...</option>
                 {projects.map((p) => (
@@ -1246,7 +1246,7 @@ export function ProjectsControlWorkspace({
                 value={remText}
                 onChange={(e) => setRemText(e.target.value)}
                 placeholder="Ej. Confirmar medidas en obra con arquitecto..."
-                className="w-full rounded-lg border border-[#DCDAD3] bg-[#FAF9F6] px-3 py-2 text-xs text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
+                className="w-full rounded-lg border border-[#E5E7EB] bg-[#F3F4F6] px-3 py-2 text-xs text-zinc-900 focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
               />
             </div>
             <div className="grid grid-cols-2 gap-2">
@@ -1258,7 +1258,7 @@ export function ProjectsControlWorkspace({
                   type="date"
                   value={remDate}
                   onChange={(e) => setRemDate(e.target.value)}
-                  className="w-full rounded-lg border border-[#DCDAD3] bg-[#FAF9F6] px-2.5 py-1.5 text-xs text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
+                  className="w-full rounded-lg border border-[#E5E7EB] bg-[#F3F4F6] px-2.5 py-1.5 text-xs text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
                 />
               </div>
               <div>
@@ -1269,7 +1269,7 @@ export function ProjectsControlWorkspace({
                   type="time"
                   value={remTime}
                   onChange={(e) => setRemTime(e.target.value)}
-                  className="w-full rounded-lg border border-[#DCDAD3] bg-[#FAF9F6] px-2.5 py-1.5 text-xs text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
+                  className="w-full rounded-lg border border-[#E5E7EB] bg-[#F3F4F6] px-2.5 py-1.5 text-xs text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
                 />
               </div>
             </div>
@@ -1282,7 +1282,7 @@ export function ProjectsControlWorkspace({
                 onChange={(e) =>
                   setRemFreq(e.target.value as ReminderNotifyFrequency)
                 }
-                className="w-full rounded-lg border border-[#DCDAD3] bg-[#FAF9F6] px-3 py-2 text-xs text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
+                className="w-full rounded-lg border border-[#E5E7EB] bg-[#F3F4F6] px-3 py-2 text-xs text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
               >
                 <option value="day_before">Día antes</option>
                 <option value="same_day">Mismo día</option>
@@ -1298,12 +1298,12 @@ export function ProjectsControlWorkspace({
             </button>
           </form>
 
-          <section className="rounded-xl border border-[#E3E1DA] bg-white p-4 shadow-2xs lg:col-span-2 dark:border-zinc-800 dark:bg-zinc-900">
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-[#ECEAE3] pb-3 dark:border-zinc-800">
+          <section className="rounded-xl border border-[#E5E7EB] bg-white p-4 shadow-2xs lg:col-span-2 dark:border-zinc-800 dark:bg-zinc-900">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E7EB] pb-3 dark:border-zinc-800">
               <h2 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
                 Recordatorios de todos los proyectos
               </h2>
-              <div className="inline-flex rounded-lg border border-[#DCDAD3] bg-[#FAF9F6] p-0.5 text-[11px] font-semibold dark:border-zinc-700 dark:bg-zinc-800">
+              <div className="inline-flex rounded-lg border border-[#E5E7EB] bg-[#F3F4F6] p-0.5 text-[11px] font-semibold dark:border-zinc-700 dark:bg-zinc-800">
                 {(
                   [
                     ['pending', 'Pendientes'],
@@ -1341,13 +1341,13 @@ export function ProjectsControlWorkspace({
                         status === 'overdue'
                           ? 'border-rose-200 bg-rose-50/60 dark:border-rose-900/70 dark:bg-rose-950/30'
                           : status === 'today'
-                            ? 'border-amber-200 bg-amber-50/60 dark:border-amber-900/70 dark:bg-amber-950/30'
-                            : 'border-[#E3E1DA] bg-[#FAF9F6]/60 dark:border-zinc-800 dark:bg-zinc-950/40'
+                            ? 'border-[#E5E7EB] bg-[#F3F4F6] dark:border-amber-900/70 dark:bg-zinc-800/80'
+                            : 'border-[#E5E7EB] bg-[#F3F4F6]/60 dark:border-zinc-800 dark:bg-zinc-950/40'
                       } ${reminder.completed ? 'opacity-65' : ''}`}
                     >
                       <div className="min-w-0 flex-1 space-y-1">
                         <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                          <span className="font-mono font-semibold text-zinc-500 dark:text-zinc-400">
+                          <span className="font-semibold text-zinc-500 dark:text-zinc-400">
                             {project.idProyecto}
                           </span>
                           <span className="font-semibold text-zinc-900 dark:text-zinc-100">
@@ -1359,7 +1359,7 @@ export function ProjectsControlWorkspace({
                             </span>
                           )}
                           {status === 'today' && (
-                            <span className="font-semibold text-amber-700 dark:text-amber-400">
+                            <span className="font-semibold text-[#5F6368] dark:text-[#9AB089]">
                               Hoy
                             </span>
                           )}
@@ -1418,7 +1418,7 @@ export function ProjectsControlWorkspace({
                             });
                             setActiveProjectId(project.idProyecto);
                           }}
-                          className="rounded-md border border-[#DCDAD3] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#8C5A32] hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-[#D59B69] cursor-pointer"
+                          className="rounded-md border border-[#E5E7EB] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#3F4D36] hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-[#9AB089] cursor-pointer"
                         >
                           Ir al proyecto →
                         </button>
@@ -1432,7 +1432,7 @@ export function ProjectsControlWorkspace({
                               ? 'Marcar como pendiente'
                               : 'Marcar como completado'
                           }
-                          className="rounded-md border border-[#DCDAD3] bg-white p-1.5 text-emerald-700 hover:bg-emerald-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-emerald-400 cursor-pointer"
+                          className="rounded-md border border-[#E5E7EB] bg-white p-1.5 text-emerald-700 hover:bg-emerald-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-emerald-400 cursor-pointer"
                         >
                           <Check className="h-3.5 w-3.5" />
                         </button>
@@ -1442,7 +1442,7 @@ export function ProjectsControlWorkspace({
                             void handleDeleteReminder(project, reminder.id)
                           }
                           title="Eliminar recordatorio"
-                          className="rounded-md border border-[#DCDAD3] bg-white p-1.5 text-rose-600 hover:bg-rose-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-rose-400 cursor-pointer"
+                          className="rounded-md border border-[#E5E7EB] bg-white p-1.5 text-rose-600 hover:bg-rose-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-rose-400 cursor-pointer"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
@@ -1487,7 +1487,7 @@ export function ProjectsControlWorkspace({
         >
           <form
             onSubmit={(e) => void handleSaveEditBasic(e)}
-            className="w-full max-w-md space-y-4 rounded-xl border border-[#DCDAD3] bg-white p-5 shadow-xl dark:border-zinc-700 dark:bg-zinc-900"
+            className="w-full max-w-md space-y-4 rounded-xl border border-[#E5E7EB] bg-white p-5 shadow-xl dark:border-zinc-700 dark:bg-zinc-900"
           >
             <div className="flex items-center justify-between">
               <div>
@@ -1515,7 +1515,7 @@ export function ProjectsControlWorkspace({
                 required
                 value={editBasicName}
                 onChange={(e) => setEditBasicName(e.target.value)}
-                className="w-full rounded-lg border border-[#DCDAD3] bg-[#FAF9F6] px-3 py-2 text-xs text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
+                className="w-full rounded-lg border border-[#E5E7EB] bg-[#F3F4F6] px-3 py-2 text-xs text-zinc-900 focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
               />
             </div>
             <div>
@@ -1526,14 +1526,14 @@ export function ProjectsControlWorkspace({
                 type="text"
                 value={editBasicLocation}
                 onChange={(e) => setEditBasicLocation(e.target.value)}
-                className="w-full rounded-lg border border-[#DCDAD3] bg-[#FAF9F6] px-3 py-2 text-xs text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
+                className="w-full rounded-lg border border-[#E5E7EB] bg-[#F3F4F6] px-3 py-2 text-xs text-zinc-900 focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
               />
             </div>
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
                 onClick={() => setEditBasicTarget(null)}
-                className="rounded-lg border border-[#DCDAD3] px-3 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800 cursor-pointer"
+                className="rounded-lg border border-[#E5E7EB] px-3 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800 cursor-pointer"
               >
                 Cancelar
               </button>
@@ -1558,7 +1558,7 @@ export function ProjectsControlWorkspace({
         >
           <form
             onSubmit={(e) => void handleConfirmDuplicate(e)}
-            className="w-full max-w-md space-y-4 rounded-xl border border-[#DCDAD3] bg-white p-5 shadow-xl dark:border-zinc-700 dark:bg-zinc-900"
+            className="w-full max-w-md space-y-4 rounded-xl border border-[#E5E7EB] bg-white p-5 shadow-xl dark:border-zinc-700 dark:bg-zinc-900"
           >
             <div className="flex items-center justify-between">
               <div>
@@ -1586,7 +1586,7 @@ export function ProjectsControlWorkspace({
                 required
                 value={dupName}
                 onChange={(e) => setDupName(e.target.value)}
-                className="w-full rounded-lg border border-[#DCDAD3] bg-[#FAF9F6] px-3 py-2 text-xs text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
+                className="w-full rounded-lg border border-[#E5E7EB] bg-[#F3F4F6] px-3 py-2 text-xs text-zinc-900 focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
               />
             </div>
             <div>
@@ -1597,14 +1597,14 @@ export function ProjectsControlWorkspace({
                 type="text"
                 value={dupLocation}
                 onChange={(e) => setDupLocation(e.target.value)}
-                className="w-full rounded-lg border border-[#DCDAD3] bg-[#FAF9F6] px-3 py-2 text-xs text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
+                className="w-full rounded-lg border border-[#E5E7EB] bg-[#F3F4F6] px-3 py-2 text-xs text-zinc-900 focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
               />
             </div>
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
                 onClick={() => setDuplicateTarget(null)}
-                className="rounded-lg border border-[#DCDAD3] px-3 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800 cursor-pointer"
+                className="rounded-lg border border-[#E5E7EB] px-3 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800 cursor-pointer"
               >
                 Cancelar
               </button>
@@ -1627,7 +1627,7 @@ export function ProjectsControlWorkspace({
           aria-modal="true"
           className="fixed inset-0 z-[220] flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px]"
         >
-          <div className="w-full max-w-md space-y-4 rounded-xl border border-[#DCDAD3] bg-white p-5 shadow-xl dark:border-zinc-700 dark:bg-zinc-900">
+          <div className="w-full max-w-md space-y-4 rounded-xl border border-[#E5E7EB] bg-white p-5 shadow-xl dark:border-zinc-700 dark:bg-zinc-900">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h2 className="text-base font-bold text-zinc-900 dark:text-zinc-100">
@@ -1638,7 +1638,7 @@ export function ProjectsControlWorkspace({
                   <strong className="text-zinc-900 dark:text-zinc-100">
                     {deleteTarget.nombre}
                   </strong>{' '}
-                  (<span className="font-mono">{deleteTarget.idProyecto}</span>)
+                  (<span className="">{deleteTarget.idProyecto}</span>)
                   de la hoja <strong>PROYECTOS</strong>? Esta acción no altera
                   las proformas originales.
                 </p>
@@ -1655,7 +1655,7 @@ export function ProjectsControlWorkspace({
               <button
                 type="button"
                 onClick={() => setDeleteTarget(null)}
-                className="rounded-lg border border-[#DCDAD3] px-3 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800 cursor-pointer"
+                className="rounded-lg border border-[#E5E7EB] px-3 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800 cursor-pointer"
               >
                 Cancelar
               </button>
@@ -1680,13 +1680,13 @@ export function ProjectsControlWorkspace({
           aria-modal="true"
           className="fixed inset-0 z-[220] flex items-center justify-center bg-black/55 p-4 backdrop-blur-[1px]"
         >
-          <div className="w-full max-w-md space-y-4 rounded-xl border border-[#DCDAD3] bg-white p-5 shadow-2xl dark:border-zinc-700 dark:bg-zinc-900">
+          <div className="w-full max-w-md space-y-4 rounded-xl border border-[#E5E7EB] bg-white p-5 shadow-2xl dark:border-zinc-700 dark:bg-zinc-900">
             <div className="flex items-start gap-3">
               <div
                 className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border ${
                   cronogramaToggleTarget.nextEnabled
                     ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
-                    : 'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                    : 'border-[#E5E7EB] bg-[#F3F4F6] text-[#5F6368] dark:border-zinc-700 dark:bg-zinc-800/80 dark:text-gray-300'
                 }`}
               >
                 {cronogramaToggleTarget.nextEnabled ? (
@@ -1736,7 +1736,7 @@ export function ProjectsControlWorkspace({
               <button
                 type="button"
                 onClick={() => setCronogramaToggleTarget(null)}
-                className="rounded-lg border border-[#DCDAD3] px-3 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800 cursor-pointer"
+                className="rounded-lg border border-[#E5E7EB] px-3 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800 cursor-pointer"
               >
                 Cancelar
               </button>

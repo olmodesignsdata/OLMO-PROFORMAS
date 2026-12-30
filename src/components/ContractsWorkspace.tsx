@@ -274,7 +274,7 @@ export function ContractsWorkspace({
   const refreshRemoteContracts = async () => {
     setRemoteSyncError('');
     setBlockingLoadingMessage(
-      'Consultando contratos guardados en Google Sheets (CONTRATOS)...'
+'Consultando contratos guardados en Google Sheets (CONTRATOS)...'
     );
     try {
       const items = await fetchContratosFromGoogleSheet(companyDefaults);
@@ -304,7 +304,7 @@ export function ContractsWorkspace({
   const handleSaveContract = async () => {
     setSaveErrorBanner('');
     setBlockingLoadingMessage(
-      `Guardando contrato ${contract.codigoContrato || 'CTO-001'} en Google Sheets (CONTRATOS)...`
+`Guardando contrato ${contract.codigoContrato || 'CTO-001'} en Google Sheets (CONTRATOS)...`
     );
     try {
       const res = await saveContratoToGoogleSheet(contract);
@@ -395,13 +395,13 @@ export function ContractsWorkspace({
       detail: `Duplicado desde ${rec.codigoContrato}`,
     });
     onNotify(
-      `Contrato duplicado localmente como ${nextCode}. Pulsa "Guardar contrato" para subirlo a CONTRATOS.`
+`Contrato duplicado localmente como ${nextCode}. Pulsa "Guardar contrato" para subirlo a CONTRATOS.`
     );
   };
 
   const handleDeleteSavedContract = async (rec: SavedContractRecord) => {
     setBlockingLoadingMessage(
-      `Eliminando contrato ${rec.codigoContrato} de Google Sheets (CONTRATOS)...`
+`Eliminando contrato ${rec.codigoContrato} de Google Sheets (CONTRATOS)...`
     );
     try {
       const res = await deleteContratoFromGoogleSheet(rec.codigoContrato);
@@ -442,7 +442,7 @@ export function ContractsWorkspace({
     setContract((prev) => mapProformaToContractData(source, prev));
     setShowImportModal(false);
     onNotify(
-      `Datos importados desde ${formatProformaNumberLabel(source)} (sin modificar la proforma original).`
+`Datos importados desde ${formatProformaNumberLabel(source)} (sin modificar la proforma original).`
     );
   };
 
@@ -559,25 +559,25 @@ export function ContractsWorkspace({
   };
 
   const inputClass =
-    'w-full rounded-md border border-[#DCDAD3] bg-white px-2.5 py-1.5 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100';
+'w-full rounded-md border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100';
   const labelClass =
-    'mb-1 block text-[11px] font-semibold text-zinc-700 dark:text-zinc-300';
+'mb-1 block text-[11px] font-semibold text-zinc-700 dark:text-zinc-300';
 
   return (
     <div className="space-y-4">
       {/* Barra superior contextual de Contratos */}
-      <div className="no-print flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E3E1DA] bg-white px-4 py-3 shadow-2xs dark:border-zinc-800 dark:bg-zinc-900">
+      <div className="no-print flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E5E7EB] bg-white px-4 py-3 shadow-2xs dark:border-zinc-800 dark:bg-zinc-900">
         <div className="flex flex-wrap items-center gap-2.5 min-w-0">
           <div className="flex items-center gap-2 min-w-0">
             <FileText
-              className="h-4 w-4 shrink-0 text-[#8C5A32] dark:text-[#D59B69]"
+              className="h-4 w-4 shrink-0 text-[#3F4D36] dark:text-[#9AB089]"
               aria-hidden="true"
             />
             <h1 className="caudal-workspace-title font-display truncate text-sm font-bold text-zinc-900 dark:text-zinc-100">
               Contratos
             </h1>
             <span className="caudal-workspace-title text-zinc-300 dark:text-zinc-700">·</span>
-            <span className="caudal-kpi-num text-xs font-semibold text-[#8C5A32] dark:text-[#D59B69]">
+            <span className="caudal-kpi-num text-xs font-semibold text-[#3F4D36] dark:text-[#9AB089]">
               {contract.codigoContrato || 'CTO-001'}
             </span>
           </div>
@@ -759,14 +759,14 @@ export function ContractsWorkspace({
                 ? { width: `calc(${splitPct}% - 10px)` }
                 : undefined
             }
-            className={`no-print olmo-editor-scroll w-full rounded-xl border border-[#E3E1DA] bg-white shadow-2xs dark:border-zinc-800 dark:bg-zinc-900 ${
+            className={`no-print olmo-editor-scroll w-full rounded-xl border border-[#E5E7EB] bg-white shadow-2xs dark:border-zinc-800 dark:bg-zinc-900 ${
               layoutMode === 'split'
                 ? 'xl:shrink-0 xl:sticky xl:top-[calc(var(--olmo-workspace-top,155px)+12px)] xl:max-h-[calc(100vh-var(--olmo-workspace-top,155px)-24px)] xl:overflow-y-auto'
                 : ''
             }`}
           >
             {/* Sub-navegación de cláusulas del editor */}
-            <div className="sticky top-0 z-10 border-b border-[#E5E4DF] bg-[#FAF9F6] px-3 py-2 dark:border-zinc-800 dark:bg-zinc-900">
+            <div className="sticky top-0 z-10 border-b border-[#E5E7EB] bg-[#F3F4F6] px-3 py-2 dark:border-zinc-800 dark:bg-zinc-900">
               <div className="flex flex-wrap gap-1">
                 {SECTION_TABS.map((tab) => {
                   const isActive = activeSectionTab === tab.id;
@@ -777,7 +777,7 @@ export function ContractsWorkspace({
                       onClick={() => setActiveSectionTab(tab.id)}
                       className={`rounded-md px-2.5 py-1.5 text-[11px] font-semibold transition-colors cursor-pointer ${
                         isActive
-                          ? 'bg-[#8C5A32] text-white dark:bg-[#C68B59] dark:text-zinc-950'
+                          ? 'bg-[#3F4D36] text-white dark:bg-[#9AB089] dark:text-zinc-950'
                           : 'text-zinc-600 hover:bg-zinc-200/70 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100'
                       }`}
                     >
@@ -801,7 +801,7 @@ export function ContractsWorkspace({
                         onChange={(e) =>
                           updateField('codigoContrato', e.target.value)
                         }
-                        className={`${inputClass} font-mono`}
+                        className={`${inputClass} `}
                       />
                     </div>
                     <div>
@@ -829,7 +829,7 @@ export function ContractsWorkspace({
                     </div>
                   </div>
 
-                  <div className="border-t border-[#ECEAE3] pt-3 dark:border-zinc-800">
+                  <div className="border-t border-[#E5E7EB] pt-3 dark:border-zinc-800">
                     <h3 className="mb-2.5 text-xs font-bold uppercase tracking-wider text-zinc-700 dark:text-zinc-300">
                       Datos de la Empresa (OLMO)
                     </h3>
@@ -853,7 +853,7 @@ export function ContractsWorkspace({
                           onChange={(e) =>
                             updateField('empresaCedulaJuridica', e.target.value)
                           }
-                          className={`${inputClass} font-mono`}
+                          className={`${inputClass} `}
                         />
                       </div>
                       <div>
@@ -863,7 +863,7 @@ export function ContractsWorkspace({
                           value={contract.empresaNombreComercial}
                           onChange={(e) =>
                             updateField(
-                              'empresaNombreComercial',
+'empresaNombreComercial',
                               e.target.value
                             )
                           }
@@ -906,7 +906,7 @@ export function ContractsWorkspace({
                     </div>
                   </div>
 
-                  <div className="border-t border-[#ECEAE3] pt-3 dark:border-zinc-800">
+                  <div className="border-t border-[#E5E7EB] pt-3 dark:border-zinc-800">
                     <h3 className="mb-2.5 text-xs font-bold uppercase tracking-wider text-zinc-700 dark:text-zinc-300">
                       Representante Legal
                     </h3>
@@ -932,7 +932,7 @@ export function ContractsWorkspace({
                             updateField('representanteCedula', e.target.value)
                           }
                           placeholder="Ej: 1-0000-0000"
-                          className={`${inputClass} font-mono`}
+                          className={`${inputClass} `}
                         />
                       </div>
                       <div>
@@ -942,7 +942,7 @@ export function ContractsWorkspace({
                           value={contract.representanteDomicilio}
                           onChange={(e) =>
                             updateField(
-                              'representanteDomicilio',
+'representanteDomicilio',
                               e.target.value
                             )
                           }
@@ -952,7 +952,7 @@ export function ContractsWorkspace({
                     </div>
                   </div>
 
-                  <div className="border-t border-[#ECEAE3] pt-3 dark:border-zinc-800">
+                  <div className="border-t border-[#E5E7EB] pt-3 dark:border-zinc-800">
                     <h3 className="mb-2.5 text-xs font-bold uppercase tracking-wider text-zinc-700 dark:text-zinc-300">
                       Datos del Cliente (EL CLIENTE)
                     </h3>
@@ -982,7 +982,7 @@ export function ContractsWorkspace({
                             updateField('clienteIdentificacion', e.target.value)
                           }
                           placeholder="Número de cédula o pasaporte"
-                          className={`${inputClass} font-mono`}
+                          className={`${inputClass} `}
                         />
                       </div>
                       <div className="sm:col-span-2">
@@ -1002,7 +1002,7 @@ export function ContractsWorkspace({
                     </div>
                   </div>
 
-                  <div className="border-t border-[#ECEAE3] pt-3 dark:border-zinc-800">
+                  <div className="border-t border-[#E5E7EB] pt-3 dark:border-zinc-800">
                     <label className={labelClass}>
                       Objeto Contractual (Cláusula Primera)
                     </label>
@@ -1035,7 +1035,7 @@ export function ContractsWorkspace({
                     />
                   </div>
 
-                  <div className="flex items-center justify-between border-t border-[#ECEAE3] pt-3 dark:border-zinc-800">
+                  <div className="flex items-center justify-between border-t border-[#E5E7EB] pt-3 dark:border-zinc-800">
                     <span className="text-xs font-bold uppercase tracking-wider text-zinc-700 dark:text-zinc-300">
                       Bloques de Mobiliario ({contract.muebles.length})
                     </span>
@@ -1048,13 +1048,13 @@ export function ContractsWorkspace({
                             muebles: [
                               ...prev.muebles,
                               createEmptyContractFurnitureBlock(
-                                `Producto ${prev.muebles.length + 1}`
+`Producto ${prev.muebles.length + 1}`
                               ),
                             ],
                             updatedAt: new Date().toISOString(),
                           }))
                         }
-                        className="inline-flex items-center gap-1 rounded-md border border-[#8C5A32] bg-[#FAF6F1] px-2.5 py-1 text-[11px] font-semibold text-[#8C5A32] hover:bg-[#f2e8dc] cursor-pointer dark:border-[#C68B59] dark:bg-zinc-800 dark:text-[#D59B69]"
+                        className="inline-flex items-center gap-1 rounded-md border border-[#3F4D36] bg-[#F3F4F6] px-2.5 py-1 text-[11px] font-semibold text-[#3F4D36] hover:bg-[#f2e8dc] cursor-pointer dark:border-[#9AB089] dark:bg-zinc-800 dark:text-[#9AB089]"
                       >
                         <Plus className="h-3 w-3" aria-hidden="true" />
                         <span>Agregar producto</span>
@@ -1064,7 +1064,7 @@ export function ContractsWorkspace({
 
                   <div className="space-y-4">
                     {contract.muebles.length === 0 ? (
-                      <div className="rounded-lg border border-dashed border-[#DCDAD3] bg-[#FAF9F6] px-4 py-6 text-center dark:border-zinc-700 dark:bg-zinc-800/40">
+                      <div className="rounded-lg border border-dashed border-[#E5E7EB] bg-[#F3F4F6] px-4 py-6 text-center dark:border-zinc-700 dark:bg-zinc-800/40">
                         <p className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">
                           Este contrato no tiene productos cargados todavía.
                         </p>
@@ -1083,7 +1083,7 @@ export function ContractsWorkspace({
                                 updatedAt: new Date().toISOString(),
                               }))
                             }
-                            className="inline-flex items-center gap-1 rounded-md bg-[#8C5A32] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#774c2a] cursor-pointer"
+                            className="inline-flex items-center gap-1 rounded-md bg-[#3F4D36] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#774c2a] cursor-pointer"
                           >
                             <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                             <span>Agregar producto</span>
@@ -1091,7 +1091,7 @@ export function ContractsWorkspace({
                           <button
                             type="button"
                             onClick={() => setShowImportModal(true)}
-                            className="inline-flex items-center gap-1 rounded-md border border-[#DCDAD3] bg-white px-3 py-1.5 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-100 cursor-pointer dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
+                            className="inline-flex items-center gap-1 rounded-md border border-[#E5E7EB] bg-white px-3 py-1.5 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-100 cursor-pointer dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
                           >
                             <Import className="h-3.5 w-3.5" aria-hidden="true" />
                             <span>Importar desde Proforma</span>
@@ -1104,10 +1104,10 @@ export function ContractsWorkspace({
                       return (
                       <div
                         key={block.id}
-                        className="rounded-lg border border-[#DCDAD3] bg-[#FAF9F6]/60 p-3 dark:border-zinc-700 dark:bg-zinc-800/40"
+                        className="rounded-lg border border-[#E5E7EB] bg-[#F3F4F6]/60 p-3 dark:border-zinc-700 dark:bg-zinc-800/40"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5">
-                          <span className="font-mono text-xs font-bold text-[#8C5A32] tabular-nums dark:text-[#D59B69]">
+                          <span className="text-xs font-bold text-[#3F4D36] tabular-nums dark:text-[#9AB089]">
                             2.{bIdx + 1} · Bloque #{bIdx + 1}
                           </span>
                           <div className="flex flex-wrap items-center gap-1">
@@ -1118,7 +1118,7 @@ export function ContractsWorkspace({
                                   handleResetUnifiedAccessories(block.id)
                                 }
                                 title="Restablecer la lista base unificada de accesorios"
-                                className="rounded border border-[#DCDAD3] bg-white px-2 py-0.5 text-[10.5px] font-semibold text-zinc-700 hover:bg-zinc-100 cursor-pointer dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-700"
+                                className="rounded border border-[#E5E7EB] bg-white px-2 py-0.5 text-[10.5px] font-semibold text-zinc-700 hover:bg-zinc-100 cursor-pointer dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-700"
                               >
                                 Lista base
                               </button>
@@ -1197,7 +1197,7 @@ export function ContractsWorkspace({
                           </div>
 
                           {/* Interruptor opcional: Incluir tabla de accesorios */}
-                          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#ECEAE3] pt-2.5 dark:border-zinc-700/70">
+                          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E5E7EB] pt-2.5 dark:border-zinc-700/70">
                             <label className="inline-flex items-center gap-2 text-[11px] font-semibold text-zinc-800 cursor-pointer select-none dark:text-zinc-200">
                               <input
                                 type="checkbox"
@@ -1208,7 +1208,7 @@ export function ContractsWorkspace({
                                     incluirAccesorios: e.target.checked,
                                   }))
                                 }
-                                className="h-3.5 w-3.5 rounded border-zinc-300 text-[#8C5A32] accent-[#8C5A32] cursor-pointer dark:border-zinc-600"
+                                className="h-3.5 w-3.5 rounded border-zinc-300 text-[#3F4D36] accent-[#3F4D36] cursor-pointer dark:border-zinc-600"
                               />
                               <span>Incluir tabla de accesorios</span>
                             </label>
@@ -1231,7 +1231,7 @@ export function ContractsWorkspace({
                                     ],
                                   }))
                                 }
-                                className="inline-flex items-center gap-1 rounded border border-[#DCDAD3] bg-white px-2 py-0.5 text-[10.5px] font-semibold text-zinc-700 hover:bg-zinc-100 cursor-pointer dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
+                                className="inline-flex items-center gap-1 rounded border border-[#E5E7EB] bg-white px-2 py-0.5 text-[10.5px] font-semibold text-zinc-700 hover:bg-zinc-100 cursor-pointer dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
                               >
                                 <Plus className="h-3 w-3" aria-hidden="true" />
                                 <span>Fila</span>
@@ -1246,10 +1246,10 @@ export function ContractsWorkspace({
                             </p>
                           ) : (
                             <div>
-                              <div className="overflow-x-auto rounded border border-[#DCDAD3] bg-white dark:border-zinc-700 dark:bg-zinc-950">
+                              <div className="overflow-x-auto rounded border border-[#E5E7EB] bg-white dark:border-zinc-700 dark:bg-zinc-950">
                                 <table className="w-full min-w-[480px] border-collapse text-left text-xs">
                                   <thead>
-                                    <tr className="border-b border-[#E5E4DF] bg-[#FAF9F6] text-[10px] font-semibold uppercase text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400">
+                                    <tr className="border-b border-[#E5E7EB] bg-[#F3F4F6] text-[10px] font-semibold uppercase text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400">
                                       <th
                                         className="px-2 py-1.5 w-[8%] text-center"
                                         title="Mostrar u ocultar este accesorio en el contrato"
@@ -1274,7 +1274,7 @@ export function ContractsWorkspace({
                                       return (
                                       <tr
                                         key={acc.id}
-                                        className={`border-t border-[#F0EEE8] dark:border-zinc-800 ${
+                                        className={`border-t border-[#E5E7EB] dark:border-zinc-800 ${
                                           !isVisible ? 'opacity-50' : ''
                                         }`}
                                       >
@@ -1306,7 +1306,7 @@ export function ContractsWorkspace({
                                                 ? 'Visible en el contrato (clic para ocultar)'
                                                 : 'Oculto en el contrato (clic para mostrar)'
                                             }
-                                            className="h-3.5 w-3.5 rounded border-zinc-300 text-[#8C5A32] accent-[#8C5A32] cursor-pointer dark:border-zinc-600"
+                                            className="h-3.5 w-3.5 rounded border-zinc-300 text-[#3F4D36] accent-[#3F4D36] cursor-pointer dark:border-zinc-600"
                                           />
                                         </td>
                                         <td className="p-1.5">
@@ -1331,7 +1331,7 @@ export function ContractsWorkspace({
                                                 })
                                               )
                                             }
-                                            className="w-full rounded border border-transparent bg-transparent px-1.5 py-1 text-xs text-zinc-900 focus:border-[#8C5A32] focus:bg-white focus:outline-none dark:text-zinc-100 dark:focus:bg-zinc-900"
+                                            className="w-full rounded border border-transparent bg-transparent px-1.5 py-1 text-xs text-zinc-900 focus:border-[#3F4D36] focus:bg-white focus:outline-none dark:text-zinc-100 dark:focus:bg-zinc-900"
                                           />
                                         </td>
                                         <td className="p-1.5">
@@ -1349,7 +1349,7 @@ export function ContractsWorkspace({
                                                             ...row,
                                                             incluye:
                                                               e.target.value ===
-                                                              'No'
+'No'
                                                                 ? 'No'
                                                                 : 'Sí',
                                                           }
@@ -1358,7 +1358,7 @@ export function ContractsWorkspace({
                                                 })
                                               )
                                             }
-                                            className="w-full rounded border border-[#DCDAD3] bg-white px-1.5 py-1 text-xs font-semibold text-zinc-800 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+                                            className="w-full rounded border border-[#E5E7EB] bg-white px-1.5 py-1 text-xs font-semibold text-zinc-800 focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
                                           >
                                             <option value="Sí">Sí</option>
                                             <option value="No">No</option>
@@ -1387,7 +1387,7 @@ export function ContractsWorkspace({
                                               )
                                             }
                                             placeholder="Ej: 4 und / Blum"
-                                            className="w-full rounded border border-transparent bg-transparent px-1.5 py-1 text-xs text-zinc-700 focus:border-[#8C5A32] focus:bg-white focus:outline-none dark:text-zinc-300 dark:focus:bg-zinc-900"
+                                            className="w-full rounded border border-transparent bg-transparent px-1.5 py-1 text-xs text-zinc-700 focus:border-[#3F4D36] focus:bg-white focus:outline-none dark:text-zinc-300 dark:focus:bg-zinc-900"
                                           />
                                         </td>
                                         <td className="p-1.5 text-right">
@@ -1449,7 +1449,7 @@ export function ContractsWorkspace({
                       value={contract.clausulaTerceraDetallesObra}
                       onChange={(e) =>
                         updateField(
-                          'clausulaTerceraDetallesObra',
+'clausulaTerceraDetallesObra',
                           e.target.value
                         )
                       }
@@ -1465,7 +1465,7 @@ export function ContractsWorkspace({
                       value={contract.clausulaTerceraVisitasInmueble}
                       onChange={(e) =>
                         updateField(
-                          'clausulaTerceraVisitasInmueble',
+'clausulaTerceraVisitasInmueble',
                           e.target.value
                         )
                       }
@@ -1481,7 +1481,7 @@ export function ContractsWorkspace({
                       value={contract.clausulaTerceraAceptacionDiseno}
                       onChange={(e) =>
                         updateField(
-                          'clausulaTerceraAceptacionDiseno',
+'clausulaTerceraAceptacionDiseno',
                           e.target.value
                         )
                       }
@@ -1497,7 +1497,7 @@ export function ContractsWorkspace({
                       value={contract.clausulaTerceraModificaciones}
                       onChange={(e) =>
                         updateField(
-                          'clausulaTerceraModificaciones',
+'clausulaTerceraModificaciones',
                           e.target.value
                         )
                       }
@@ -1513,7 +1513,7 @@ export function ContractsWorkspace({
                       value={contract.clausulaTerceraDisponibilidadMateriales}
                       onChange={(e) =>
                         updateField(
-                          'clausulaTerceraDisponibilidadMateriales',
+'clausulaTerceraDisponibilidadMateriales',
                           e.target.value
                         )
                       }
@@ -1538,18 +1538,18 @@ export function ContractsWorkspace({
                         value={contract.montoTotalUsd}
                         onChange={(e) =>
                           updateField(
-                            'montoTotalUsd',
+'montoTotalUsd',
                             Math.max(0, parseFloat(e.target.value) || 0)
                           )
                         }
-                        className={`${inputClass} font-mono font-semibold tabular-nums`}
+                        className={`${inputClass} font-semibold tabular-nums`}
                       />
                     </div>
-                    <div className="flex flex-col justify-end rounded-md border border-[#E5E4DF] bg-[#FAF9F6] px-3 py-2 dark:border-zinc-800 dark:bg-zinc-800/50">
+                    <div className="flex flex-col justify-end rounded-md border border-[#E5E7EB] bg-[#F3F4F6] px-3 py-2 dark:border-zinc-800 dark:bg-zinc-800/50">
                       <span className="text-[10.5px] font-medium text-zinc-500 dark:text-zinc-400">
                         Total calculado de tractos ({paymentSummary.totalPorcentaje}%)
                       </span>
-                      <span className="font-mono text-sm font-bold tabular-nums text-[#8C5A32] dark:text-[#D59B69]">
+                      <span className="text-sm font-bold tabular-nums text-[#3F4D36] dark:text-[#9AB089]">
                         {formatUsdAmount(paymentSummary.totalUsd)}
                       </span>
                     </div>
@@ -1573,17 +1573,17 @@ export function ContractsWorkspace({
                             },
                           ])
                         }
-                        className="inline-flex items-center gap-1 rounded border border-[#DCDAD3] bg-white px-2 py-1 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-100 cursor-pointer dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
+                        className="inline-flex items-center gap-1 rounded border border-[#E5E7EB] bg-white px-2 py-1 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-100 cursor-pointer dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
                       >
                         <Plus className="h-3 w-3" aria-hidden="true" />
                         <span>Agregar tracto</span>
                       </button>
                     </div>
 
-                    <div className="overflow-x-auto rounded-lg border border-[#DCDAD3] dark:border-zinc-700">
+                    <div className="overflow-x-auto rounded-lg border border-[#E5E7EB] dark:border-zinc-700">
                       <table className="w-full min-w-[460px] border-collapse text-left text-xs">
                         <thead>
-                          <tr className="border-b border-[#E5E4DF] bg-[#FAF9F6] text-[10px] font-semibold uppercase text-zinc-500 dark:border-zinc-800 dark:bg-zinc-800 dark:text-zinc-400">
+                          <tr className="border-b border-[#E5E7EB] bg-[#F3F4F6] text-[10px] font-semibold uppercase text-zinc-500 dark:border-zinc-800 dark:bg-zinc-800 dark:text-zinc-400">
                             <th className="px-2 py-1.5 w-[24%]">Tracto</th>
                             <th className="px-2 py-1.5 w-[14%]">%</th>
                             <th className="px-2 py-1.5 w-[36%]">Condición</th>
@@ -1597,7 +1597,7 @@ export function ContractsWorkspace({
                           {paymentSummary.rows.map((row) => (
                             <tr
                               key={row.id}
-                              className="border-t border-[#F0EEE8] dark:border-zinc-800"
+                              className="border-t border-[#E5E7EB] dark:border-zinc-800"
                             >
                               <td className="p-1.5">
                                 <input
@@ -1605,7 +1605,7 @@ export function ContractsWorkspace({
                                   value={row.concepto}
                                   onChange={(e) =>
                                     updateField(
-                                      'tractosPago',
+'tractosPago',
                                       contract.tractosPago.map((t) =>
                                         t.id === row.id
                                           ? { ...t, concepto: e.target.value }
@@ -1625,7 +1625,7 @@ export function ContractsWorkspace({
                                   value={row.porcentaje}
                                   onChange={(e) =>
                                     updateField(
-                                      'tractosPago',
+'tractosPago',
                                       contract.tractosPago.map((t) =>
                                         t.id === row.id
                                           ? {
@@ -1639,7 +1639,7 @@ export function ContractsWorkspace({
                                       )
                                     )
                                   }
-                                  className={`${inputClass} text-right font-mono tabular-nums`}
+                                  className={`${inputClass} text-right tabular-nums`}
                                 />
                               </td>
                               <td className="p-1.5">
@@ -1648,7 +1648,7 @@ export function ContractsWorkspace({
                                   value={row.condicion}
                                   onChange={(e) =>
                                     updateField(
-                                      'tractosPago',
+'tractosPago',
                                       contract.tractosPago.map((t) =>
                                         t.id === row.id
                                           ? { ...t, condicion: e.target.value }
@@ -1659,7 +1659,7 @@ export function ContractsWorkspace({
                                   className={inputClass}
                                 />
                               </td>
-                              <td className="px-2 py-1.5 text-right font-mono font-semibold tabular-nums text-zinc-800 dark:text-zinc-200">
+                              <td className="px-2 py-1.5 text-right font-semibold tabular-nums text-zinc-800 dark:text-zinc-200">
                                 {formatUsdAmount(row.montoUsd)}
                               </td>
                               <td className="p-1.5 text-right">
@@ -1667,7 +1667,7 @@ export function ContractsWorkspace({
                                   type="button"
                                   onClick={() =>
                                     updateField(
-                                      'tractosPago',
+'tractosPago',
                                       contract.tractosPago.filter(
                                         (t) => t.id !== row.id
                                       )
@@ -1685,7 +1685,7 @@ export function ContractsWorkspace({
                       </table>
                     </div>
                     {Math.abs(paymentSummary.totalPorcentaje - 100) > 0.01 && (
-                      <p className="mt-1.5 text-[11px] font-medium text-amber-700 dark:text-amber-400">
+                      <p className="mt-1.5 text-[11px] font-medium text-[#5F6368] dark:text-[#9AB089]">
                         Aviso: los porcentajes actuales suman{' '}
                         {paymentSummary.totalPorcentaje}% (se recomienda sumar 100%).
                       </p>
@@ -1701,7 +1701,7 @@ export function ContractsWorkspace({
                       value={contract.clausulaCuartaMonedaTipoCambio}
                       onChange={(e) =>
                         updateField(
-                          'clausulaCuartaMonedaTipoCambio',
+'clausulaCuartaMonedaTipoCambio',
                           e.target.value
                         )
                       }
@@ -1721,11 +1721,11 @@ export function ContractsWorkspace({
                         value={contract.interesMoratorioPorcentaje}
                         onChange={(e) =>
                           updateField(
-                            'interesMoratorioPorcentaje',
+'interesMoratorioPorcentaje',
                             Math.max(0, parseFloat(e.target.value) || 0)
                           )
                         }
-                        className={`${inputClass} font-mono tabular-nums`}
+                        className={`${inputClass} tabular-nums`}
                       />
                     </div>
                     <div>
@@ -1739,11 +1739,11 @@ export function ContractsWorkspace({
                         value={contract.horasGraciaMora}
                         onChange={(e) =>
                           updateField(
-                            'horasGraciaMora',
+'horasGraciaMora',
                             Math.max(0, parseInt(e.target.value, 10) || 0)
                           )
                         }
-                        className={`${inputClass} font-mono tabular-nums`}
+                        className={`${inputClass} tabular-nums`}
                       />
                     </div>
                   </div>
@@ -1757,7 +1757,7 @@ export function ContractsWorkspace({
                       value={contract.clausulaCuartaInteresesMoratorios}
                       onChange={(e) =>
                         updateField(
-                          'clausulaCuartaInteresesMoratorios',
+'clausulaCuartaInteresesMoratorios',
                           e.target.value
                         )
                       }
@@ -1774,7 +1774,7 @@ export function ContractsWorkspace({
                       value={contract.clausulaCuartaPoliticaNoReembolso}
                       onChange={(e) =>
                         updateField(
-                          'clausulaCuartaPoliticaNoReembolso',
+'clausulaCuartaPoliticaNoReembolso',
                           e.target.value
                         )
                       }
@@ -1813,11 +1813,11 @@ export function ContractsWorkspace({
                         value={contract.diasAntelacionAviso}
                         onChange={(e) =>
                           updateField(
-                            'diasAntelacionAviso',
+'diasAntelacionAviso',
                             Math.max(0, parseInt(e.target.value, 10) || 0)
                           )
                         }
-                        className={`${inputClass} font-mono tabular-nums`}
+                        className={`${inputClass} tabular-nums`}
                       />
                     </div>
                     <div className="sm:col-span-2">
@@ -1856,7 +1856,7 @@ export function ContractsWorkspace({
                       value={contract.clausulaQuintaTransporteAcceso}
                       onChange={(e) =>
                         updateField(
-                          'clausulaQuintaTransporteAcceso',
+'clausulaQuintaTransporteAcceso',
                           e.target.value
                         )
                       }
@@ -1872,7 +1872,7 @@ export function ContractsWorkspace({
                       value={contract.clausulaQuintaCondicionesSitioClima}
                       onChange={(e) =>
                         updateField(
-                          'clausulaQuintaCondicionesSitioClima',
+'clausulaQuintaCondicionesSitioClima',
                           e.target.value
                         )
                       }
@@ -1895,7 +1895,7 @@ export function ContractsWorkspace({
                         value={contract.clausulaSextaAlteracionMuebles}
                         onChange={(e) =>
                           updateField(
-                            'clausulaSextaAlteracionMuebles',
+'clausulaSextaAlteracionMuebles',
                             e.target.value
                           )
                         }
@@ -1911,7 +1911,7 @@ export function ContractsWorkspace({
                         value={contract.clausulaSextaDuracionInstalacion}
                         onChange={(e) =>
                           updateField(
-                            'clausulaSextaDuracionInstalacion',
+'clausulaSextaDuracionInstalacion',
                             e.target.value
                           )
                         }
@@ -1927,7 +1927,7 @@ export function ContractsWorkspace({
                         value={contract.clausulaSextaAccesoriosExclusiones}
                         onChange={(e) =>
                           updateField(
-                            'clausulaSextaAccesoriosExclusiones',
+'clausulaSextaAccesoriosExclusiones',
                             e.target.value
                           )
                         }
@@ -1943,7 +1943,7 @@ export function ContractsWorkspace({
                         value={contract.clausulaSextaRevisionFinal}
                         onChange={(e) =>
                           updateField(
-                            'clausulaSextaRevisionFinal',
+'clausulaSextaRevisionFinal',
                             e.target.value
                           )
                         }
@@ -1952,7 +1952,7 @@ export function ContractsWorkspace({
                     </div>
                   </div>
 
-                  <div className="border-t border-[#ECEAE3] pt-3 dark:border-zinc-800">
+                  <div className="border-t border-[#E5E7EB] pt-3 dark:border-zinc-800">
                     <div className="mb-1.5 flex items-center justify-between">
                       <span className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">
                         Tabla de Garantías (Editable)
@@ -1969,17 +1969,17 @@ export function ContractsWorkspace({
                             },
                           ])
                         }
-                        className="inline-flex items-center gap-1 rounded border border-[#DCDAD3] bg-white px-2 py-1 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-100 cursor-pointer dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
+                        className="inline-flex items-center gap-1 rounded border border-[#E5E7EB] bg-white px-2 py-1 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-100 cursor-pointer dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
                       >
                         <Plus className="h-3 w-3" aria-hidden="true" />
                         <span>Agregar garantía</span>
                       </button>
                     </div>
 
-                    <div className="overflow-x-auto rounded-lg border border-[#DCDAD3] dark:border-zinc-700">
+                    <div className="overflow-x-auto rounded-lg border border-[#E5E7EB] dark:border-zinc-700">
                       <table className="w-full border-collapse text-left text-xs">
                         <thead>
-                          <tr className="border-b border-[#E5E4DF] bg-[#FAF9F6] text-[10px] font-semibold uppercase text-zinc-500 dark:border-zinc-800 dark:bg-zinc-800 dark:text-zinc-400">
+                          <tr className="border-b border-[#E5E7EB] bg-[#F3F4F6] text-[10px] font-semibold uppercase text-zinc-500 dark:border-zinc-800 dark:bg-zinc-800 dark:text-zinc-400">
                             <th className="px-2 py-1.5 w-[55%]">
                               Elemento Cubierto
                             </th>
@@ -1991,7 +1991,7 @@ export function ContractsWorkspace({
                           {contract.garantias.map((g) => (
                             <tr
                               key={g.id}
-                              className="border-t border-[#F0EEE8] dark:border-zinc-800"
+                              className="border-t border-[#E5E7EB] dark:border-zinc-800"
                             >
                               <td className="p-1.5">
                                 <input
@@ -1999,7 +1999,7 @@ export function ContractsWorkspace({
                                   value={g.elemento}
                                   onChange={(e) =>
                                     updateField(
-                                      'garantias',
+'garantias',
                                       contract.garantias.map((row) =>
                                         row.id === g.id
                                           ? { ...row, elemento: e.target.value }
@@ -2016,7 +2016,7 @@ export function ContractsWorkspace({
                                   value={g.periodo}
                                   onChange={(e) =>
                                     updateField(
-                                      'garantias',
+'garantias',
                                       contract.garantias.map((row) =>
                                         row.id === g.id
                                           ? { ...row, periodo: e.target.value }
@@ -2032,7 +2032,7 @@ export function ContractsWorkspace({
                                   type="button"
                                   onClick={() =>
                                     updateField(
-                                      'garantias',
+'garantias',
                                       contract.garantias.filter(
                                         (row) => row.id !== g.id
                                       )
@@ -2077,7 +2077,7 @@ export function ContractsWorkspace({
                         onChange={(e) =>
                           updateField('diaFirma', e.target.value)
                         }
-                        className={`${inputClass} font-mono tabular-nums`}
+                        className={`${inputClass} tabular-nums`}
                       />
                     </div>
                     <div>
@@ -2099,12 +2099,12 @@ export function ContractsWorkspace({
                         onChange={(e) =>
                           updateField('anioFirma', e.target.value)
                         }
-                        className={`${inputClass} font-mono tabular-nums`}
+                        className={`${inputClass} tabular-nums`}
                       />
                     </div>
                   </div>
 
-                  <div className="border-t border-[#ECEAE3] pt-3 dark:border-zinc-800">
+                  <div className="border-t border-[#E5E7EB] pt-3 dark:border-zinc-800">
                     <p className="mb-2 text-xs font-semibold text-zinc-700 dark:text-zinc-300">
                       Logos institucionales adicionales en pie de página
                     </p>
@@ -2121,8 +2121,8 @@ export function ContractsWorkspace({
                             onClick={() => handleToggleFooterPreset(preset)}
                             className={`rounded-md border px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
                               selected
-                                ? 'border-[#8C5A32] bg-[#FAF6F1] text-[#8C5A32] dark:border-[#C68B59] dark:bg-zinc-800 dark:text-[#D59B69]'
-                                : 'border-[#DCDAD3] bg-white text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300'
+                                ? 'border-[#3F4D36] bg-[#F3F4F6] text-[#3F4D36] dark:border-[#9AB089] dark:bg-zinc-800 dark:text-[#9AB089]'
+                                : 'border-[#E5E7EB] bg-white text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300'
                             }`}
                           >
                             {preset.name}
@@ -2156,11 +2156,11 @@ export function ContractsWorkspace({
             <div
               className={`h-full w-0.5 rounded-full transition-colors ${
                 isDraggingSplit
-                  ? 'bg-[#8C5A32] dark:bg-amber-400'
-                  : 'bg-[#E5E4DF] group-hover:bg-[#8C5A32]/70 dark:bg-zinc-800'
+                  ? 'bg-[#3F4D36] dark:bg-amber-400'
+                  : 'bg-[#E5E7EB] group-hover:bg-[#3F4D36]/70 dark:bg-zinc-800'
               }`}
             />
-            <div className="absolute flex h-10 w-3.5 items-center justify-center rounded-full border border-[#DCDAD3] bg-white text-zinc-400 shadow-xs group-hover:border-[#8C5A32] group-hover:text-[#8C5A32] dark:border-zinc-700 dark:bg-zinc-900">
+            <div className="absolute flex h-10 w-3.5 items-center justify-center rounded-full border border-[#E5E7EB] bg-white text-zinc-400 shadow-xs group-hover:border-[#3F4D36] group-hover:text-[#3F4D36] dark:border-zinc-700 dark:bg-zinc-900">
               <GripVertical className="h-3.5 w-3.5" aria-hidden="true" />
             </div>
           </div>
@@ -2192,8 +2192,8 @@ export function ContractsWorkspace({
           aria-labelledby="import-proforma-contract-title"
           className="no-print fixed inset-0 z-[120] flex items-center justify-center bg-zinc-900/50 p-4 backdrop-blur-[1px] dark:bg-black/75"
         >
-          <div className="flex max-h-[85vh] w-full max-w-2xl flex-col rounded-xl border border-[#DCDAD3] bg-white shadow-xl dark:border-zinc-700 dark:bg-zinc-900">
-            <div className="flex items-center justify-between border-b border-[#E5E4DF] px-5 py-3.5 dark:border-zinc-800">
+          <div className="flex max-h-[85vh] w-full max-w-2xl flex-col rounded-xl border border-[#E5E7EB] bg-white shadow-xl dark:border-zinc-700 dark:bg-zinc-900">
+            <div className="flex items-center justify-between border-b border-[#E5E7EB] px-5 py-3.5 dark:border-zinc-800">
               <div>
                 <h2
                   id="import-proforma-contract-title"
@@ -2216,7 +2216,7 @@ export function ContractsWorkspace({
               </button>
             </div>
 
-            <div className="border-b border-[#ECEAE3] px-5 py-3 dark:border-zinc-800">
+            <div className="border-b border-[#E5E7EB] px-5 py-3 dark:border-zinc-800">
               <div className="relative">
                 <Search
                   className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400"
@@ -2227,7 +2227,7 @@ export function ContractsWorkspace({
                   value={importSearch}
                   onChange={(e) => setImportSearch(e.target.value)}
                   placeholder="Buscar por consecutivo, cliente o proyecto..."
-                  className="w-full rounded-lg border border-[#DCDAD3] bg-[#FAF9F6] py-1.5 pl-8 pr-3 text-xs text-zinc-900 focus:border-[#8C5A32] focus:bg-white focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                  className="w-full rounded-lg border border-[#E5E7EB] bg-[#F3F4F6] py-1.5 pl-8 pr-3 text-xs text-zinc-900 focus:border-[#3F4D36] focus:bg-white focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                 />
               </div>
             </div>
@@ -2244,11 +2244,11 @@ export function ContractsWorkspace({
                     key={item.key}
                     type="button"
                     onClick={() => handleImportProforma(item.data)}
-                    className="flex w-full items-center justify-between gap-3 rounded-lg border border-[#E3E1DA] bg-white px-3.5 py-2.5 text-left transition-colors hover:border-[#8C5A32] hover:bg-[#FAF6F1] cursor-pointer dark:border-zinc-800 dark:bg-zinc-950 dark:hover:border-[#C68B59] dark:hover:bg-zinc-800"
+                    className="flex w-full items-center justify-between gap-3 rounded-lg border border-[#E5E7EB] bg-white px-3.5 py-2.5 text-left transition-colors hover:border-[#3F4D36] hover:bg-[#F3F4F6] cursor-pointer dark:border-zinc-800 dark:bg-zinc-950 dark:hover:border-[#9AB089] dark:hover:bg-zinc-800"
                   >
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2 text-xs font-bold text-zinc-900 dark:text-zinc-100">
-                        <span className="font-mono tabular-nums text-[#8C5A32] dark:text-[#D59B69]">
+                        <span className="tabular-nums text-[#3F4D36] dark:text-[#9AB089]">
                           {item.label}
                         </span>
                         {item.isCurrentActive && (
@@ -2262,7 +2262,7 @@ export function ContractsWorkspace({
                       </p>
                     </div>
                     <div className="shrink-0 text-right">
-                      <div className="font-mono text-xs font-bold tabular-nums text-zinc-900 dark:text-zinc-100">
+                      <div className="text-xs font-bold tabular-nums text-zinc-900 dark:text-zinc-100">
                         {formatMoney(item.total, item.moneda)}
                       </div>
                       <div className="text-[10.5px] text-zinc-500 tabular-nums">
@@ -2285,8 +2285,8 @@ export function ContractsWorkspace({
           aria-labelledby="contracts-history-title"
           className="no-print fixed inset-0 z-[120] flex items-center justify-center bg-zinc-900/50 p-4 backdrop-blur-[1px] dark:bg-black/75"
         >
-          <div className="flex max-h-[85vh] w-full max-w-2xl flex-col rounded-xl border border-[#DCDAD3] bg-white shadow-xl dark:border-zinc-700 dark:bg-zinc-900">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E4DF] px-5 py-3.5 dark:border-zinc-800">
+          <div className="flex max-h-[85vh] w-full max-w-2xl flex-col rounded-xl border border-[#E5E7EB] bg-white shadow-xl dark:border-zinc-700 dark:bg-zinc-900">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E7EB] px-5 py-3.5 dark:border-zinc-800">
               <div>
                 <h2
                   id="contracts-history-title"
@@ -2305,7 +2305,7 @@ export function ContractsWorkspace({
                   <button
                     type="button"
                     onClick={() => void refreshRemoteContracts()}
-                    className="inline-flex items-center gap-1 rounded-md border border-[#DCDAD3] bg-white px-2.5 py-1.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-100 cursor-pointer dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
+                    className="inline-flex items-center gap-1 rounded-md border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-100 cursor-pointer dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
                   >
                     <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Actualizar</span>
@@ -2314,7 +2314,7 @@ export function ContractsWorkspace({
                 <button
                   type="button"
                   onClick={() => setShowConnectionModal(true)}
-                  className="inline-flex items-center gap-1 rounded-md border border-[#DCDAD3] bg-white px-2.5 py-1.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-100 cursor-pointer dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
+                  className="inline-flex items-center gap-1 rounded-md border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-100 cursor-pointer dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
                 >
                   <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Conexión</span>
@@ -2322,7 +2322,7 @@ export function ContractsWorkspace({
                 <button
                   type="button"
                   onClick={handleCloseAndNewContract}
-                  className="inline-flex items-center gap-1 rounded-md bg-[#8C5A32] px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-[#774c2a] cursor-pointer"
+                  className="inline-flex items-center gap-1 rounded-md bg-[#3F4D36] px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-[#774c2a] cursor-pointer"
                 >
                   <FilePlus2 className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Cerrar / Nuevo</span>
@@ -2344,7 +2344,7 @@ export function ContractsWorkspace({
               </div>
             )}
 
-            <div className="border-b border-[#ECEAE3] px-5 py-3 dark:border-zinc-800">
+            <div className="border-b border-[#E5E7EB] px-5 py-3 dark:border-zinc-800">
               <div className="relative">
                 <Search
                   className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400"
@@ -2355,7 +2355,7 @@ export function ContractsWorkspace({
                   value={historySearch}
                   onChange={(e) => setHistorySearch(e.target.value)}
                   placeholder="Buscar contrato por consecutivo, cliente o proyecto..."
-                  className="w-full rounded-lg border border-[#DCDAD3] bg-[#FAF9F6] py-1.5 pl-8 pr-3 text-xs text-zinc-900 focus:border-[#8C5A32] focus:bg-white focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                  className="w-full rounded-lg border border-[#E5E7EB] bg-[#F3F4F6] py-1.5 pl-8 pr-3 text-xs text-zinc-900 focus:border-[#3F4D36] focus:bg-white focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                 />
               </div>
             </div>
@@ -2378,13 +2378,13 @@ export function ContractsWorkspace({
                       key={`${rec.codigoContrato}-${rec.id}`}
                       className={`flex flex-wrap items-center justify-between gap-3 rounded-lg border px-3.5 py-2.5 ${
                         isCurrent
-                          ? 'border-[#8C5A32] bg-[#FAF6F1] dark:border-[#C68B59] dark:bg-zinc-800'
-                          : 'border-[#E3E1DA] bg-white dark:border-zinc-800 dark:bg-zinc-950'
+                          ? 'border-[#3F4D36] bg-[#F3F4F6] dark:border-[#9AB089] dark:bg-zinc-800'
+                          : 'border-[#E5E7EB] bg-white dark:border-zinc-800 dark:bg-zinc-950'
                       }`}
                     >
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2 text-xs font-bold text-zinc-900 dark:text-zinc-100">
-                          <span className="font-mono tabular-nums text-[#8C5A32] dark:text-[#D59B69]">
+                          <span className="tabular-nums text-[#3F4D36] dark:text-[#9AB089]">
                             {rec.codigoContrato}
                           </span>
                           <span className="text-zinc-300 dark:text-zinc-700">
@@ -2393,7 +2393,7 @@ export function ContractsWorkspace({
                           <span className="truncate">{rec.clienteNombre}</span>
                         </div>
                         <p className="mt-0.5 truncate text-[11px] text-zinc-500 dark:text-zinc-400">
-                          <span className="font-mono font-semibold tabular-nums">
+                          <span className="font-semibold tabular-nums">
                             USD {formatUsdAmount(rec.montoTotalUsd)}
                           </span>
                           {rec.estado && (
@@ -2413,7 +2413,7 @@ export function ContractsWorkspace({
                         <button
                           type="button"
                           onClick={() => handleLoadSavedContract(rec)}
-                          className="inline-flex items-center gap-1 rounded border border-[#DCDAD3] bg-white px-2.5 py-1 text-[11px] font-semibold text-zinc-800 hover:bg-zinc-100 cursor-pointer dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-700"
+                          className="inline-flex items-center gap-1 rounded border border-[#E5E7EB] bg-white px-2.5 py-1 text-[11px] font-semibold text-zinc-800 hover:bg-zinc-100 cursor-pointer dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-700"
                         >
                           <Download className="h-3 w-3" aria-hidden="true" />
                           <span>Abrir</span>
@@ -2422,7 +2422,7 @@ export function ContractsWorkspace({
                           type="button"
                           onClick={() => handleDuplicateSavedContract(rec)}
                           title="Duplicar contrato con nuevo consecutivo"
-                          className="rounded border border-[#DCDAD3] bg-white p-1.5 text-zinc-600 hover:bg-zinc-100 cursor-pointer dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300"
+                          className="rounded border border-[#E5E7EB] bg-white p-1.5 text-zinc-600 hover:bg-zinc-100 cursor-pointer dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300"
                         >
                           <Copy className="h-3.5 w-3.5" aria-hidden="true" />
                         </button>
@@ -2452,8 +2452,8 @@ export function ContractsWorkspace({
           aria-labelledby="contracts-connection-title"
           className="no-print fixed inset-0 z-[200] flex items-center justify-center bg-zinc-900/55 p-4 backdrop-blur-[1px] dark:bg-black/75"
         >
-          <div className="flex max-h-[88vh] w-full max-w-xl flex-col rounded-xl border border-[#DCDAD3] bg-white shadow-xl dark:border-zinc-700 dark:bg-zinc-900">
-            <div className="flex items-center justify-between border-b border-[#E5E4DF] px-5 py-3.5 dark:border-zinc-800">
+          <div className="flex max-h-[88vh] w-full max-w-xl flex-col rounded-xl border border-[#E5E7EB] bg-white shadow-xl dark:border-zinc-700 dark:bg-zinc-900">
+            <div className="flex items-center justify-between border-b border-[#E5E7EB] px-5 py-3.5 dark:border-zinc-800">
               <div>
                 <h2
                   id="contracts-connection-title"
@@ -2489,7 +2489,7 @@ export function ContractsWorkspace({
                   type="url"
                   readOnly
                   value={CONTRATOS_WEBAPP_URL}
-                  className="w-full rounded-md border border-[#DCDAD3] bg-[#FAF9F6] px-3 py-2 font-mono text-xs text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                  className="w-full rounded-md border border-[#E5E7EB] bg-[#F3F4F6] px-3 py-2 text-xs text-zinc-900 focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                 />
                 {contractsSyncConfig.lastSyncedAt && (
                   <p className="mt-1.5 text-[11px] text-zinc-500 dark:text-zinc-400">
@@ -2503,33 +2503,33 @@ export function ContractsWorkspace({
                 )}
               </div>
 
-              <details className="rounded-lg border border-[#E5E4DF] bg-[#FAF9F6] p-3 text-xs dark:border-zinc-800 dark:bg-zinc-950">
+              <details className="rounded-lg border border-[#E5E7EB] bg-[#F3F4F6] p-3 text-xs dark:border-zinc-800 dark:bg-zinc-950">
                 <summary className="cursor-pointer font-semibold text-zinc-800 dark:text-zinc-200">
                   Ver estructura compatible de Google Apps Script (hoja CONTRATOS)
                 </summary>
                 <p className="mt-2 text-[11px] leading-relaxed text-zinc-600 dark:text-zinc-400">
                   El módulo envía POST con{' '}
-                  <code className="font-mono">
+                  <code className="">
                     {`{ action: "saveContrato", consecutivo, contrato }`}
                   </code>{' '}
                   y{' '}
-                  <code className="font-mono">
+                  <code className="">
                     {`{ action: "deleteContrato", consecutivo }`}
                   </code>
                   , y consulta GET esperando{' '}
-                  <code className="font-mono">{`{ items: [...] }`}</code>.
+                  <code className="">{`{ items: [...] }`}</code>.
                 </p>
-                <pre className="mt-2 max-h-48 overflow-auto rounded border border-[#E5E4DF] bg-white p-2.5 font-mono text-[10px] leading-relaxed text-zinc-800 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200">
+                <pre className="mt-2 max-h-48 overflow-auto rounded border border-[#E5E7EB] bg-white p-2.5 text-[10px] leading-relaxed text-zinc-800 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200">
                   {CONTRACTS_APPS_SCRIPT_TEMPLATE}
                 </pre>
               </details>
             </div>
 
-            <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[#E5E4DF] px-5 py-3.5 dark:border-zinc-800">
+            <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[#E5E7EB] px-5 py-3.5 dark:border-zinc-800">
               <button
                 type="button"
                 onClick={() => setShowConnectionModal(false)}
-                className="rounded-md border border-[#DCDAD3] bg-white px-3 py-1.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-100 cursor-pointer dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
+                className="rounded-md border border-[#E5E7EB] bg-white px-3 py-1.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-100 cursor-pointer dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
               >
                 Cerrar
               </button>
@@ -2540,7 +2540,7 @@ export function ContractsWorkspace({
                   setShowHistoryModal(true);
                   void refreshRemoteContracts();
                 }}
-                className="rounded-md bg-[#8C5A32] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#774c2a] cursor-pointer"
+                className="rounded-md bg-[#3F4D36] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#774c2a] cursor-pointer"
               >
                 Cargar Mis Contratos
               </button>
@@ -2557,7 +2557,7 @@ export function ContractsWorkspace({
           aria-labelledby="delete-contract-dialog-title"
           className="no-print fixed inset-0 z-[220] flex items-center justify-center bg-zinc-900/60 p-4 backdrop-blur-[1px] dark:bg-black/75"
         >
-          <div className="w-full max-w-md rounded-xl border border-[#DCDAD3] bg-white p-5 shadow-xl dark:border-zinc-700 dark:bg-zinc-900">
+          <div className="w-full max-w-md rounded-xl border border-[#E5E7EB] bg-white p-5 shadow-xl dark:border-zinc-700 dark:bg-zinc-900">
             <h2
               id="delete-contract-dialog-title"
               className="font-display text-sm font-bold text-zinc-900 dark:text-zinc-100"
@@ -2575,7 +2575,7 @@ export function ContractsWorkspace({
               <button
                 type="button"
                 onClick={() => setPendingDeleteRecord(null)}
-                className="rounded-md border border-[#DCDAD3] bg-white px-3 py-1.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-100 cursor-pointer dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
+                className="rounded-md border border-[#E5E7EB] bg-white px-3 py-1.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-100 cursor-pointer dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
               >
                 Cancelar
               </button>

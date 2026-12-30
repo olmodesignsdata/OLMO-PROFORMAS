@@ -96,7 +96,7 @@ export function DatabaseProjectsPanel({
       });
       if (!silent) {
         onNotify(
-          `Proyectos sincronizados desde Google Sheets (${items.length}).`
+`Proyectos sincronizados desde Google Sheets (${items.length}).`
         );
       }
     } catch (err) {
@@ -285,7 +285,7 @@ export function DatabaseProjectsPanel({
             type="button"
             disabled={isMutating}
             onClick={() => void handleSyncProjects(false)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#DCDAD3] bg-white px-3 py-2 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800 cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 py-2 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800 cursor-pointer"
           >
             <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Actualizar desde Sheet</span>
@@ -300,7 +300,7 @@ export function DatabaseProjectsPanel({
       </div>
 
       {/* Info Note + Search */}
-      <div className="flex flex-col gap-3 rounded-xl border border-[#E3E1DA] bg-white p-4 shadow-2xs sm:flex-row sm:items-center sm:justify-between dark:border-zinc-800 dark:bg-zinc-900">
+      <div className="flex flex-col gap-3 rounded-xl border border-[#E5E7EB] bg-white p-4 shadow-2xs sm:flex-row sm:items-center sm:justify-between dark:border-zinc-800 dark:bg-zinc-900">
         <div className="relative flex-1 max-w-md">
           <Search
             className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400"
@@ -311,17 +311,17 @@ export function DatabaseProjectsPanel({
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Buscar proyecto por ID, nombre o ubicación..."
-            className="w-full rounded-lg border border-[#DCDAD3] bg-[#FAF9F6] py-2 pl-9 pr-3 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[#8C5A32] focus:bg-white focus:outline-none dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:focus:bg-zinc-900"
+            className="w-full rounded-lg border border-[#E5E7EB] bg-[#F3F4F6] py-2 pl-9 pr-3 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[#3F4D36] focus:bg-white focus:outline-none dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:focus:bg-zinc-900"
           />
         </div>
         <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
           Fuente única de proyectos para <strong>Proformas</strong> y{' '}
-          <strong>Control de Proyectos</strong> (hoja <span className="font-mono">PROYECTOS</span>).
+          <strong>Control de Proyectos</strong> (hoja <span className="">PROYECTOS</span>).
         </p>
       </div>
 
       {/* Projects Table */}
-      <section className="overflow-hidden rounded-xl border border-[#E3E1DA] bg-white shadow-2xs dark:border-zinc-800 dark:bg-zinc-900">
+      <section className="overflow-hidden rounded-xl border border-[#E5E7EB] bg-white shadow-2xs dark:border-zinc-800 dark:bg-zinc-900">
         {filteredProjects.length === 0 ? (
           <div className="flex flex-col items-center justify-center px-6 py-14 text-center">
             <FolderKanban className="h-10 w-10 text-zinc-300 dark:text-zinc-600" />
@@ -340,7 +340,7 @@ export function DatabaseProjectsPanel({
           <div className="overflow-x-auto">
             <table className="w-full min-w-[680px] border-collapse text-left text-xs">
               <thead>
-                <tr className="border-b border-[#E3E1DA] bg-[#FAF9F6] text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:border-zinc-800 dark:bg-zinc-950/60 dark:text-zinc-400">
+                <tr className="border-b border-[#E5E7EB] bg-[#F3F4F6] text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:border-zinc-800 dark:bg-zinc-950/60 dark:text-zinc-400">
                   <th className="px-4 py-3">ID</th>
                   <th className="px-4 py-3">Nombre del proyecto</th>
                   <th className="px-4 py-3">Ubicación</th>
@@ -348,17 +348,17 @@ export function DatabaseProjectsPanel({
                   <th className="px-4 py-3 text-right">Acciones</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#ECEAE3] dark:divide-zinc-800">
+              <tbody className="divide-y divide-[#E5E7EB] dark:divide-zinc-800">
                 {filteredProjects.map((project) => {
                   const isInSchedule =
                     (project.seguimiento.estadoVenta ?? 'Sin asignar') ===
-                    'Venta ganada';
+'Venta ganada';
                   return (
                     <tr
                       key={project.idProyecto}
-                      className="transition-colors hover:bg-[#FAF9F6]/70 dark:hover:bg-zinc-800/40"
+                      className="transition-colors hover:bg-[#F3F4F6]/70 dark:hover:bg-zinc-800/40"
                     >
-                      <td className="whitespace-nowrap px-4 py-3 font-mono text-[11px] font-semibold text-zinc-600 dark:text-zinc-400">
+                      <td className="whitespace-nowrap px-4 py-3 text-[11px] font-semibold text-zinc-600 dark:text-zinc-400">
                         {project.idProyecto}
                       </td>
                       <td className="px-4 py-3 font-semibold text-zinc-900 dark:text-zinc-100">
@@ -396,7 +396,7 @@ export function DatabaseProjectsPanel({
                               onClick={() =>
                                 onOpenProjectInControl(project.idProyecto)
                               }
-                              className="rounded-md border border-[#DCDAD3] bg-white px-2.5 py-1 text-[11px] font-semibold text-zinc-700 hover:border-[#8C5A32] hover:text-[#8C5A32] dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:border-[#D59B69] cursor-pointer"
+                              className="rounded-md border border-[#E5E7EB] bg-white px-2.5 py-1 text-[11px] font-semibold text-zinc-700 hover:border-[#3F4D36] hover:text-[#3F4D36] dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:border-[#9AB089] cursor-pointer"
                             >
                               Ver cronograma
                             </button>
@@ -405,7 +405,7 @@ export function DatabaseProjectsPanel({
                             type="button"
                             onClick={() => openEditModal(project)}
                             title="Editar Nombre y Ubicación (Seguimiento intacto)"
-                            className="rounded-md border border-[#DCDAD3] bg-white p-1.5 text-zinc-600 hover:bg-zinc-50 hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700 cursor-pointer"
+                            className="rounded-md border border-[#E5E7EB] bg-white p-1.5 text-zinc-600 hover:bg-zinc-50 hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700 cursor-pointer"
                           >
                             <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
                           </button>
@@ -413,7 +413,7 @@ export function DatabaseProjectsPanel({
                             type="button"
                             onClick={() => setDeleteTarget(project)}
                             title="Eliminar proyecto de PROYECTOS"
-                            className="rounded-md border border-[#DCDAD3] bg-white p-1.5 text-rose-600 hover:bg-rose-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-rose-400 dark:hover:bg-rose-950/50 cursor-pointer"
+                            className="rounded-md border border-[#E5E7EB] bg-white p-1.5 text-rose-600 hover:bg-rose-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-rose-400 dark:hover:bg-rose-950/50 cursor-pointer"
                           >
                             <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                           </button>
@@ -437,7 +437,7 @@ export function DatabaseProjectsPanel({
         >
           <form
             onSubmit={(e) => void handleCreateProject(e)}
-            className="w-full max-w-md space-y-4 rounded-xl border border-[#DCDAD3] bg-white p-5 shadow-xl dark:border-zinc-700 dark:bg-zinc-900"
+            className="w-full max-w-md space-y-4 rounded-xl border border-[#E5E7EB] bg-white p-5 shadow-xl dark:border-zinc-700 dark:bg-zinc-900"
           >
             <div className="flex items-center justify-between">
               <h2 className="text-base font-bold text-zinc-900 dark:text-zinc-100">
@@ -461,7 +461,7 @@ export function DatabaseProjectsPanel({
                 value={newProjName}
                 onChange={(e) => setNewProjName(e.target.value)}
                 placeholder="Ej. Residencia Valle del Sol"
-                className="w-full rounded-lg border border-[#DCDAD3] bg-[#FAF9F6] px-3 py-2 text-xs text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
+                className="w-full rounded-lg border border-[#E5E7EB] bg-[#F3F4F6] px-3 py-2 text-xs text-zinc-900 focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
               />
             </div>
             <div>
@@ -473,14 +473,14 @@ export function DatabaseProjectsPanel({
                 value={newProjLocation}
                 onChange={(e) => setNewProjLocation(e.target.value)}
                 placeholder="Ej. Santa Ana, San José"
-                className="w-full rounded-lg border border-[#DCDAD3] bg-[#FAF9F6] px-3 py-2 text-xs text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
+                className="w-full rounded-lg border border-[#E5E7EB] bg-[#F3F4F6] px-3 py-2 text-xs text-zinc-900 focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
               />
             </div>
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
                 onClick={() => setShowCreateModal(false)}
-                className="rounded-lg border border-[#DCDAD3] px-3 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800 cursor-pointer"
+                className="rounded-lg border border-[#E5E7EB] px-3 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800 cursor-pointer"
               >
                 Cancelar
               </button>
@@ -505,7 +505,7 @@ export function DatabaseProjectsPanel({
         >
           <form
             onSubmit={(e) => void handleSaveEditBasic(e)}
-            className="w-full max-w-md space-y-4 rounded-xl border border-[#DCDAD3] bg-white p-5 shadow-xl dark:border-zinc-700 dark:bg-zinc-900"
+            className="w-full max-w-md space-y-4 rounded-xl border border-[#E5E7EB] bg-white p-5 shadow-xl dark:border-zinc-700 dark:bg-zinc-900"
           >
             <div className="flex items-center justify-between">
               <div>
@@ -533,7 +533,7 @@ export function DatabaseProjectsPanel({
                 required
                 value={editName}
                 onChange={(e) => setEditName(e.target.value)}
-                className="w-full rounded-lg border border-[#DCDAD3] bg-[#FAF9F6] px-3 py-2 text-xs text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
+                className="w-full rounded-lg border border-[#E5E7EB] bg-[#F3F4F6] px-3 py-2 text-xs text-zinc-900 focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
               />
             </div>
             <div>
@@ -544,14 +544,14 @@ export function DatabaseProjectsPanel({
                 type="text"
                 value={editLocation}
                 onChange={(e) => setEditLocation(e.target.value)}
-                className="w-full rounded-lg border border-[#DCDAD3] bg-[#FAF9F6] px-3 py-2 text-xs text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
+                className="w-full rounded-lg border border-[#E5E7EB] bg-[#F3F4F6] px-3 py-2 text-xs text-zinc-900 focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
               />
             </div>
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
                 onClick={() => setEditTarget(null)}
-                className="rounded-lg border border-[#DCDAD3] px-3 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800 cursor-pointer"
+                className="rounded-lg border border-[#E5E7EB] px-3 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800 cursor-pointer"
               >
                 Cancelar
               </button>
@@ -574,7 +574,7 @@ export function DatabaseProjectsPanel({
           aria-modal="true"
           className="fixed inset-0 z-[220] flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px]"
         >
-          <div className="w-full max-w-md space-y-4 rounded-xl border border-[#DCDAD3] bg-white p-5 shadow-xl dark:border-zinc-700 dark:bg-zinc-900">
+          <div className="w-full max-w-md space-y-4 rounded-xl border border-[#E5E7EB] bg-white p-5 shadow-xl dark:border-zinc-700 dark:bg-zinc-900">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h2 className="text-base font-bold text-zinc-900 dark:text-zinc-100">
@@ -585,7 +585,7 @@ export function DatabaseProjectsPanel({
                   <strong className="text-zinc-900 dark:text-zinc-100">
                     {deleteTarget.nombre}
                   </strong>{' '}
-                  (<span className="font-mono">{deleteTarget.idProyecto}</span>)
+                  (<span className="">{deleteTarget.idProyecto}</span>)
                   de la hoja <strong>PROYECTOS</strong>? Las proformas ya
                   guardadas conservan su copia de texto sin cambios.
                 </p>
@@ -602,7 +602,7 @@ export function DatabaseProjectsPanel({
               <button
                 type="button"
                 onClick={() => setDeleteTarget(null)}
-                className="rounded-lg border border-[#DCDAD3] px-3 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800 cursor-pointer"
+                className="rounded-lg border border-[#E5E7EB] px-3 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800 cursor-pointer"
               >
                 Cancelar
               </button>

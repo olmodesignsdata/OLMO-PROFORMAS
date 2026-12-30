@@ -92,17 +92,17 @@ const ACTION_STATUS_META: Record<
   pending: {
     label: 'Pendiente',
     badgeClass:
-      'border-zinc-300 bg-zinc-100 text-zinc-700 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300',
+'border-zinc-300 bg-zinc-100 text-zinc-700 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300',
   },
   in_progress: {
     label: 'En curso',
     badgeClass:
-      'border-sky-300 bg-sky-50 text-sky-900 dark:border-sky-800 dark:bg-sky-950/60 dark:text-sky-200',
+'border-sky-300 bg-sky-50 text-sky-900 dark:border-sky-800 dark:bg-sky-950/60 dark:text-sky-200',
   },
   done: {
     label: 'Completado',
     badgeClass:
-      'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300',
+'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300',
   },
 };
 
@@ -1448,9 +1448,9 @@ export function SeguimientoDetailModal({
       aria-labelledby="seguimiento-detail-title"
       className="no-print fixed inset-0 z-[120] flex items-center justify-center bg-zinc-900/55 p-2 sm:p-4 backdrop-blur-[1px] dark:bg-black/80"
     >
-      <div className="flex h-[94vh] w-full max-w-[1440px] flex-col overflow-hidden rounded-xl border border-[#E5E4DF] bg-white shadow-2xl dark:border-zinc-700 dark:bg-zinc-900">
+      <div className="flex h-[94vh] w-full max-w-[1440px] flex-col overflow-hidden rounded-xl border border-[#E5E7EB] bg-white shadow-2xl dark:border-zinc-700 dark:bg-zinc-900">
         {/* Encabezado principal del panel de detalle */}
-        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#E5E4DF] bg-[#FAF9F6] px-4 py-3 sm:px-5 dark:border-zinc-800 dark:bg-zinc-800/70">
+        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#E5E7EB] bg-[#F3F4F6] px-4 py-3 sm:px-5 dark:border-zinc-800 dark:bg-zinc-800/70">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <h3
@@ -1461,11 +1461,11 @@ export function SeguimientoDetailModal({
                   ? `Expediente unificado · ${primaryFollow.groupName || 'Sin nombre'}`
                   : `Seguimiento · Proforma ${formatProformaNumberLabel(primaryRecord)}`}
               </h3>
-              <span className="rounded border border-[#DCDAD3] bg-white px-2 py-0.5 text-[10.5px] font-semibold text-zinc-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300">
+              <span className="rounded border border-[#E5E7EB] bg-white px-2 py-0.5 text-[10.5px] font-semibold text-zinc-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300">
                 Solo consulta + seguimiento
               </span>
               {isSaving && (
-                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#8C5A32] dark:text-[#D59B69]">
+                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#3F4D36] dark:text-[#9AB089]">
                   <Loader2 className="h-3 w-3 animate-spin" />
                   Sincronizando en PROFORMAS...
                 </span>
@@ -1479,7 +1479,7 @@ export function SeguimientoDetailModal({
                     .map((r) => formatProformaNumberLabel(r))
                     .join(', ')}{' '}
                   · Total definitivo conjunto:{' '}
-                  <span className="font-mono font-semibold text-zinc-900 dark:text-zinc-100">
+                  <span className="font-semibold text-zinc-900 dark:text-zinc-100">
                     {formatMoney(
                       groupCombinedTotal,
                       primaryRecord.data.clientProject.moneda
@@ -1489,12 +1489,12 @@ export function SeguimientoDetailModal({
               ) : (
                 <>
                   {primaryRecord.data.clientProject.cliente.trim() ||
-                    'Sin cliente'}{' '}
+'Sin cliente'}{' '}
                   ·{' '}
                   {primaryRecord.data.clientProject.proyecto.trim() ||
-                    'Sin proyecto'}{' '}
+'Sin proyecto'}{' '}
                   ·{' '}
-                  <span className="font-mono font-semibold text-zinc-800 dark:text-zinc-200">
+                  <span className="font-semibold text-zinc-800 dark:text-zinc-200">
                     {formatMoney(
                       primaryTotalVal,
                       primaryRecord.data.clientProject.moneda
@@ -1578,9 +1578,9 @@ export function SeguimientoDetailModal({
 
         {/* Franja contextual si pertenece a un expediente unificado */}
         {hasGroup && (
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-200/80 bg-amber-50/70 px-4 py-2 text-xs dark:border-amber-900/60 dark:bg-amber-950/30">
-            <div className="flex flex-wrap items-center gap-2 text-amber-950 dark:text-amber-200">
-              <Link2 className="h-3.5 w-3.5 text-[#8C5A32] dark:text-[#D59B69]" />
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E7EB] bg-[#F3F4F6] px-4 py-2 text-xs dark:border-amber-900/60 dark:bg-zinc-800/80">
+            <div className="flex flex-wrap items-center gap-2 text-[#171717] dark:text-gray-200">
+              <Link2 className="h-3.5 w-3.5 text-[#3F4D36] dark:text-[#9AB089]" />
               <span className="font-semibold">
                 Expediente: {primaryFollow.groupName || 'Grupo unificado'}
               </span>
@@ -1592,7 +1592,7 @@ export function SeguimientoDetailModal({
               <button
                 type="button"
                 onClick={() => onSwitchGroupMode(!effectiveGroupMode)}
-                className="rounded border border-[#8C5A32]/40 bg-white px-2.5 py-1 text-[11px] font-semibold text-[#8C5A32] hover:bg-[#FAF6F1] dark:border-[#C68B59]/50 dark:bg-zinc-900 dark:text-[#D59B69] cursor-pointer"
+                className="rounded border border-[#3F4D36]/40 bg-white px-2.5 py-1 text-[11px] font-semibold text-[#3F4D36] hover:bg-[#F3F4F6] dark:border-[#9AB089]/50 dark:bg-zinc-900 dark:text-[#9AB089] cursor-pointer"
               >
                 {effectiveGroupMode
                   ? `Ver solo ${formatProformaNumberLabel(primaryRecord)}`
@@ -1624,14 +1624,14 @@ export function SeguimientoDetailModal({
         )}
 
         {/* Selector rápido de panel en pantallas móviles / medianas */}
-        <div className="flex items-center gap-1 border-b border-[#E5E4DF] bg-white px-4 py-2 lg:hidden dark:border-zinc-800 dark:bg-zinc-900">
+        <div className="flex items-center gap-1 border-b border-[#E5E7EB] bg-white px-4 py-2 lg:hidden dark:border-zinc-800 dark:bg-zinc-900">
           <button
             type="button"
             onClick={() => setMobilePane('manage')}
             className={`flex-1 rounded-md px-3 py-1.5 text-xs font-semibold cursor-pointer ${
               mobilePane === 'manage'
                 ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
-                : 'bg-[#FAF9F6] text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300'
+                : 'bg-[#F3F4F6] text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300'
             }`}
           >
             Seguimiento y Documentos
@@ -1642,7 +1642,7 @@ export function SeguimientoDetailModal({
             className={`flex-1 rounded-md px-3 py-1.5 text-xs font-semibold cursor-pointer ${
               mobilePane === 'preview'
                 ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
-                : 'bg-[#FAF9F6] text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300'
+                : 'bg-[#F3F4F6] text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300'
             }`}
           >
             Proforma (Solo lectura)
@@ -1653,14 +1653,14 @@ export function SeguimientoDetailModal({
         <div className="grid min-h-0 flex-1 grid-cols-1 overflow-hidden lg:grid-cols-12">
           {/* Columna izquierda: Vista previa de proforma en modo solo lectura */}
           <div
-            className={`min-h-0 flex-col border-b border-[#E5E4DF] bg-[#F5F4EF] lg:col-span-6 lg:border-b-0 lg:border-r dark:border-zinc-800 dark:bg-zinc-950 ${
+            className={`min-h-0 flex-col border-b border-[#E5E7EB] bg-[#F5F4EF] lg:col-span-6 lg:border-b-0 lg:border-r dark:border-zinc-800 dark:bg-zinc-950 ${
               mobilePane === 'preview' ? 'flex' : 'hidden lg:flex'
             }`}
           >
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E4DF] bg-[#FAF9F6] px-4 py-2 dark:border-zinc-800 dark:bg-zinc-900">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E7EB] bg-[#F3F4F6] px-4 py-2 dark:border-zinc-800 dark:bg-zinc-900">
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-800 dark:text-zinc-200">
-                  <Eye className="h-3.5 w-3.5 text-[#8C5A32] dark:text-[#D59B69]" />
+                  <Eye className="h-3.5 w-3.5 text-[#3F4D36] dark:text-[#9AB089]" />
                   <span>
                     {activePreviewPdf && !showReconstructedPreview
                       ? 'PDF vinculado (Solo lectura)'
@@ -1681,10 +1681,10 @@ export function SeguimientoDetailModal({
                             setSelectedPreviewPdfId('');
                             setShowReconstructedPreview(false);
                           }}
-                          className={`rounded px-2 py-0.5 font-mono text-[10.5px] font-semibold cursor-pointer ${
+                          className={`rounded px-2 py-0.5 text-[10.5px] font-semibold cursor-pointer ${
                             isCurr
-                              ? 'bg-[#8C5A32] text-white dark:bg-[#C68B59] dark:text-zinc-950'
-                              : 'border border-[#DCDAD3] bg-white text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300'
+                              ? 'bg-[#3F4D36] text-white dark:bg-[#9AB089] dark:text-zinc-950'
+                              : 'border border-[#E5E7EB] bg-white text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300'
                           }`}
                         >
                           {formatProformaNumberLabel(rec)}
@@ -1702,7 +1702,7 @@ export function SeguimientoDetailModal({
                       aria-label="Seleccionar PDF de proforma vinculado"
                       value={activePreviewPdf.id}
                       onChange={(e) => setSelectedPreviewPdfId(e.target.value)}
-                      className="max-w-[180px] rounded border border-[#DCDAD3] bg-white px-2 py-1 text-[11px] font-medium text-zinc-800 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
+                      className="max-w-[180px] rounded border border-[#E5E7EB] bg-white px-2 py-1 text-[11px] font-medium text-zinc-800 focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
                     >
                       {previewLinkedPdfs.map((pdf) => (
                         <option key={pdf.id} value={pdf.id}>
@@ -1716,7 +1716,7 @@ export function SeguimientoDetailModal({
                     download={activePreviewPdf.name}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 rounded-md bg-[#8C5A32] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#734827] dark:bg-[#C68B59] dark:text-zinc-950"
+                    className="inline-flex items-center gap-1 rounded-md bg-[#3F4D36] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#734827] dark:bg-[#9AB089] dark:text-zinc-950"
                   >
                     <Download className="h-3 w-3" />
                     <span>Descargar PDF</span>
@@ -1725,7 +1725,7 @@ export function SeguimientoDetailModal({
                     href={activePreviewPdf.viewUrl || activePreviewPdf.previewUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 rounded-md border border-[#DCDAD3] bg-white px-2 py-1 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
+                    className="inline-flex items-center gap-1 rounded-md border border-[#E5E7EB] bg-white px-2 py-1 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
                   >
                     <ExternalLink className="h-3 w-3" />
                     <span>Abrir</span>
@@ -1733,7 +1733,7 @@ export function SeguimientoDetailModal({
                   <button
                     type="button"
                     onClick={() => setShowReconstructedPreview(true)}
-                    className="rounded-md border border-[#DCDAD3] bg-white px-2 py-1 text-[11px] font-medium text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 cursor-pointer"
+                    className="rounded-md border border-[#E5E7EB] bg-white px-2 py-1 text-[11px] font-medium text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 cursor-pointer"
                   >
                     Ver plantilla
                   </button>
@@ -1744,7 +1744,7 @@ export function SeguimientoDetailModal({
                     <button
                       type="button"
                       onClick={() => setShowReconstructedPreview(false)}
-                      className="inline-flex items-center gap-1 rounded-md bg-[#8C5A32] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#734827] dark:bg-[#C68B59] dark:text-zinc-950 cursor-pointer"
+                      className="inline-flex items-center gap-1 rounded-md bg-[#3F4D36] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#734827] dark:bg-[#9AB089] dark:text-zinc-950 cursor-pointer"
                     >
                       <FileText className="h-3 w-3" />
                       <span>Ver PDF vinculado</span>
@@ -1762,14 +1762,14 @@ export function SeguimientoDetailModal({
 
             {activePreviewPdf && !showReconstructedPreview ? (
               <div className="flex min-h-0 flex-1 flex-col bg-zinc-100 dark:bg-zinc-950">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E4DF] bg-white/85 px-4 py-1.5 text-[11px] text-zinc-600 dark:border-zinc-800 dark:bg-zinc-900/80 dark:text-zinc-300">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E7EB] bg-white/85 px-4 py-1.5 text-[11px] text-zinc-600 dark:border-zinc-800 dark:bg-zinc-900/80 dark:text-zinc-300">
                   <span className="flex min-w-0 items-center gap-1.5 font-medium">
-                    <FileText className="h-3.5 w-3.5 shrink-0 text-[#8C5A32] dark:text-[#D59B69]" />
+                    <FileText className="h-3.5 w-3.5 shrink-0 text-[#3F4D36] dark:text-[#9AB089]" />
                     <span className="truncate">{activePreviewPdf.name}</span>
                   </span>
                   {activePreviewPdf.note && (
                     <span className="truncate text-[10.5px] text-zinc-500 dark:text-zinc-400">
-                      <strong className="text-[#8C5A32] dark:text-[#D59B69]">
+                      <strong className="text-[#3F4D36] dark:text-[#9AB089]">
                         Nota:
                       </strong>{' '}
                       {activePreviewPdf.note}
@@ -1820,7 +1820,7 @@ export function SeguimientoDetailModal({
             <div
               role="tablist"
               aria-label="Secciones de gestión de seguimiento"
-              className="flex flex-wrap items-center gap-1 border-b border-[#E5E4DF] bg-[#FAF9F6] px-4 py-2 dark:border-zinc-800 dark:bg-zinc-900"
+              className="flex flex-wrap items-center gap-1 border-b border-[#E5E7EB] bg-[#F3F4F6] px-4 py-2 dark:border-zinc-800 dark:bg-zinc-900"
             >
               <button
                 type="button"
@@ -1917,7 +1917,7 @@ export function SeguimientoDetailModal({
                       value={newNoteText}
                       onChange={(e) => setNewNoteText(e.target.value)}
                       placeholder="Escribe una nota de seguimiento, acuerdo o comentario del cliente..."
-                      className="w-full rounded-md border border-[#DCDAD3] bg-white px-3 py-2 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[#8C5A32] focus:outline-none focus:ring-2 focus:ring-[#8C5A32]/15 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                      className="w-full rounded-md border border-[#E5E7EB] bg-white px-3 py-2 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[#3F4D36] focus:outline-none focus:ring-2 focus:ring-[#3F4D36]/15 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                     />
                     <div className="flex justify-end">
                       <button
@@ -1933,7 +1933,7 @@ export function SeguimientoDetailModal({
 
                   <div className="space-y-2">
                     {effectiveFollowUp.notes.length === 0 ? (
-                      <div className="rounded-lg border border-dashed border-[#DCDAD3] bg-[#FAF9F6] px-3 py-6 text-center text-xs text-zinc-500 dark:border-zinc-700 dark:bg-zinc-800/40 dark:text-zinc-400">
+                      <div className="rounded-lg border border-dashed border-[#E5E7EB] bg-[#F3F4F6] px-3 py-6 text-center text-xs text-zinc-500 dark:border-zinc-700 dark:bg-zinc-800/40 dark:text-zinc-400">
                         Sin notas registradas todavía.
                       </div>
                     ) : (
@@ -1942,7 +1942,7 @@ export function SeguimientoDetailModal({
                         return (
                           <div
                             key={note.id}
-                            className="rounded-lg border border-[#E5E4DF] bg-[#FAF9F6] p-3 text-xs dark:border-zinc-800 dark:bg-zinc-800/50"
+                            className="rounded-lg border border-[#E5E7EB] bg-[#F3F4F6] p-3 text-xs dark:border-zinc-800 dark:bg-zinc-800/50"
                           >
                             {isEditing ? (
                               <div className="space-y-2">
@@ -1952,7 +1952,7 @@ export function SeguimientoDetailModal({
                                   onChange={(e) =>
                                     setEditingNoteText(e.target.value)
                                   }
-                                  className="w-full rounded-md border border-[#DCDAD3] bg-white px-2.5 py-1.5 text-xs text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                                  className="w-full rounded-md border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-xs text-zinc-900 focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                                 />
                                 <div className="flex justify-end gap-1.5">
                                   <button
@@ -1961,7 +1961,7 @@ export function SeguimientoDetailModal({
                                       setEditingNoteId(null);
                                       setEditingNoteText('');
                                     }}
-                                    className="rounded border border-[#DCDAD3] bg-white px-2 py-1 text-[11px] font-medium text-zinc-600 hover:bg-zinc-100 cursor-pointer dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300"
+                                    className="rounded border border-[#E5E7EB] bg-white px-2 py-1 text-[11px] font-medium text-zinc-600 hover:bg-zinc-100 cursor-pointer dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300"
                                   >
                                     Cancelar
                                   </button>
@@ -1973,7 +1973,7 @@ export function SeguimientoDetailModal({
                                     onClick={() =>
                                       void handleSaveEditedNote(note.id)
                                     }
-                                    className="rounded bg-[#8C5A32] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#734827] disabled:opacity-45 cursor-pointer"
+                                    className="rounded bg-[#3F4D36] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#734827] disabled:opacity-45 cursor-pointer"
                                   >
                                     Guardar
                                   </button>
@@ -2019,7 +2019,7 @@ export function SeguimientoDetailModal({
                                     {formatDateTimeEs(note.createdAt)}
                                   </span>
                                   {note.stageAtCreation && (
-                                    <span className="rounded border border-[#DCDAD3] bg-white px-1.5 py-0.5 text-[10px] font-medium text-zinc-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300">
+                                    <span className="rounded border border-[#E5E7EB] bg-white px-1.5 py-0.5 text-[10px] font-medium text-zinc-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300">
                                       {note.stageAtCreation}
                                     </span>
                                   )}
@@ -2049,14 +2049,14 @@ export function SeguimientoDetailModal({
 
                   <form
                     onSubmit={handleAddAction}
-                    className="space-y-2.5 rounded-lg border border-[#E5E4DF] bg-[#FAF9F6] p-3 dark:border-zinc-800 dark:bg-zinc-800/40"
+                    className="space-y-2.5 rounded-lg border border-[#E5E7EB] bg-[#F3F4F6] p-3 dark:border-zinc-800 dark:bg-zinc-800/40"
                   >
                     <input
                       type="text"
                       value={newActionTitle}
                       onChange={(e) => setNewActionTitle(e.target.value)}
                       placeholder="Ej: Enviar planos ajustados, confirmar aprobación o revisar pago..."
-                      className="w-full rounded-md border border-[#DCDAD3] bg-white px-2.5 py-1.5 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                      className="w-full rounded-md border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                     />
                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                       <div>
@@ -2071,7 +2071,7 @@ export function SeguimientoDetailModal({
                           type="date"
                           value={newActionDate}
                           onChange={(e) => setNewActionDate(e.target.value)}
-                          className="w-full rounded-md border border-[#DCDAD3] bg-white px-2 py-1 text-xs text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                          className="w-full rounded-md border border-[#E5E7EB] bg-white px-2 py-1 text-xs text-zinc-900 focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                         />
                       </div>
                       <div>
@@ -2090,7 +2090,7 @@ export function SeguimientoDetailModal({
                             setNewActionResponsible(e.target.value)
                           }
                           placeholder="Responsable..."
-                          className="w-full rounded-md border border-[#DCDAD3] bg-white px-2 py-1 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                          className="w-full rounded-md border border-[#E5E7EB] bg-white px-2 py-1 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                         />
                         <datalist id="olmo-team-names-seg">
                           {getActiveTeamMemberNames().map((name) => (
@@ -2113,7 +2113,7 @@ export function SeguimientoDetailModal({
                               e.target.value as FollowUpActionStatus
                             )
                           }
-                          className="w-full rounded-md border border-[#DCDAD3] bg-white px-2 py-1 text-xs text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                          className="w-full rounded-md border border-[#E5E7EB] bg-white px-2 py-1 text-xs text-zinc-900 focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                         >
                           <option value="pending">Pendiente</option>
                           <option value="in_progress">En curso</option>
@@ -2133,7 +2133,7 @@ export function SeguimientoDetailModal({
                             <button
                               type="button"
                               onClick={() => setRightTab('pdfs')}
-                              className="text-[10px] font-semibold text-[#8C5A32] underline hover:opacity-80 dark:text-[#D59B69] cursor-pointer"
+                              className="text-[10px] font-semibold text-[#3F4D36] underline hover:opacity-80 dark:text-[#9AB089] cursor-pointer"
                             >
                               Ir a Documentos
                             </button>
@@ -2145,7 +2145,7 @@ export function SeguimientoDetailModal({
                           onChange={(e) =>
                             setNewActionDocumentId(e.target.value)
                           }
-                          className="w-full rounded-md border border-[#DCDAD3] bg-white px-2 py-1 text-xs text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                          className="w-full rounded-md border border-[#E5E7EB] bg-white px-2 py-1 text-xs text-zinc-900 focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                         >
                           <option value="">
                             {availableProformaDocuments.length === 0
@@ -2175,7 +2175,7 @@ export function SeguimientoDetailModal({
                             onChange={(e) =>
                               setNewActionReminderDate(e.target.value)
                             }
-                            className="w-full rounded-md border border-[#DCDAD3] bg-white px-1.5 py-1 text-[11px] text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                            className="w-full rounded-md border border-[#E5E7EB] bg-white px-1.5 py-1 text-[11px] text-zinc-900 focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                           />
                         </div>
                         <div>
@@ -2193,7 +2193,7 @@ export function SeguimientoDetailModal({
                               setNewActionReminderTime(e.target.value)
                             }
                             disabled={!newActionReminderDate}
-                            className="w-full rounded-md border border-[#DCDAD3] bg-white px-1.5 py-1 text-[11px] text-zinc-900 focus:border-[#8C5A32] focus:outline-none disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                            className="w-full rounded-md border border-[#E5E7EB] bg-white px-1.5 py-1 text-[11px] text-zinc-900 focus:border-[#3F4D36] focus:outline-none disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                           />
                         </div>
                         <div>
@@ -2212,7 +2212,7 @@ export function SeguimientoDetailModal({
                                 e.target.value as ReminderNotifyFrequency
                               )
                             }
-                            className="w-full rounded-md border border-[#DCDAD3] bg-white px-1.5 py-1 text-[11px] text-zinc-900 focus:border-[#8C5A32] focus:outline-none disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                            className="w-full rounded-md border border-[#E5E7EB] bg-white px-1.5 py-1 text-[11px] text-zinc-900 focus:border-[#3F4D36] focus:outline-none disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                           >
                             <option value="day_before">Día antes</option>
                             <option value="same_day">Mismo día</option>
@@ -2226,7 +2226,7 @@ export function SeguimientoDetailModal({
                       <button
                         type="submit"
                         disabled={!newActionTitle.trim() || isSaving}
-                        className="inline-flex items-center gap-1.5 rounded-md bg-[#8C5A32] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#734827] disabled:opacity-45 cursor-pointer dark:bg-[#C68B59] dark:text-zinc-950"
+                        className="inline-flex items-center gap-1.5 rounded-md bg-[#3F4D36] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#734827] disabled:opacity-45 cursor-pointer dark:bg-[#9AB089] dark:text-zinc-950"
                       >
                         <Plus className="h-3.5 w-3.5" />
                         <span>Agregar acción</span>
@@ -2236,7 +2236,7 @@ export function SeguimientoDetailModal({
 
                   <div className="space-y-2">
                     {effectiveFollowUp.actions.length === 0 ? (
-                      <div className="rounded-lg border border-dashed border-[#DCDAD3] bg-[#FAF9F6] px-3 py-6 text-center text-xs text-zinc-500 dark:border-zinc-700 dark:bg-zinc-800/40 dark:text-zinc-400">
+                      <div className="rounded-lg border border-dashed border-[#E5E7EB] bg-[#F3F4F6] px-3 py-6 text-center text-xs text-zinc-500 dark:border-zinc-700 dark:bg-zinc-800/40 dark:text-zinc-400">
                         Sin acciones registradas todavía.
                       </div>
                     ) : (
@@ -2267,14 +2267,14 @@ export function SeguimientoDetailModal({
                             }}
                             className={`rounded-lg border p-3 text-xs transition-all ${
                               isHighlightedAction
-                                ? 'border-[#8C5A32] bg-[#FAF6F1] ring-2 ring-[#8C5A32]/50 dark:border-[#D59B69] dark:bg-amber-950/35 dark:ring-[#D59B69]/50'
+                                ? 'border-[#3F4D36] bg-[#F3F4F6] ring-2 ring-[#3F4D36]/50 dark:border-[#9AB089] dark:bg-zinc-800/80 dark:ring-[#9AB089]/50'
                                 : action.status === 'done'
-                                  ? 'border-[#E5E4DF] bg-zinc-50/80 opacity-85 dark:border-zinc-800 dark:bg-zinc-800/30'
-                                  : 'border-[#E5E4DF] bg-white dark:border-zinc-800 dark:bg-zinc-800/60'
+                                  ? 'border-[#E5E7EB] bg-zinc-50/80 opacity-85 dark:border-zinc-800 dark:bg-zinc-800/30'
+                                  : 'border-[#E5E7EB] bg-white dark:border-zinc-800 dark:bg-zinc-800/60'
                             }`}
                           >
                             {isHighlightedAction && (
-                              <div className="mb-1.5 inline-flex items-center gap-1 rounded bg-[#8C5A32] px-1.5 py-0.5 text-[10px] font-semibold text-white dark:bg-[#C68B59] dark:text-zinc-950">
+                              <div className="mb-1.5 inline-flex items-center gap-1 rounded bg-[#3F4D36] px-1.5 py-0.5 text-[10px] font-semibold text-white dark:bg-[#9AB089] dark:text-zinc-950">
                                 <BellRing className="h-2.5 w-2.5" />
                                 <span>Acción enfocada desde recordatorio</span>
                               </div>
@@ -2287,7 +2287,7 @@ export function SeguimientoDetailModal({
                                   onChange={(e) =>
                                     setEditingActionTitle(e.target.value)
                                   }
-                                  className="w-full rounded-md border border-[#DCDAD3] bg-white px-2.5 py-1.5 text-xs text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                                  className="w-full rounded-md border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-xs text-zinc-900 focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                                 />
                                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                                   <input
@@ -2296,7 +2296,7 @@ export function SeguimientoDetailModal({
                                     onChange={(e) =>
                                       setEditingActionDate(e.target.value)
                                     }
-                                    className="w-full rounded-md border border-[#DCDAD3] bg-white px-2 py-1 text-xs text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                                    className="w-full rounded-md border border-[#E5E7EB] bg-white px-2 py-1 text-xs text-zinc-900 focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                                   />
                                   <input
                                     type="text"
@@ -2306,7 +2306,7 @@ export function SeguimientoDetailModal({
                                       setEditingActionResponsible(e.target.value)
                                     }
                                     placeholder="Responsable..."
-                                    className="w-full rounded-md border border-[#DCDAD3] bg-white px-2 py-1 text-xs text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                                    className="w-full rounded-md border border-[#E5E7EB] bg-white px-2 py-1 text-xs text-zinc-900 focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                                   />
                                   <select
                                     aria-label="Documento de la proforma"
@@ -2314,7 +2314,7 @@ export function SeguimientoDetailModal({
                                     onChange={(e) =>
                                       setEditingActionDocumentId(e.target.value)
                                     }
-                                    className="w-full rounded-md border border-[#DCDAD3] bg-white px-2 py-1 text-xs text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                                    className="w-full rounded-md border border-[#E5E7EB] bg-white px-2 py-1 text-xs text-zinc-900 focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                                   >
                                     <option value="">
                                       Sin documento asociado
@@ -2333,7 +2333,7 @@ export function SeguimientoDetailModal({
                                   <button
                                     type="button"
                                     onClick={() => setEditingActionId(null)}
-                                    className="rounded border border-[#DCDAD3] bg-white px-2 py-1 text-[11px] font-medium text-zinc-600 hover:bg-zinc-100 cursor-pointer dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300"
+                                    className="rounded border border-[#E5E7EB] bg-white px-2 py-1 text-[11px] font-medium text-zinc-600 hover:bg-zinc-100 cursor-pointer dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300"
                                   >
                                     Cancelar
                                   </button>
@@ -2345,7 +2345,7 @@ export function SeguimientoDetailModal({
                                     onClick={() =>
                                       void handleSaveEditedAction(action.id)
                                     }
-                                    className="rounded bg-[#8C5A32] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#734827] disabled:opacity-45 cursor-pointer"
+                                    className="rounded bg-[#3F4D36] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#734827] disabled:opacity-45 cursor-pointer"
                                   >
                                     Guardar
                                   </button>
@@ -2421,7 +2421,7 @@ export function SeguimientoDetailModal({
                                           </span>
                                         )}
                                         {action.responsible && (
-                                          <span className="rounded bg-[#FAF6F1] px-1.5 py-0.5 font-medium text-[#8C5A32] dark:bg-zinc-900 dark:text-[#D59B69]">
+                                          <span className="rounded bg-[#F3F4F6] px-1.5 py-0.5 font-medium text-[#3F4D36] dark:bg-zinc-900 dark:text-[#9AB089]">
                                             {action.responsible}
                                           </span>
                                         )}
@@ -2435,7 +2435,7 @@ export function SeguimientoDetailModal({
                                             className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10.5px] font-medium cursor-pointer ${
                                               linkedReminder?.completed
                                                 ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300'
-                                                : 'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200'
+                                                : 'border-[#E5E7EB] bg-[#F3F4F6] text-[#171717] dark:border-amber-900/60 dark:bg-zinc-800/80 dark:text-gray-200'
                                             }`}
                                           >
                                             <BellRing className="h-3 w-3" />
@@ -2443,7 +2443,7 @@ export function SeguimientoDetailModal({
                                               {formatDateSpanish(
                                                 linkedReminder?.dueDate ??
                                                   action.reminderDate ??
-                                                  ''
+''
                                               )}
                                               {(linkedReminder?.dueTime ??
                                               action.reminderTime)
@@ -2470,7 +2470,7 @@ export function SeguimientoDetailModal({
                                               e.target.value
                                             )
                                           }
-                                          className="max-w-[260px] rounded border border-[#DCDAD3] bg-[#FAF9F6] px-1.5 py-0.5 text-[10.5px] text-zinc-700 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 cursor-pointer"
+                                          className="max-w-[260px] rounded border border-[#E5E7EB] bg-[#F3F4F6] px-1.5 py-0.5 text-[10.5px] text-zinc-700 focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 cursor-pointer"
                                         >
                                           <option value="">
                                             {availableProformaDocuments.length ===
@@ -2507,7 +2507,7 @@ export function SeguimientoDetailModal({
                                                   linkedDocEntry.sourceLabel,
                                               })
                                             }
-                                            className="inline-flex items-center gap-1 rounded border border-[#DCDAD3] bg-white px-1.5 py-0.5 text-[10.5px] font-semibold text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
+                                            className="inline-flex items-center gap-1 rounded border border-[#E5E7EB] bg-white px-1.5 py-0.5 text-[10.5px] font-semibold text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
                                           >
                                             <Eye className="h-3 w-3" />
                                             <span>Ver PDF</span>
@@ -2531,7 +2531,7 @@ export function SeguimientoDetailModal({
                                       aria-label="Asociar o crear recordatorio"
                                       className={`rounded p-1 cursor-pointer ${
                                         linkedReminder || action.reminderDate
-                                          ? 'text-[#8C5A32] hover:bg-[#FAF6F1] dark:text-[#D59B69] dark:hover:bg-zinc-700'
+                                          ? 'text-[#3F4D36] hover:bg-[#F3F4F6] dark:text-[#9AB089] dark:hover:bg-zinc-700'
                                           : 'text-zinc-400 hover:bg-zinc-200/70 hover:text-zinc-700 dark:hover:bg-zinc-700 dark:hover:text-zinc-200'
                                       }`}
                                     >
@@ -2588,7 +2588,7 @@ export function SeguimientoDetailModal({
                                 </div>
 
                                 {isEditingReminder && (
-                                  <div className="mt-2.5 space-y-2 rounded-md border border-[#DCDAD3] bg-[#FAF9F6] p-2.5 dark:border-zinc-700 dark:bg-zinc-900">
+                                  <div className="mt-2.5 space-y-2 rounded-md border border-[#E5E7EB] bg-[#F3F4F6] p-2.5 dark:border-zinc-700 dark:bg-zinc-900">
                                     <div className="flex items-center justify-between gap-2">
                                       <span className="text-[11px] font-semibold text-zinc-800 dark:text-zinc-200">
                                         Recordatorio de seguimiento para esta
@@ -2640,11 +2640,11 @@ export function SeguimientoDetailModal({
                                               );
                                               setActionReminderFreq(
                                                 picked.notifyFrequency ??
-                                                  'same_day'
+'same_day'
                                               );
                                             }
                                           }}
-                                          className="w-full rounded border border-[#DCDAD3] bg-white px-2 py-1 text-[11px] text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                                          className="w-full rounded border border-[#E5E7EB] bg-white px-2 py-1 text-[11px] text-zinc-900 focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                                         >
                                           <option value="">
                                             + Crear o editar recordatorio propio
@@ -2676,7 +2676,7 @@ export function SeguimientoDetailModal({
                                             )
                                           }
                                           placeholder="Texto del recordatorio..."
-                                          className="w-full rounded border border-[#DCDAD3] bg-white px-2 py-1 text-[11px] text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                                          className="w-full rounded border border-[#E5E7EB] bg-white px-2 py-1 text-[11px] text-zinc-900 focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                                         />
                                         <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-3">
                                           <input
@@ -2687,7 +2687,7 @@ export function SeguimientoDetailModal({
                                                 e.target.value
                                               )
                                             }
-                                            className="w-full rounded border border-[#DCDAD3] bg-white px-2 py-1 text-[11px] text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                                            className="w-full rounded border border-[#E5E7EB] bg-white px-2 py-1 text-[11px] text-zinc-900 focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                                           />
                                           <input
                                             type="time"
@@ -2697,7 +2697,7 @@ export function SeguimientoDetailModal({
                                                 e.target.value
                                               )
                                             }
-                                            className="w-full rounded border border-[#DCDAD3] bg-white px-2 py-1 text-[11px] text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                                            className="w-full rounded border border-[#E5E7EB] bg-white px-2 py-1 text-[11px] text-zinc-900 focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                                           />
                                           <select
                                             value={actionReminderFreq}
@@ -2707,7 +2707,7 @@ export function SeguimientoDetailModal({
                                                   .value as ReminderNotifyFrequency
                                               )
                                             }
-                                            className="w-full rounded border border-[#DCDAD3] bg-white px-2 py-1 text-[11px] text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                                            className="w-full rounded border border-[#E5E7EB] bg-white px-2 py-1 text-[11px] text-zinc-900 focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                                           >
                                             <option value="day_before">
                                               Día antes
@@ -2727,7 +2727,7 @@ export function SeguimientoDetailModal({
                                         onClick={() =>
                                           setActionReminderEditorId(null)
                                         }
-                                        className="rounded border border-[#DCDAD3] bg-white px-2 py-1 text-[10.5px] font-medium text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 cursor-pointer"
+                                        className="rounded border border-[#E5E7EB] bg-white px-2 py-1 text-[10.5px] font-medium text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 cursor-pointer"
                                       >
                                         Cancelar
                                       </button>
@@ -2741,7 +2741,7 @@ export function SeguimientoDetailModal({
                                         onClick={() =>
                                           void handleSaveActionReminder(action)
                                         }
-                                        className="rounded bg-[#8C5A32] px-2.5 py-1 text-[10.5px] font-semibold text-white hover:bg-[#734827] disabled:opacity-45 cursor-pointer"
+                                        className="rounded bg-[#3F4D36] px-2.5 py-1 text-[10.5px] font-semibold text-white hover:bg-[#734827] disabled:opacity-45 cursor-pointer"
                                       >
                                         Guardar recordatorio
                                       </button>
@@ -2773,14 +2773,14 @@ export function SeguimientoDetailModal({
 
                   <form
                     onSubmit={handleAddReminder}
-                    className="space-y-2 rounded-lg border border-[#E5E4DF] bg-[#FAF9F6] p-3 dark:border-zinc-800 dark:bg-zinc-800/40"
+                    className="space-y-2 rounded-lg border border-[#E5E7EB] bg-[#F3F4F6] p-3 dark:border-zinc-800 dark:bg-zinc-800/40"
                   >
                     <input
                       type="text"
                       value={newReminderText}
                       onChange={(e) => setNewReminderText(e.target.value)}
                       placeholder="Ej: Llamar para confirmar aprobación o ajustes..."
-                      className="w-full rounded-md border border-[#DCDAD3] bg-white px-2.5 py-1.5 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                      className="w-full rounded-md border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                     />
                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                       <div>
@@ -2796,7 +2796,7 @@ export function SeguimientoDetailModal({
                           required
                           value={newReminderDate}
                           onChange={(e) => setNewReminderDate(e.target.value)}
-                          className="w-full rounded-md border border-[#DCDAD3] bg-white px-2 py-1 text-xs text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                          className="w-full rounded-md border border-[#E5E7EB] bg-white px-2 py-1 text-xs text-zinc-900 focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                         />
                       </div>
                       <div>
@@ -2811,7 +2811,7 @@ export function SeguimientoDetailModal({
                           type="time"
                           value={newReminderTime}
                           onChange={(e) => setNewReminderTime(e.target.value)}
-                          className="w-full rounded-md border border-[#DCDAD3] bg-white px-2 py-1 text-xs text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                          className="w-full rounded-md border border-[#E5E7EB] bg-white px-2 py-1 text-xs text-zinc-900 focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                         />
                       </div>
                       <div>
@@ -2829,7 +2829,7 @@ export function SeguimientoDetailModal({
                               e.target.value as ReminderNotifyFrequency
                             )
                           }
-                          className="w-full rounded-md border border-[#DCDAD3] bg-white px-2 py-1 text-xs text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                          className="w-full rounded-md border border-[#E5E7EB] bg-white px-2 py-1 text-xs text-zinc-900 focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                         >
                           <option value="day_before">Día antes</option>
                           <option value="same_day">Mismo día</option>
@@ -2845,7 +2845,7 @@ export function SeguimientoDetailModal({
                           !newReminderDate.trim() ||
                           isSaving
                         }
-                        className="inline-flex items-center gap-1.5 rounded-md bg-[#8C5A32] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#734827] disabled:opacity-45 cursor-pointer dark:bg-[#C68B59] dark:text-zinc-950"
+                        className="inline-flex items-center gap-1.5 rounded-md bg-[#3F4D36] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#734827] disabled:opacity-45 cursor-pointer dark:bg-[#9AB089] dark:text-zinc-950"
                       >
                         <BellRing className="h-3.5 w-3.5" />
                         <span>Programar recordatorio</span>
@@ -2855,7 +2855,7 @@ export function SeguimientoDetailModal({
 
                   <div className="space-y-2">
                     {sortedReminders.length === 0 ? (
-                      <div className="rounded-lg border border-dashed border-[#DCDAD3] bg-[#FAF9F6] px-3 py-6 text-center text-xs text-zinc-500 dark:border-zinc-700 dark:bg-zinc-800/40 dark:text-zinc-400">
+                      <div className="rounded-lg border border-dashed border-[#E5E7EB] bg-[#F3F4F6] px-3 py-6 text-center text-xs text-zinc-500 dark:border-zinc-700 dark:bg-zinc-800/40 dark:text-zinc-400">
                         Sin recordatorios programados todavía.
                       </div>
                     ) : (
@@ -2881,18 +2881,18 @@ export function SeguimientoDetailModal({
                             }}
                             className={`rounded-lg border p-3 text-xs transition-all ${
                               isHighlightedRem
-                                ? 'border-[#8C5A32] bg-[#FAF6F1] ring-2 ring-[#8C5A32]/50 dark:border-[#D59B69] dark:bg-amber-950/35 dark:ring-[#D59B69]/50'
+                                ? 'border-[#3F4D36] bg-[#F3F4F6] ring-2 ring-[#3F4D36]/50 dark:border-[#9AB089] dark:bg-zinc-800/80 dark:ring-[#9AB089]/50'
                                 : status === 'completed'
-                                  ? 'border-[#E5E4DF] bg-zinc-50 opacity-75 dark:border-zinc-800 dark:bg-zinc-800/30'
+                                  ? 'border-[#E5E7EB] bg-zinc-50 opacity-75 dark:border-zinc-800 dark:bg-zinc-800/30'
                                   : status === 'overdue'
                                     ? 'border-red-200 bg-red-50/70 dark:border-red-900/70 dark:bg-red-950/35'
                                     : status === 'today'
-                                      ? 'border-amber-200 bg-amber-50/70 dark:border-amber-900/70 dark:bg-amber-950/35'
-                                      : 'border-[#E5E4DF] bg-white dark:border-zinc-800 dark:bg-zinc-800/60'
+                                      ? 'border-[#E5E7EB] bg-[#F3F4F6] dark:border-amber-900/70 dark:bg-zinc-800/80'
+                                      : 'border-[#E5E7EB] bg-white dark:border-zinc-800 dark:bg-zinc-800/60'
                             }`}
                           >
                             {isHighlightedRem && (
-                              <div className="mb-1.5 inline-flex items-center gap-1 rounded bg-[#8C5A32] px-1.5 py-0.5 text-[10px] font-semibold text-white dark:bg-[#C68B59] dark:text-zinc-950">
+                              <div className="mb-1.5 inline-flex items-center gap-1 rounded bg-[#3F4D36] px-1.5 py-0.5 text-[10px] font-semibold text-white dark:bg-[#9AB089] dark:text-zinc-950">
                                 <BellRing className="h-2.5 w-2.5" />
                                 <span>Recordatorio enfocado</span>
                               </div>
@@ -2905,7 +2905,7 @@ export function SeguimientoDetailModal({
                                   onChange={(e) =>
                                     setEditingReminderText(e.target.value)
                                   }
-                                  className="w-full rounded-md border border-[#DCDAD3] bg-white px-2.5 py-1.5 text-xs text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                                  className="w-full rounded-md border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-xs text-zinc-900 focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                                 />
                                 <div className="grid grid-cols-2 gap-2">
                                   <input
@@ -2914,7 +2914,7 @@ export function SeguimientoDetailModal({
                                     onChange={(e) =>
                                       setEditingReminderDate(e.target.value)
                                     }
-                                    className="w-full rounded-md border border-[#DCDAD3] bg-white px-2 py-1 text-xs text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                                    className="w-full rounded-md border border-[#E5E7EB] bg-white px-2 py-1 text-xs text-zinc-900 focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                                   />
                                   <input
                                     type="time"
@@ -2922,14 +2922,14 @@ export function SeguimientoDetailModal({
                                     onChange={(e) =>
                                       setEditingReminderTime(e.target.value)
                                     }
-                                    className="w-full rounded-md border border-[#DCDAD3] bg-white px-2 py-1 text-xs text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                                    className="w-full rounded-md border border-[#E5E7EB] bg-white px-2 py-1 text-xs text-zinc-900 focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                                   />
                                 </div>
                                 <div className="flex justify-end gap-1.5">
                                   <button
                                     type="button"
                                     onClick={() => setEditingReminderId(null)}
-                                    className="rounded border border-[#DCDAD3] bg-white px-2 py-1 text-[11px] font-medium text-zinc-600 hover:bg-zinc-100 cursor-pointer dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300"
+                                    className="rounded border border-[#E5E7EB] bg-white px-2 py-1 text-[11px] font-medium text-zinc-600 hover:bg-zinc-100 cursor-pointer dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300"
                                   >
                                     Cancelar
                                   </button>
@@ -2943,7 +2943,7 @@ export function SeguimientoDetailModal({
                                     onClick={() =>
                                       void handleSaveEditedReminder(rem.id)
                                     }
-                                    className="rounded bg-[#8C5A32] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#734827] disabled:opacity-45 cursor-pointer"
+                                    className="rounded bg-[#3F4D36] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#734827] disabled:opacity-45 cursor-pointer"
                                   >
                                     Guardar
                                   </button>
@@ -3019,7 +3019,7 @@ export function SeguimientoDetailModal({
                                       status === 'overdue'
                                         ? 'bg-red-100 text-red-800 dark:bg-red-900/70 dark:text-red-200'
                                         : status === 'today'
-                                          ? 'bg-amber-100 text-amber-900 dark:bg-amber-900/70 dark:text-amber-200'
+                                          ? 'bg-[#F3F4F6] text-[#171717] dark:bg-amber-900/70 dark:text-gray-200'
                                           : status === 'completed'
                                             ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/70 dark:text-emerald-200'
                                             : 'bg-zinc-100 text-zinc-700 dark:bg-zinc-700 dark:text-zinc-200'
@@ -3057,7 +3057,7 @@ export function SeguimientoDetailModal({
                                           .value as ReminderNotifyFrequency
                                       )
                                     }
-                                    className="rounded border border-[#DCDAD3] bg-white px-1.5 py-0.5 text-[10.5px] font-medium text-zinc-700 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 cursor-pointer"
+                                    className="rounded border border-[#E5E7EB] bg-white px-1.5 py-0.5 text-[10.5px] font-medium text-zinc-700 focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 cursor-pointer"
                                   >
                                     <option value="day_before">Día antes</option>
                                     <option value="same_day">Mismo día</option>
@@ -3077,7 +3077,7 @@ export function SeguimientoDetailModal({
                                           linkedActionForRem.id
                                         );
                                       }}
-                                      className="inline-flex items-center gap-1 rounded border border-[#8C5A32]/35 bg-[#FAF6F1] px-1.5 py-0.5 text-[10.5px] font-semibold text-[#8C5A32] hover:bg-[#F3EBE1] dark:border-[#C68B59]/40 dark:bg-zinc-900 dark:text-[#D59B69] cursor-pointer"
+                                      className="inline-flex items-center gap-1 rounded border border-[#3F4D36]/35 bg-[#F3F4F6] px-1.5 py-0.5 text-[10.5px] font-semibold text-[#3F4D36] hover:bg-[#F3EBE1] dark:border-[#9AB089]/40 dark:bg-zinc-900 dark:text-[#9AB089] cursor-pointer"
                                     >
                                       <ListChecks className="h-3 w-3" />
                                       <span>
@@ -3100,7 +3100,7 @@ export function SeguimientoDetailModal({
               {rightTab === 'pdfs' && (
                 <div className="space-y-5">
                   {/* Barra de conexión / recarga de Drive vía Apps Script (?action=listDrivePdfs) */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#E5E4DF] bg-[#FAF9F6] px-3.5 py-2.5 dark:border-zinc-800 dark:bg-zinc-800/50">
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#E5E7EB] bg-[#F3F4F6] px-3.5 py-2.5 dark:border-zinc-800 dark:bg-zinc-800/50">
                     <div>
                       <p className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
                         Documentos en Google Drive
@@ -3108,14 +3108,14 @@ export function SeguimientoDetailModal({
                       <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
                         Solo se guardan referencias ligeras (id, name,
                         previewUrl, nota corta) en{' '}
-                        <span className="font-mono">Datos_JSON</span>.
+                        <span className="">Datos_JSON</span>.
                       </p>
                     </div>
                     <button
                       type="button"
                       disabled={!hasAppsScriptUrl || isLoadingDriveCatalog}
                       onClick={() => onRefreshDriveCatalog(true)}
-                      className="inline-flex items-center gap-1.5 rounded-md border border-[#DCDAD3] bg-white px-2.5 py-1.5 text-xs font-semibold text-zinc-800 hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 cursor-pointer"
+                      className="inline-flex items-center gap-1.5 rounded-md border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-xs font-semibold text-zinc-800 hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 cursor-pointer"
                     >
                       <RefreshCw
                         className={`h-3.5 w-3.5 ${
@@ -3131,7 +3131,7 @@ export function SeguimientoDetailModal({
                   </div>
 
                   {!hasAppsScriptUrl && (
-                    <div className="rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2.5 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">
+                    <div className="rounded-lg border border-[#E5E7EB] bg-[#F3F4F6] px-3 py-2.5 text-xs text-[#171717] dark:border-amber-900/60 dark:bg-zinc-800/80 dark:text-gray-200">
                       Configura primero la URL de Google Apps Script en Integración
                       para consultar documentos de Drive.
                     </div>
@@ -3145,16 +3145,16 @@ export function SeguimientoDetailModal({
                   )}
 
                   {/* ORIGEN 1: Carpeta raíz 1 de Drive */}
-                  <section className="rounded-xl border border-[#E5E4DF] bg-white p-4 dark:border-zinc-800 dark:bg-zinc-950/50">
+                  <section className="rounded-xl border border-[#E5E7EB] bg-white p-4 dark:border-zinc-800 dark:bg-zinc-950/50">
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div>
                         <div className="flex flex-wrap items-center gap-2">
-                          <FileText className="h-4 w-4 text-[#8C5A32] dark:text-[#D59B69]" />
+                          <FileText className="h-4 w-4 text-[#3F4D36] dark:text-[#9AB089]" />
                           <h4 className="font-display text-sm font-semibold text-zinc-900 dark:text-zinc-100">
                             {proformasRootNode.name}
                           </h4>
                         </div>
-                        <p className="mt-0.5 font-mono text-[10.5px] text-zinc-400">
+                        <p className="mt-0.5 text-[10.5px] text-zinc-400">
                           ID: {proformasRootNode.id}
                         </p>
                       </div>
@@ -3168,9 +3168,9 @@ export function SeguimientoDetailModal({
                           )}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 rounded-md border border-[#DCDAD3] bg-white px-2.5 py-1 text-xs font-semibold text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                          className="inline-flex items-center gap-1 rounded-md border border-[#E5E7EB] bg-white px-2.5 py-1 text-xs font-semibold text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
                         >
-                          <ExternalLink className="h-3.5 w-3.5 text-[#8C5A32] dark:text-[#D59B69]" />
+                          <ExternalLink className="h-3.5 w-3.5 text-[#3F4D36] dark:text-[#9AB089]" />
                           <span>Abrir en Drive</span>
                         </a>
                         <button
@@ -3194,7 +3194,7 @@ export function SeguimientoDetailModal({
                                 if (onLoadDriveSubfolder) {
                                   void onLoadDriveSubfolder(
                                     DRIVE_PROFORMAS_PDF_FOLDER_ID,
-                                    'proformas',
+'proformas',
                                     proformasRootNode.name
                                   );
                                 } else {
@@ -3203,7 +3203,7 @@ export function SeguimientoDetailModal({
                               }
                             }
                           }}
-                          className="inline-flex items-center gap-1 rounded-md border border-[#DCDAD3] bg-[#FAF9F6] px-2.5 py-1 text-xs font-semibold text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
+                          className="inline-flex items-center gap-1 rounded-md border border-[#E5E7EB] bg-[#F3F4F6] px-2.5 py-1 text-xs font-semibold text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
                         >
                           <Plus className="h-3.5 w-3.5" />
                           <span>
@@ -3218,7 +3218,7 @@ export function SeguimientoDetailModal({
                     {/* PDFs vinculados de Proformas PDF */}
                     <div className="mt-3 space-y-2">
                       {effectiveFollowUp.proformaPdfs.length === 0 ? (
-                        <p className="rounded-lg border border-dashed border-[#DCDAD3] bg-[#FAF9F6] px-3 py-3 text-center text-xs text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900/40 dark:text-zinc-400">
+                        <p className="rounded-lg border border-dashed border-[#E5E7EB] bg-[#F3F4F6] px-3 py-3 text-center text-xs text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900/40 dark:text-zinc-400">
                           Sin cotización PDF final vinculada todavía.
                         </p>
                       ) : (
@@ -3228,19 +3228,19 @@ export function SeguimientoDetailModal({
                           return (
                             <div
                               key={pdf.id}
-                              className="space-y-2 rounded-lg border border-[#E5E4DF] bg-[#FAF9F6] px-3 py-2 text-xs dark:border-zinc-800 dark:bg-zinc-900"
+                              className="space-y-2 rounded-lg border border-[#E5E7EB] bg-[#F3F4F6] px-3 py-2 text-xs dark:border-zinc-800 dark:bg-zinc-900"
                             >
                               <div className="flex flex-wrap items-center justify-between gap-2">
                                 <div className="min-w-0 flex-1">
                                   <div className="flex items-center gap-2">
-                                    <FileText className="h-4 w-4 shrink-0 text-[#8C5A32] dark:text-[#D59B69]" />
+                                    <FileText className="h-4 w-4 shrink-0 text-[#3F4D36] dark:text-[#9AB089]" />
                                     <span className="truncate font-medium text-zinc-900 dark:text-zinc-100">
                                       {pdf.name}
                                     </span>
                                   </div>
                                   {pdf.note && !isEditingNote && (
                                     <p className="mt-1 pl-6 text-[11px] text-zinc-600 dark:text-zinc-300">
-                                      <span className="font-semibold text-[#8C5A32] dark:text-[#D59B69]">
+                                      <span className="font-semibold text-[#3F4D36] dark:text-[#9AB089]">
                                         Nota:
                                       </span>{' '}
                                       {pdf.note}
@@ -3260,7 +3260,7 @@ export function SeguimientoDetailModal({
                                         ? 'Editar nota corta'
                                         : 'Agregar nota corta'
                                     }
-                                    className="inline-flex items-center gap-1 rounded border border-[#DCDAD3] bg-white px-2 py-1 text-[11px] font-medium text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
+                                    className="inline-flex items-center gap-1 rounded border border-[#E5E7EB] bg-white px-2 py-1 text-[11px] font-medium text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
                                   >
                                     <Edit3 className="h-3 w-3" />
                                     <span>
@@ -3275,7 +3275,7 @@ export function SeguimientoDetailModal({
                                         sourceLabel: proformasRootNode.name,
                                       })
                                     }
-                                    className="inline-flex items-center gap-1 rounded border border-[#DCDAD3] bg-white px-2 py-1 text-[11px] font-semibold text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
+                                    className="inline-flex items-center gap-1 rounded border border-[#E5E7EB] bg-white px-2 py-1 text-[11px] font-semibold text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
                                   >
                                     <Eye className="h-3 w-3" />
                                     <span>Ver PDF</span>
@@ -3316,9 +3316,9 @@ export function SeguimientoDetailModal({
                                     }}
                                     placeholder="Nota corta (ej. monto, versión, referencia)..."
                                     aria-label={`Nota corta para ${pdf.name}`}
-                                    className="min-w-[180px] flex-1 rounded border border-[#DCDAD3] bg-white px-2 py-1 text-[11px] text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                                    className="min-w-[180px] flex-1 rounded border border-[#E5E7EB] bg-white px-2 py-1 text-[11px] text-zinc-900 focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                                   />
-                                  <span className="font-mono text-[10px] text-zinc-400 tabular-nums">
+                                  <span className="text-[10px] text-zinc-400 tabular-nums">
                                     {editingPdfNoteText.length}/160
                                   </span>
                                   <button
@@ -3327,7 +3327,7 @@ export function SeguimientoDetailModal({
                                     onClick={() =>
                                       void handleSaveProformaPdfNote(pdf.id)
                                     }
-                                    className="rounded bg-[#8C5A32] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#734827] disabled:opacity-50 cursor-pointer"
+                                    className="rounded bg-[#3F4D36] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#734827] disabled:opacity-50 cursor-pointer"
                                   >
                                     Guardar
                                   </button>
@@ -3337,7 +3337,7 @@ export function SeguimientoDetailModal({
                                       setEditingPdfNoteKey(null);
                                       setEditingPdfNoteText('');
                                     }}
-                                    className="rounded border border-[#DCDAD3] bg-white px-2 py-1 text-[11px] text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 cursor-pointer"
+                                    className="rounded border border-[#E5E7EB] bg-white px-2 py-1 text-[11px] text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 cursor-pointer"
                                   >
                                     Cancelar
                                   </button>
@@ -3351,7 +3351,7 @@ export function SeguimientoDetailModal({
 
                     {/* Selector buscable y navegable por subcarpetas para Proformas PDF */}
                     {showProformaPdfPicker && (
-                      <div className="mt-3 space-y-2 rounded-lg border border-[#DCDAD3] bg-[#FAF9F6] p-3 dark:border-zinc-700 dark:bg-zinc-900">
+                      <div className="mt-3 space-y-2 rounded-lg border border-[#E5E7EB] bg-[#F3F4F6] p-3 dark:border-zinc-700 dark:bg-zinc-900">
                         <div className="relative">
                           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400" />
                           <input
@@ -3359,12 +3359,12 @@ export function SeguimientoDetailModal({
                             value={proformaPdfSearch}
                             onChange={(e) => setProformaPdfSearch(e.target.value)}
                             placeholder={`Buscar archivo PDF en ${proformasRootNode.name}...`}
-                            className="w-full rounded-md border border-[#DCDAD3] bg-white py-1.5 pl-8 pr-3 text-xs text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                            className="w-full rounded-md border border-[#E5E7EB] bg-white py-1.5 pl-8 pr-3 text-xs text-zinc-900 focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                           />
                         </div>
 
                         {!proformaPdfSearch.trim() && (
-                          <div className="flex flex-wrap items-center gap-1 rounded border border-[#E5E4DF] bg-white px-2.5 py-1.5 text-[11px] dark:border-zinc-800 dark:bg-zinc-950">
+                          <div className="flex flex-wrap items-center gap-1 rounded border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-[11px] dark:border-zinc-800 dark:bg-zinc-950">
                             {proformaFolderPath.length > 1 && (
                               <button
                                 type="button"
@@ -3374,7 +3374,7 @@ export function SeguimientoDetailModal({
                                     prev.length > 1 ? prev.slice(0, -1) : prev
                                   )
                                 }
-                                className="mr-1 inline-flex items-center gap-1 rounded border border-[#DCDAD3] bg-[#FAF9F6] px-1.5 py-0.5 text-[10.5px] font-semibold text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
+                                className="mr-1 inline-flex items-center gap-1 rounded border border-[#E5E7EB] bg-[#F3F4F6] px-1.5 py-0.5 text-[10.5px] font-semibold text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
                               >
                                 <ArrowLeft className="h-3 w-3" />
                                 <span>Volver</span>
@@ -3433,7 +3433,7 @@ export function SeguimientoDetailModal({
                                 return (
                                   <div
                                     key={pdf.id}
-                                    className="flex items-center justify-between gap-2 rounded border border-[#E5E4DF] bg-white px-2.5 py-1.5 text-xs dark:border-zinc-800 dark:bg-zinc-950"
+                                    className="flex items-center justify-between gap-2 rounded border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-xs dark:border-zinc-800 dark:bg-zinc-950"
                                   >
                                     <div className="min-w-0 flex-1">
                                       <p className="truncate font-medium text-zinc-800 dark:text-zinc-200">
@@ -3456,7 +3456,7 @@ export function SeguimientoDetailModal({
                                               proformasRootNode.name,
                                           })
                                         }
-                                        className="rounded border border-[#DCDAD3] px-1.5 py-0.5 text-[10.5px] font-medium text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 cursor-pointer"
+                                        className="rounded border border-[#E5E7EB] px-1.5 py-0.5 text-[10.5px] font-medium text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 cursor-pointer"
                                       >
                                         Vista
                                       </button>
@@ -3469,7 +3469,7 @@ export function SeguimientoDetailModal({
                                         className={`rounded px-2 py-0.5 text-[10.5px] font-semibold cursor-pointer ${
                                           alreadyLinked
                                             ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
-                                            : 'bg-[#8C5A32] text-white hover:bg-[#734827] dark:bg-[#C68B59] dark:text-zinc-950'
+                                            : 'bg-[#3F4D36] text-white hover:bg-[#734827] dark:bg-[#9AB089] dark:text-zinc-950'
                                         }`}
                                       >
                                         {alreadyLinked ? 'Vinculado' : 'Vincular'}
@@ -3493,13 +3493,13 @@ export function SeguimientoDetailModal({
                                   onClick={() =>
                                     void handleEnterProformaSubfolder(sub)
                                   }
-                                  className="flex w-full items-center justify-between gap-2 rounded border border-[#E5E4DF] bg-white px-2.5 py-1.5 text-left text-xs hover:border-[#8C5A32]/50 hover:bg-[#FAF6F1] dark:border-zinc-800 dark:bg-zinc-950 dark:hover:bg-zinc-800 cursor-pointer"
+                                  className="flex w-full items-center justify-between gap-2 rounded border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-left text-xs hover:border-[#3F4D36]/50 hover:bg-[#F3F4F6] dark:border-zinc-800 dark:bg-zinc-950 dark:hover:bg-zinc-800 cursor-pointer"
                                 >
                                   <span className="flex min-w-0 items-center gap-2 font-medium text-zinc-800 dark:text-zinc-200">
-                                    <Folder className="h-3.5 w-3.5 shrink-0 text-[#8C5A32] dark:text-[#D59B69]" />
+                                    <Folder className="h-3.5 w-3.5 shrink-0 text-[#3F4D36] dark:text-[#9AB089]" />
                                     <span className="truncate">{sub.name}</span>
                                   </span>
-                                  <span className="shrink-0 text-[10.5px] font-semibold text-[#8C5A32] dark:text-[#D59B69]">
+                                  <span className="shrink-0 text-[10.5px] font-semibold text-[#3F4D36] dark:text-[#9AB089]">
                                     Abrir carpeta →
                                   </span>
                                 </button>
@@ -3512,7 +3512,7 @@ export function SeguimientoDetailModal({
                                 return (
                                   <div
                                     key={pdf.id}
-                                    className="flex items-center justify-between gap-2 rounded border border-[#E5E4DF] bg-white px-2.5 py-1.5 text-xs dark:border-zinc-800 dark:bg-zinc-950"
+                                    className="flex items-center justify-between gap-2 rounded border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-xs dark:border-zinc-800 dark:bg-zinc-950"
                                   >
                                     <span className="flex min-w-0 items-center gap-1.5 font-medium text-zinc-800 dark:text-zinc-200">
                                       <FileText className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
@@ -3529,7 +3529,7 @@ export function SeguimientoDetailModal({
                                               proformasRootNode.name,
                                           })
                                         }
-                                        className="rounded border border-[#DCDAD3] px-1.5 py-0.5 text-[10.5px] font-medium text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 cursor-pointer"
+                                        className="rounded border border-[#E5E7EB] px-1.5 py-0.5 text-[10.5px] font-medium text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 cursor-pointer"
                                       >
                                         Vista
                                       </button>
@@ -3542,7 +3542,7 @@ export function SeguimientoDetailModal({
                                         className={`rounded px-2 py-0.5 text-[10.5px] font-semibold cursor-pointer ${
                                           alreadyLinked
                                             ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
-                                            : 'bg-[#8C5A32] text-white hover:bg-[#734827] dark:bg-[#C68B59] dark:text-zinc-950'
+                                            : 'bg-[#3F4D36] text-white hover:bg-[#734827] dark:bg-[#9AB089] dark:text-zinc-950'
                                         }`}
                                       >
                                         {alreadyLinked ? 'Vinculado' : 'Vincular'}
@@ -3563,12 +3563,12 @@ export function SeguimientoDetailModal({
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <div className="flex flex-wrap items-center gap-2">
-                          <FolderOpen className="h-4 w-4 text-[#8C5A32] dark:text-[#D59B69]" />
+                          <FolderOpen className="h-4 w-4 text-[#3F4D36] dark:text-[#9AB089]" />
                           <h4 className="font-display text-sm font-semibold text-zinc-900 dark:text-zinc-100">
                             {operativosRootNode.name}
                           </h4>
                         </div>
-                        <p className="mt-0.5 font-mono text-[10.5px] text-zinc-400">
+                        <p className="mt-0.5 text-[10.5px] text-zinc-400">
                           ID: {operativosRootNode.id}
                         </p>
                       </div>
@@ -3583,17 +3583,17 @@ export function SeguimientoDetailModal({
                           )}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 rounded-md border border-[#DCDAD3] bg-white px-2.5 py-1.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                          className="inline-flex items-center gap-1 rounded-md border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
                         >
-                          <ExternalLink className="h-3.5 w-3.5 text-[#8C5A32] dark:text-[#D59B69]" />
+                          <ExternalLink className="h-3.5 w-3.5 text-[#3F4D36] dark:text-[#9AB089]" />
                           <span>Abrir en Drive</span>
                         </a>
                         <button
                           type="button"
                           onClick={() => setShowAddSectionForm((prev) => !prev)}
-                          className="inline-flex items-center gap-1 rounded-md border border-[#DCDAD3] bg-[#FAF9F6] px-2.5 py-1.5 text-xs font-semibold text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
+                          className="inline-flex items-center gap-1 rounded-md border border-[#E5E7EB] bg-[#F3F4F6] px-2.5 py-1.5 text-xs font-semibold text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
                         >
-                          <Plus className="h-3.5 w-3.5 text-[#8C5A32] dark:text-[#D59B69]" />
+                          <Plus className="h-3.5 w-3.5 text-[#3F4D36] dark:text-[#9AB089]" />
                           <span>+ Agregar sección</span>
                         </button>
                       </div>
@@ -3602,19 +3602,19 @@ export function SeguimientoDetailModal({
                     {showAddSectionForm && (
                       <form
                         onSubmit={handleAddOperationalSection}
-                        className="flex flex-wrap items-center gap-2 rounded-lg border border-[#DCDAD3] bg-[#FAF9F6] p-2.5 dark:border-zinc-700 dark:bg-zinc-800/60"
+                        className="flex flex-wrap items-center gap-2 rounded-lg border border-[#E5E7EB] bg-[#F3F4F6] p-2.5 dark:border-zinc-700 dark:bg-zinc-800/60"
                       >
                         <input
                           type="text"
                           value={newSectionTitle}
                           onChange={(e) => setNewSectionTitle(e.target.value)}
                           placeholder="Nombre de la nueva categoría (ej: Garantías, Planos firmados)..."
-                          className="min-w-[200px] flex-1 rounded-md border border-[#DCDAD3] bg-white px-2.5 py-1.5 text-xs text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                          className="min-w-[200px] flex-1 rounded-md border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-xs text-zinc-900 focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                         />
                         <button
                           type="submit"
                           disabled={!newSectionTitle.trim() || isSaving}
-                          className="rounded-md bg-[#8C5A32] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#734827] disabled:opacity-45 cursor-pointer"
+                          className="rounded-md bg-[#3F4D36] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#734827] disabled:opacity-45 cursor-pointer"
                         >
                           Crear sección
                         </button>
@@ -3624,7 +3624,7 @@ export function SeguimientoDetailModal({
                             setShowAddSectionForm(false);
                             setNewSectionTitle('');
                           }}
-                          className="rounded-md border border-[#DCDAD3] bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 cursor-pointer"
+                          className="rounded-md border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 cursor-pointer"
                         >
                           Cancelar
                         </button>
@@ -3640,9 +3640,9 @@ export function SeguimientoDetailModal({
                         return (
                           <div
                             key={sec.id}
-                            className="overflow-hidden rounded-xl border border-[#E5E4DF] bg-white dark:border-zinc-800 dark:bg-zinc-950/50"
+                            className="overflow-hidden rounded-xl border border-[#E5E7EB] bg-white dark:border-zinc-800 dark:bg-zinc-950/50"
                           >
-                            <div className="flex flex-wrap items-center justify-between gap-2 bg-[#FAF9F6] px-3.5 py-2.5 dark:bg-zinc-800/60">
+                            <div className="flex flex-wrap items-center justify-between gap-2 bg-[#F3F4F6] px-3.5 py-2.5 dark:bg-zinc-800/60">
                               <button
                                 type="button"
                                 onClick={() =>
@@ -3658,7 +3658,7 @@ export function SeguimientoDetailModal({
                                 <span className="truncate text-xs font-semibold text-zinc-900 dark:text-zinc-100">
                                   {sec.title}
                                 </span>
-                                <span className="rounded border border-[#DCDAD3] bg-white px-1.5 py-0.5 font-mono text-[10.5px] font-semibold text-zinc-600 tabular-nums dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300">
+                                <span className="rounded border border-[#E5E7EB] bg-white px-1.5 py-0.5 text-[10.5px] font-semibold text-zinc-600 tabular-nums dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300">
                                   {sec.pdfs.length}
                                 </span>
                               </button>
@@ -3690,7 +3690,7 @@ export function SeguimientoDetailModal({
                                       if (onLoadDriveSubfolder) {
                                         void onLoadDriveSubfolder(
                                           DRIVE_OPERATIONAL_PDF_FOLDER_ID,
-                                          'operativos',
+'operativos',
                                           operativosRootNode.name
                                         );
                                       } else {
@@ -3698,7 +3698,7 @@ export function SeguimientoDetailModal({
                                       }
                                     }
                                   }}
-                                  className="inline-flex items-center gap-1 rounded border border-[#8C5A32]/35 bg-white px-2 py-1 text-[11px] font-semibold text-[#8C5A32] hover:bg-[#FAF6F1] dark:border-[#C68B59]/40 dark:bg-zinc-900 dark:text-[#D59B69] cursor-pointer"
+                                  className="inline-flex items-center gap-1 rounded border border-[#3F4D36]/35 bg-white px-2 py-1 text-[11px] font-semibold text-[#3F4D36] hover:bg-[#F3F4F6] dark:border-[#9AB089]/40 dark:bg-zinc-900 dark:text-[#9AB089] cursor-pointer"
                                 >
                                   <Plus className="h-3 w-3" />
                                   <span>
@@ -3723,7 +3723,7 @@ export function SeguimientoDetailModal({
                             </div>
 
                             {isExpanded && (
-                              <div className="space-y-2 border-t border-[#E5E4DF] p-3 dark:border-zinc-800">
+                              <div className="space-y-2 border-t border-[#E5E7EB] p-3 dark:border-zinc-800">
                                 {sec.pdfs.length === 0 ? (
                                   <p className="text-[11px] text-zinc-400 dark:text-zinc-500">
                                     Sin PDFs vinculados en {sec.title}.
@@ -3736,19 +3736,19 @@ export function SeguimientoDetailModal({
                                     return (
                                       <div
                                         key={pdf.id}
-                                        className="space-y-1.5 rounded-lg border border-[#E5E4DF] bg-[#FAF9F6] px-2.5 py-2 text-xs dark:border-zinc-800 dark:bg-zinc-900"
+                                        className="space-y-1.5 rounded-lg border border-[#E5E7EB] bg-[#F3F4F6] px-2.5 py-2 text-xs dark:border-zinc-800 dark:bg-zinc-900"
                                       >
                                         <div className="flex flex-wrap items-center justify-between gap-2">
                                           <div className="min-w-0 flex-1">
                                             <div className="flex items-center gap-2">
-                                              <FileText className="h-3.5 w-3.5 shrink-0 text-[#8C5A32] dark:text-[#D59B69]" />
+                                              <FileText className="h-3.5 w-3.5 shrink-0 text-[#3F4D36] dark:text-[#9AB089]" />
                                               <span className="truncate font-medium text-zinc-900 dark:text-zinc-100">
                                                 {pdf.name}
                                               </span>
                                             </div>
                                             {pdf.note && !isEditingNote && (
                                               <p className="mt-1 pl-5.5 text-[11px] text-zinc-600 dark:text-zinc-300">
-                                                <span className="font-semibold text-[#8C5A32] dark:text-[#D59B69]">
+                                                <span className="font-semibold text-[#3F4D36] dark:text-[#9AB089]">
                                                   Nota:
                                                 </span>{' '}
                                                 {pdf.note}
@@ -3770,7 +3770,7 @@ export function SeguimientoDetailModal({
                                                   ? 'Editar nota corta'
                                                   : 'Agregar nota corta'
                                               }
-                                              className="inline-flex items-center gap-1 rounded border border-[#DCDAD3] bg-white px-2 py-0.5 text-[11px] font-medium text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
+                                              className="inline-flex items-center gap-1 rounded border border-[#E5E7EB] bg-white px-2 py-0.5 text-[11px] font-medium text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
                                             >
                                               <Edit3 className="h-3 w-3" />
                                               <span>
@@ -3787,7 +3787,7 @@ export function SeguimientoDetailModal({
                                                   sourceLabel: sec.title,
                                                 })
                                               }
-                                              className="inline-flex items-center gap-1 rounded border border-[#DCDAD3] bg-white px-2 py-0.5 text-[11px] font-semibold text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
+                                              className="inline-flex items-center gap-1 rounded border border-[#E5E7EB] bg-white px-2 py-0.5 text-[11px] font-semibold text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
                                             >
                                               <Eye className="h-3 w-3" />
                                               <span>Ver PDF</span>
@@ -3836,9 +3836,9 @@ export function SeguimientoDetailModal({
                                               }}
                                               placeholder="Nota corta (ej. monto, comprobante, detalle)..."
                                               aria-label={`Nota corta para ${pdf.name}`}
-                                              className="min-w-[180px] flex-1 rounded border border-[#DCDAD3] bg-white px-2 py-1 text-[11px] text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                                              className="min-w-[180px] flex-1 rounded border border-[#E5E7EB] bg-white px-2 py-1 text-[11px] text-zinc-900 focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                                             />
-                                            <span className="font-mono text-[10px] text-zinc-400 tabular-nums">
+                                            <span className="text-[10px] text-zinc-400 tabular-nums">
                                               {editingPdfNoteText.length}/160
                                             </span>
                                             <button
@@ -3850,7 +3850,7 @@ export function SeguimientoDetailModal({
                                                   pdf.id
                                                 )
                                               }
-                                              className="rounded bg-[#8C5A32] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#734827] disabled:opacity-50 cursor-pointer"
+                                              className="rounded bg-[#3F4D36] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#734827] disabled:opacity-50 cursor-pointer"
                                             >
                                               Guardar
                                             </button>
@@ -3860,7 +3860,7 @@ export function SeguimientoDetailModal({
                                                 setEditingPdfNoteKey(null);
                                                 setEditingPdfNoteText('');
                                               }}
-                                              className="rounded border border-[#DCDAD3] bg-white px-2 py-1 text-[11px] text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 cursor-pointer"
+                                              className="rounded border border-[#E5E7EB] bg-white px-2 py-1 text-[11px] text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 cursor-pointer"
                                             >
                                               Cancelar
                                             </button>
@@ -3872,7 +3872,7 @@ export function SeguimientoDetailModal({
                                 )}
 
                                 {isPickerOpen && (
-                                  <div className="space-y-2 rounded-lg border border-[#DCDAD3] bg-[#FAF9F6] p-2.5 dark:border-zinc-700 dark:bg-zinc-900">
+                                  <div className="space-y-2 rounded-lg border border-[#E5E7EB] bg-[#F3F4F6] p-2.5 dark:border-zinc-700 dark:bg-zinc-900">
                                     <div className="relative">
                                       <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400" />
                                       <input
@@ -3884,12 +3884,12 @@ export function SeguimientoDetailModal({
                                           )
                                         }
                                         placeholder="Buscar comprobante o documento PDF en Drive..."
-                                        className="w-full rounded-md border border-[#DCDAD3] bg-white py-1 pl-8 pr-3 text-xs text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                                        className="w-full rounded-md border border-[#E5E7EB] bg-white py-1 pl-8 pr-3 text-xs text-zinc-900 focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                                       />
                                     </div>
 
                                     {!operationalPdfSearch.trim() && (
-                                      <div className="flex flex-wrap items-center gap-1 rounded border border-[#E5E4DF] bg-white px-2.5 py-1.5 text-[11px] dark:border-zinc-800 dark:bg-zinc-950">
+                                      <div className="flex flex-wrap items-center gap-1 rounded border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-[11px] dark:border-zinc-800 dark:bg-zinc-950">
                                         {operationalFolderPath.length > 1 && (
                                           <button
                                             type="button"
@@ -3901,7 +3901,7 @@ export function SeguimientoDetailModal({
                                                   : prev
                                               )
                                             }
-                                            className="mr-1 inline-flex items-center gap-1 rounded border border-[#DCDAD3] bg-[#FAF9F6] px-1.5 py-0.5 text-[10.5px] font-semibold text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
+                                            className="mr-1 inline-flex items-center gap-1 rounded border border-[#E5E7EB] bg-[#F3F4F6] px-1.5 py-0.5 text-[10.5px] font-semibold text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
                                           >
                                             <ArrowLeft className="h-3 w-3" />
                                             <span>Volver</span>
@@ -3974,7 +3974,7 @@ export function SeguimientoDetailModal({
                                               return (
                                                 <div
                                                   key={pdf.id}
-                                                  className="flex items-center justify-between gap-2 rounded border border-[#E5E4DF] bg-white px-2.5 py-1.5 text-xs dark:border-zinc-800 dark:bg-zinc-950"
+                                                  className="flex items-center justify-between gap-2 rounded border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-xs dark:border-zinc-800 dark:bg-zinc-950"
                                                 >
                                                   <div className="min-w-0 flex-1">
                                                     <p className="truncate font-medium text-zinc-800 dark:text-zinc-200">
@@ -3996,7 +3996,7 @@ export function SeguimientoDetailModal({
                                                             sec.title,
                                                         })
                                                       }
-                                                      className="rounded border border-[#DCDAD3] px-1.5 py-0.5 text-[10.5px] font-medium text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 cursor-pointer"
+                                                      className="rounded border border-[#E5E7EB] px-1.5 py-0.5 text-[10.5px] font-medium text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 cursor-pointer"
                                                     >
                                                       Vista
                                                     </button>
@@ -4016,7 +4016,7 @@ export function SeguimientoDetailModal({
                                                       className={`rounded px-2 py-0.5 text-[10.5px] font-semibold cursor-pointer ${
                                                         alreadyLinked
                                                           ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
-                                                          : 'bg-[#8C5A32] text-white hover:bg-[#734827] dark:bg-[#C68B59] dark:text-zinc-950'
+                                                          : 'bg-[#3F4D36] text-white hover:bg-[#734827] dark:bg-[#9AB089] dark:text-zinc-950'
                                                       }`}
                                                     >
                                                       {alreadyLinked
@@ -4049,15 +4049,15 @@ export function SeguimientoDetailModal({
                                                     sub
                                                   )
                                                 }
-                                                className="flex w-full items-center justify-between gap-2 rounded border border-[#E5E4DF] bg-white px-2.5 py-1.5 text-left text-xs hover:border-[#8C5A32]/50 hover:bg-[#FAF6F1] dark:border-zinc-800 dark:bg-zinc-950 dark:hover:bg-zinc-800 cursor-pointer"
+                                                className="flex w-full items-center justify-between gap-2 rounded border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-left text-xs hover:border-[#3F4D36]/50 hover:bg-[#F3F4F6] dark:border-zinc-800 dark:bg-zinc-950 dark:hover:bg-zinc-800 cursor-pointer"
                                               >
                                                 <span className="flex min-w-0 items-center gap-2 font-medium text-zinc-800 dark:text-zinc-200">
-                                                  <Folder className="h-3.5 w-3.5 shrink-0 text-[#8C5A32] dark:text-[#D59B69]" />
+                                                  <Folder className="h-3.5 w-3.5 shrink-0 text-[#3F4D36] dark:text-[#9AB089]" />
                                                   <span className="truncate">
                                                     {sub.name}
                                                   </span>
                                                 </span>
-                                                <span className="shrink-0 text-[10.5px] font-semibold text-[#8C5A32] dark:text-[#D59B69]">
+                                                <span className="shrink-0 text-[10.5px] font-semibold text-[#3F4D36] dark:text-[#9AB089]">
                                                   Abrir carpeta →
                                                 </span>
                                               </button>
@@ -4072,7 +4072,7 @@ export function SeguimientoDetailModal({
                                               return (
                                                 <div
                                                   key={pdf.id}
-                                                  className="flex items-center justify-between gap-2 rounded border border-[#E5E4DF] bg-white px-2.5 py-1.5 text-xs dark:border-zinc-800 dark:bg-zinc-950"
+                                                  className="flex items-center justify-between gap-2 rounded border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-xs dark:border-zinc-800 dark:bg-zinc-950"
                                                 >
                                                   <span className="flex min-w-0 items-center gap-1.5 font-medium text-zinc-800 dark:text-zinc-200">
                                                     <FileText className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
@@ -4090,7 +4090,7 @@ export function SeguimientoDetailModal({
                                                             sec.title,
                                                         })
                                                       }
-                                                      className="rounded border border-[#DCDAD3] px-1.5 py-0.5 text-[10.5px] font-medium text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 cursor-pointer"
+                                                      className="rounded border border-[#E5E7EB] px-1.5 py-0.5 text-[10.5px] font-medium text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 cursor-pointer"
                                                     >
                                                       Vista
                                                     </button>
@@ -4110,7 +4110,7 @@ export function SeguimientoDetailModal({
                                                       className={`rounded px-2 py-0.5 text-[10.5px] font-semibold cursor-pointer ${
                                                         alreadyLinked
                                                           ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
-                                                          : 'bg-[#8C5A32] text-white hover:bg-[#734827] dark:bg-[#C68B59] dark:text-zinc-950'
+                                                          : 'bg-[#3F4D36] text-white hover:bg-[#734827] dark:bg-[#9AB089] dark:text-zinc-950'
                                                       }`}
                                                     >
                                                       {alreadyLinked
@@ -4140,11 +4140,11 @@ export function SeguimientoDetailModal({
           </div>
         </div>
 
-        <div className="flex items-center justify-end border-t border-[#E5E4DF] bg-[#FAF9F6] px-5 py-2.5 dark:border-zinc-800 dark:bg-zinc-800/60">
+        <div className="flex items-center justify-end border-t border-[#E5E7EB] bg-[#F3F4F6] px-5 py-2.5 dark:border-zinc-800 dark:bg-zinc-800/60">
           <button
             type="button"
             onClick={onClose}
-            className="rounded-md border border-[#DCDAD3] bg-white px-4 py-1.5 text-xs font-semibold text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
+            className="rounded-md border border-[#E5E7EB] bg-white px-4 py-1.5 text-xs font-semibold text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
           >
             Cerrar
           </button>
@@ -4160,10 +4160,10 @@ export function SeguimientoDetailModal({
           className="fixed inset-0 z-[220] flex items-center justify-center bg-black/75 p-3 sm:p-6 backdrop-blur-[2px]"
         >
           <div className="flex h-[88vh] w-full max-w-5xl flex-col overflow-hidden rounded-xl border border-zinc-700 bg-white shadow-2xl dark:bg-zinc-900">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E4DF] bg-[#FAF9F6] px-4 py-3 dark:border-zinc-800 dark:bg-zinc-800">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E7EB] bg-[#F3F4F6] px-4 py-3 dark:border-zinc-800 dark:bg-zinc-800">
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
-                  <FileText className="h-4 w-4 shrink-0 text-[#8C5A32] dark:text-[#D59B69]" />
+                  <FileText className="h-4 w-4 shrink-0 text-[#3F4D36] dark:text-[#9AB089]" />
                   <h4
                     id="drive-pdf-viewer-title"
                     className="truncate font-display text-sm font-semibold text-zinc-900 dark:text-zinc-100"
@@ -4173,7 +4173,7 @@ export function SeguimientoDetailModal({
                 </div>
                 {viewerPdf.pdf.note && (
                   <p className="mt-0.5 truncate pl-6 text-[11px] text-zinc-600 dark:text-zinc-300">
-                    <span className="font-semibold text-[#8C5A32] dark:text-[#D59B69]">
+                    <span className="font-semibold text-[#3F4D36] dark:text-[#9AB089]">
                       Nota:
                     </span>{' '}
                     {viewerPdf.pdf.note}
@@ -4186,7 +4186,7 @@ export function SeguimientoDetailModal({
                   download={viewerPdf.pdf.name}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-md bg-[#8C5A32] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#734827] dark:bg-[#C68B59] dark:text-zinc-950"
+                  className="inline-flex items-center gap-1.5 rounded-md bg-[#3F4D36] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#734827] dark:bg-[#9AB089] dark:text-zinc-950"
                 >
                   <Download className="h-3.5 w-3.5" />
                   <span>Descargar PDF</span>
@@ -4195,7 +4195,7 @@ export function SeguimientoDetailModal({
                   href={viewerPdf.pdf.viewUrl || viewerPdf.pdf.previewUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 rounded-md border border-[#DCDAD3] bg-white px-2.5 py-1.5 text-xs font-semibold text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
+                  className="inline-flex items-center gap-1 rounded-md border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-xs font-semibold text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
                 >
                   <ExternalLink className="h-3.5 w-3.5" />
                   <span>Abrir en pestaña</span>

@@ -588,7 +588,7 @@ export function ModulacionHierarchyEditorModal({
               setNewNodeCategoriaBase(e.target.value as CategoriaModulo)
             }
             aria-label="Categoría base para metros lineales"
-            className="rounded-md border border-[#DCDAD3] bg-white px-2 py-1.5 text-xs font-medium text-slate-800 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+            className="rounded-md border border-[#E5E7EB] bg-white px-2 py-1.5 text-xs font-medium text-slate-800 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
           >
             {CATEGORIA_MODULO_OPTIONS.map((opt) => (
               <option key={opt} value={opt}>
@@ -617,7 +617,7 @@ export function ModulacionHierarchyEditorModal({
             }}
             title="Cancelar (Esc)"
             aria-label="Cancelar nuevo nodo"
-            className="rounded-md border border-[#DCDAD3] bg-white p-1.5 text-slate-500 hover:bg-slate-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 cursor-pointer"
+            className="rounded-md border border-[#E5E7EB] bg-white p-1.5 text-slate-500 hover:bg-slate-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 cursor-pointer"
           >
             <X className="h-3.5 w-3.5" />
           </button>
@@ -952,9 +952,9 @@ export function ModulacionHierarchyEditorModal({
       aria-labelledby="hierarchy-editor-title"
       className="fixed inset-0 z-[140] flex items-center justify-center bg-zinc-900/50 p-3 backdrop-blur-[1px] sm:p-5 dark:bg-black/70"
     >
-      <div className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-[#DCDAD3] bg-white shadow-2xl dark:border-zinc-700 dark:bg-zinc-900">
+      <div className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-2xl dark:border-zinc-700 dark:bg-zinc-900">
         {/* Header */}
-        <div className="flex items-start justify-between gap-3 border-b border-[#E5E4DF] bg-[#FAF9F6] px-5 py-3.5 dark:border-zinc-800 dark:bg-zinc-900/80">
+        <div className="flex items-start justify-between gap-3 border-b border-[#E5E7EB] bg-[#F3F4F6] px-5 py-3.5 dark:border-zinc-800 dark:bg-zinc-900/80">
           <div>
             <h2
               id="hierarchy-editor-title"
@@ -978,7 +978,7 @@ export function ModulacionHierarchyEditorModal({
         </div>
 
         {/* Sticky Toolbar: Search + Collapse/Expand All + Reset */}
-        <div className="flex flex-wrap items-center gap-2 border-b border-[#ECEAE3] bg-white px-5 py-2.5 dark:border-zinc-800 dark:bg-zinc-900">
+        <div className="flex flex-wrap items-center gap-2 border-b border-[#E5E7EB] bg-white px-5 py-2.5 dark:border-zinc-800 dark:bg-zinc-900">
           <div className="relative min-w-[180px] flex-1">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
             <input
@@ -987,7 +987,7 @@ export function ModulacionHierarchyEditorModal({
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Buscar rama, familia o medida..."
               aria-label="Buscar en jerarquía"
-              className="w-full rounded-lg border border-[#DCDAD3] bg-[#FAF9F6] py-1.5 pl-8 pr-7 text-xs text-slate-900 focus:border-emerald-700 focus:bg-white focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+              className="w-full rounded-lg border border-[#E5E7EB] bg-[#F3F4F6] py-1.5 pl-8 pr-7 text-xs text-slate-900 focus:border-emerald-700 focus:bg-white focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
             />
             {searchQuery && (
               <button
@@ -1004,7 +1004,7 @@ export function ModulacionHierarchyEditorModal({
           <button
             type="button"
             onClick={handleCollapseAll}
-            className="inline-flex items-center gap-1 rounded-lg border border-[#DCDAD3] bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
+            className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
           >
             <ChevronsDownUp className="h-3.5 w-3.5" />
             <span>Plegar todo</span>
@@ -1013,7 +1013,7 @@ export function ModulacionHierarchyEditorModal({
           <button
             type="button"
             onClick={handleExpandAll}
-            className="inline-flex items-center gap-1 rounded-lg border border-[#DCDAD3] bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
+            className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
           >
             <ChevronsUpDown className="h-3.5 w-3.5" />
             <span>Expandir todo</span>
@@ -1023,7 +1023,7 @@ export function ModulacionHierarchyEditorModal({
             type="button"
             onClick={handleResetTemplate}
             title="Restablecer plantilla inicial"
-            className="inline-flex items-center gap-1 rounded-lg border border-[#DCDAD3] bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 cursor-pointer"
+            className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 cursor-pointer"
           >
             <RotateCcw className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">Plantilla</span>
@@ -1050,7 +1050,7 @@ export function ModulacionHierarchyEditorModal({
           {/* Indented visual tree (SIN numeración visible) */}
           <div ref={treeContainerRef} className="space-y-2">
             {renderVisibleLevel1.length === 0 ? (
-              <p className="rounded-xl border border-dashed border-[#DCDAD3] px-4 py-8 text-center text-xs text-slate-500 dark:border-zinc-700 dark:text-zinc-400">
+              <p className="rounded-xl border border-dashed border-[#E5E7EB] px-4 py-8 text-center text-xs text-slate-500 dark:border-zinc-700 dark:text-zinc-400">
                 No hay ramas que coincidan con «{searchQuery}».
               </p>
             ) : (
@@ -1138,7 +1138,7 @@ export function ModulacionHierarchyEditorModal({
         </div>
 
         {/* Footer */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E5E4DF] bg-[#FAF9F6] px-5 py-3 dark:border-zinc-800 dark:bg-zinc-900/80">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E5E7EB] bg-[#F3F4F6] px-5 py-3 dark:border-zinc-800 dark:bg-zinc-900/80">
           <span className="text-[11px] font-medium text-slate-500 dark:text-zinc-400 tabular-nums">
             {draftNodes.length} nodos · Se sincroniza entre equipos al guardar
           </span>
@@ -1147,7 +1147,7 @@ export function ModulacionHierarchyEditorModal({
               type="button"
               disabled={isSaving}
               onClick={onClose}
-              className="rounded-lg border border-[#DCDAD3] bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
+              className="rounded-lg border border-[#E5E7EB] bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
             >
               Cancelar
             </button>

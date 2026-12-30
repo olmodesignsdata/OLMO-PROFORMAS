@@ -56,7 +56,7 @@ export function PreviewZoomControls({
           ? `Controles de zoom para ${contextLabel}`
           : 'Controles de zoom de vista previa'
       }
-      className="inline-flex items-center rounded-md border border-[#DCDAD3] bg-white shadow-2xs dark:border-zinc-700 dark:bg-zinc-800 shrink-0"
+      className="inline-flex items-center rounded-md border border-[#E5E7EB] bg-white shadow-2xs dark:border-zinc-700 dark:bg-zinc-800 shrink-0"
     >
       <button
         type="button"
@@ -71,16 +71,16 @@ export function PreviewZoomControls({
         <ZoomOut className="h-3.5 w-3.5" aria-hidden="true" />
       </button>
 
-      <span className="h-4 w-px bg-[#E5E4DF] dark:bg-zinc-700" aria-hidden="true" />
+      <span className="h-4 w-px bg-[#E5E7EB] dark:bg-zinc-700" aria-hidden="true" />
 
       <span
         title={`Escala actual: ${percent}% (Ctrl + rueda del mouse para acercar o alejar)`}
-        className="min-w-[44px] px-2 py-1 text-center font-mono text-[11px] font-semibold text-zinc-800 tabular-nums select-none dark:text-zinc-100"
+        className="min-w-[44px] px-2 py-1 text-center text-[11px] font-semibold text-zinc-800 tabular-nums select-none dark:text-zinc-100"
       >
         {percent}%
       </span>
 
-      <span className="h-4 w-px bg-[#E5E4DF] dark:bg-zinc-700" aria-hidden="true" />
+      <span className="h-4 w-px bg-[#E5E7EB] dark:bg-zinc-700" aria-hidden="true" />
 
       <button
         type="button"
@@ -95,7 +95,7 @@ export function PreviewZoomControls({
         <ZoomIn className="h-3.5 w-3.5" aria-hidden="true" />
       </button>
 
-      <span className="h-4 w-px bg-[#E5E4DF] dark:bg-zinc-700" aria-hidden="true" />
+      <span className="h-4 w-px bg-[#E5E7EB] dark:bg-zinc-700" aria-hidden="true" />
 
       <button
         type="button"

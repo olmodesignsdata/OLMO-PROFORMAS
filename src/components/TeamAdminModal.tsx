@@ -283,21 +283,21 @@ export function TeamAdminModal({
       onClick={onClose}
     >
       <div
-        className="flex max-h-[88vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-[#E3E1DA] bg-white shadow-2xl dark:border-zinc-700 dark:bg-zinc-900"
+        className="flex max-h-[88vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-2xl dark:border-zinc-700 dark:bg-zinc-900"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-start justify-between gap-3 border-b border-[#ECEAE3] px-5 py-4 dark:border-zinc-800">
+        <div className="flex items-start justify-between gap-3 border-b border-[#E5E7EB] px-5 py-4 dark:border-zinc-800">
           <div className="space-y-0.5">
             <div className="flex items-center gap-2">
               {isAdmin ? (
                 <Shield
-                  className="h-4 w-4 text-[#8C5A32] dark:text-[#D59B69]"
+                  className="h-4 w-4 text-[#3F4D36] dark:text-[#9AB089]"
                   aria-hidden="true"
                 />
               ) : (
                 <Users
-                  className="h-4 w-4 text-[#8C5A32] dark:text-[#D59B69]"
+                  className="h-4 w-4 text-[#3F4D36] dark:text-[#9AB089]"
                   aria-hidden="true"
                 />
               )}
@@ -325,7 +325,7 @@ export function TeamAdminModal({
         </div>
 
         {/* Tabs (Admin tabs strictly visible for role === 'admin') */}
-        <div className="flex items-center gap-1 border-b border-[#ECEAE3] bg-[#FAF9F6] px-5 py-2 dark:border-zinc-800 dark:bg-zinc-950/60">
+        <div className="flex items-center gap-1 border-b border-[#E5E7EB] bg-[#F3F4F6] px-5 py-2 dark:border-zinc-800 dark:bg-zinc-950/60">
           <button
             type="button"
             onClick={() => setTab('session')}
@@ -369,7 +369,7 @@ export function TeamAdminModal({
         <div className="min-h-0 flex-1 overflow-y-auto p-5">
           {tab === 'session' && (
             <div className="space-y-4">
-              <div className="rounded-xl border border-[#E5E4DF] bg-[#FAF9F6] p-4 dark:border-zinc-800 dark:bg-zinc-950/50 space-y-2">
+              <div className="rounded-xl border border-[#E5E7EB] bg-[#F3F4F6] p-4 dark:border-zinc-800 dark:bg-zinc-950/50 space-y-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
                     {activeSession?.nombre || 'Usuario'}
@@ -377,7 +377,7 @@ export function TeamAdminModal({
                   <span
                     className={`rounded px-2 py-0.5 text-[10px] font-bold uppercase ${
                       isAdmin
-                        ? 'bg-amber-100 text-amber-900 dark:bg-amber-900/50 dark:text-amber-200'
+                        ? 'bg-[#F3F4F6] text-[#171717] dark:bg-amber-900/50 dark:text-gray-200'
                         : 'bg-zinc-200 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300'
                     }`}
                   >
@@ -385,12 +385,12 @@ export function TeamAdminModal({
                   </span>
                 </div>
                 {activeSession?.email && (
-                  <p className="font-mono text-xs text-zinc-600 dark:text-zinc-400">
+                  <p className="text-xs text-zinc-600 dark:text-zinc-400">
                     {activeSession.email}
                   </p>
                 )}
                 <p className="text-[11.5px] leading-snug text-zinc-500 dark:text-zinc-400">
-                  Tu nombre y correo se registran automáticamente en la trazabilidad de cotizaciones y en los eventos de <span className="font-mono">BITACORA</span>.
+                  Tu nombre y correo se registran automáticamente en la trazabilidad de cotizaciones y en los eventos de <span className="">BITACORA</span>.
                 </p>
               </div>
             </div>
@@ -406,7 +406,7 @@ export function TeamAdminModal({
                   type="button"
                   disabled={isLoadingUsers}
                   onClick={() => void loadRemoteUsers()}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#DCDAD3] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
                 >
                   <RefreshCw
                     className={`h-3.5 w-3.5 ${isLoadingUsers ? 'animate-spin' : ''}`}
@@ -427,7 +427,7 @@ export function TeamAdminModal({
               {/* Enable authorized email */}
               <form
                 onSubmit={(e) => void handleCreateAuthorizedUser(e)}
-                className="rounded-xl border border-[#E5E4DF] bg-[#FAF9F6] p-3.5 dark:border-zinc-800 dark:bg-zinc-950/50 space-y-2.5"
+                className="rounded-xl border border-[#E5E7EB] bg-[#F3F4F6] p-3.5 dark:border-zinc-800 dark:bg-zinc-950/50 space-y-2.5"
               >
                 <p className="text-[11px] font-bold uppercase tracking-wider text-zinc-600 dark:text-zinc-400">
                   Habilitar nuevo correo autorizado
@@ -438,7 +438,7 @@ export function TeamAdminModal({
                     value={newUserName}
                     onChange={(e) => setNewUserName(e.target.value)}
                     placeholder="Nombre"
-                    className="sm:col-span-3 rounded-lg border border-[#DCDAD3] bg-white px-2.5 py-1.5 text-xs text-zinc-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+                    className="sm:col-span-3 rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-xs text-zinc-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
                   />
                   <input
                     type="email"
@@ -446,14 +446,14 @@ export function TeamAdminModal({
                     value={newUserEmail}
                     onChange={(e) => setNewUserEmail(e.target.value)}
                     placeholder="correo@olmodesigns.com"
-                    className="sm:col-span-4 rounded-lg border border-[#DCDAD3] bg-white px-2.5 py-1.5 text-xs text-zinc-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+                    className="sm:col-span-4 rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-xs text-zinc-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
                   />
                   <select
                     value={newUserRole}
                     onChange={(e) =>
                       setNewUserRole(e.target.value as TeamMemberRole)
                     }
-                    className="sm:col-span-2 rounded-lg border border-[#DCDAD3] bg-white px-2 py-1.5 text-xs text-zinc-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+                    className="sm:col-span-2 rounded-lg border border-[#E5E7EB] bg-white px-2 py-1.5 text-xs text-zinc-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
                   >
                     <option value="member">Equipo</option>
                     <option value="admin">Admin</option>
@@ -491,7 +491,7 @@ export function TeamAdminModal({
                   </div>
                   {issuedRecovery.token && (
                     <div className="flex items-center gap-2">
-                      <code className="min-w-0 flex-1 truncate rounded border border-sky-200 bg-white px-2.5 py-1.5 font-mono text-[11px] text-zinc-900">
+                      <code className="min-w-0 flex-1 truncate rounded border border-sky-200 bg-white px-2.5 py-1.5 text-[11px] text-zinc-900">
                         {issuedRecovery.token}
                       </code>
                       <button
@@ -517,7 +517,7 @@ export function TeamAdminModal({
                           href={issuedRecovery.recoveryUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="min-w-0 flex-1 truncate font-mono text-[11px] underline text-sky-800 dark:text-sky-300"
+                          className="min-w-0 flex-1 truncate text-[11px] underline text-sky-800 dark:text-sky-300"
                         >
                           {issuedRecovery.recoveryUrl}
                         </a>
@@ -525,9 +525,9 @@ export function TeamAdminModal({
                           type="button"
                           onClick={() =>
                             void handleCopy(
-                              'adm-url',
+'adm-url',
                               issuedRecovery.recoveryUrl!,
-                              'Enlace'
+'Enlace'
                             )
                           }
                           className="rounded-md border border-sky-300 bg-white p-1.5 text-sky-800 hover:bg-sky-100 cursor-pointer"
@@ -545,7 +545,7 @@ export function TeamAdminModal({
               )}
 
               {/* Users List */}
-              <div className="divide-y divide-[#ECEAE3] overflow-hidden rounded-xl border border-[#E5E4DF] dark:divide-zinc-800 dark:border-zinc-800">
+              <div className="divide-y divide-[#E5E7EB] overflow-hidden rounded-xl border border-[#E5E7EB] dark:divide-zinc-800 dark:border-zinc-800">
                 {teamMembers.map((member) => {
                   const status = getEffectiveStatus(member);
                   const isBusy = busyEmail === member.correo;
@@ -566,7 +566,7 @@ export function TeamAdminModal({
                           <span
                             className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${
                               member.role === 'admin'
-                                ? 'bg-amber-100 text-amber-900 dark:bg-amber-900/50 dark:text-amber-200'
+                                ? 'bg-[#F3F4F6] text-[#171717] dark:bg-amber-900/50 dark:text-gray-200'
                                 : 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300'
                             }`}
                           >
@@ -577,7 +577,7 @@ export function TeamAdminModal({
                               status === 'activo'
                                 ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300'
                                 : status === 'pendiente'
-                                  ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300'
+                                  ? 'bg-[#F3F4F6] text-[#171717] dark:bg-zinc-800/80 dark:text-gray-300'
                                   : 'bg-rose-100 text-rose-800 dark:bg-rose-950/70 dark:text-rose-300'
                             }`}
                           >
@@ -588,7 +588,7 @@ export function TeamAdminModal({
                                 : 'Inactivo'}
                           </span>
                         </div>
-                        <p className="mt-0.5 truncate font-mono text-[11px] text-zinc-500 dark:text-zinc-400">
+                        <p className="mt-0.5 truncate text-[11px] text-zinc-500 dark:text-zinc-400">
                           {member.correo}
                         </p>
                       </div>
@@ -627,7 +627,7 @@ export function TeamAdminModal({
                           type="button"
                           disabled={isBusy}
                           onClick={() => void handleGenerateResetToken(member)}
-                          className="inline-flex items-center gap-1 rounded-md border border-[#DCDAD3] bg-white px-2.5 py-1 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
+                          className="inline-flex items-center gap-1 rounded-md border border-[#E5E7EB] bg-white px-2.5 py-1 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
                         >
                           <KeyRound className="h-3 w-3" />
                           <span>Token reset</span>
@@ -647,7 +647,7 @@ export function TeamAdminModal({
                   aria-label="Filtrar eventos de bitácora"
                   value={actionFilter}
                   onChange={(e) => setActionFilter(e.target.value)}
-                  className="rounded-lg border border-[#DCDAD3] bg-white px-2.5 py-1.5 text-xs text-zinc-800 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
+                  className="rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-xs text-zinc-800 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
                 >
                   <option value="ALL">
                     Todas las acciones ({displayBitacora.length})
@@ -664,7 +664,7 @@ export function TeamAdminModal({
                   type="button"
                   disabled={isLoadingBitacora}
                   onClick={() => void loadRemoteBitacora()}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#DCDAD3] bg-[#FAF9F6] px-3 py-1.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-[#F3F4F6] px-3 py-1.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
                 >
                   <RefreshCw
                     className={`h-3.5 w-3.5 ${isLoadingBitacora ? 'animate-spin' : ''}`}
@@ -674,19 +674,19 @@ export function TeamAdminModal({
               </div>
 
               {bitacoraError && (
-                <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">
+                <div className="rounded-lg border border-[#E5E7EB] bg-[#F3F4F6] px-3 py-2 text-xs text-[#171717] dark:border-amber-900/60 dark:bg-zinc-800/80 dark:text-gray-200">
                   {bitacoraError} (mostrando eventos locales de esta sesión si existen)
                 </div>
               )}
 
               {filteredBitacora.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-[#DCDAD3] py-10 text-center text-xs text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
+                <div className="rounded-xl border border-dashed border-[#E5E7EB] py-10 text-center text-xs text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
                   No hay eventos registrados para este filtro.
                 </div>
               ) : (
-                <div className="overflow-x-auto rounded-xl border border-[#E5E4DF] dark:border-zinc-800">
+                <div className="overflow-x-auto rounded-xl border border-[#E5E7EB] dark:border-zinc-800">
                   <table className="w-full text-left text-xs">
-                    <thead className="border-b border-[#ECEAE3] bg-[#FAF9F6] text-[10.5px] uppercase tracking-wider text-zinc-500 dark:border-zinc-800 dark:bg-zinc-950/60 dark:text-zinc-400">
+                    <thead className="border-b border-[#E5E7EB] bg-[#F3F4F6] text-[10.5px] uppercase tracking-wider text-zinc-500 dark:border-zinc-800 dark:bg-zinc-950/60 dark:text-zinc-400">
                       <tr>
                         <th className="px-3 py-2 font-semibold">Fecha</th>
                         <th className="px-3 py-2 font-semibold">Usuario</th>
@@ -694,10 +694,10 @@ export function TeamAdminModal({
                         <th className="px-3 py-2 font-semibold">Detalle</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#ECEAE3] dark:divide-zinc-800">
+                    <tbody className="divide-y divide-[#E5E7EB] dark:divide-zinc-800">
                       {filteredBitacora.map((entry) => (
                         <tr key={entry.id} className="bg-white dark:bg-zinc-900">
-                          <td className="whitespace-nowrap px-3 py-2 font-mono text-[11px] text-zinc-500 tabular-nums dark:text-zinc-400">
+                          <td className="whitespace-nowrap px-3 py-2 text-[11px] text-zinc-500 tabular-nums dark:text-zinc-400">
                             {formatShortDateTime(entry.timestamp)}
                           </td>
                           <td className="px-3 py-2">
@@ -705,7 +705,7 @@ export function TeamAdminModal({
                               {entry.actor}
                             </div>
                             {entry.actorEmail && (
-                              <div className="font-mono text-[10px] text-zinc-500 dark:text-zinc-400">
+                              <div className="text-[10px] text-zinc-500 dark:text-zinc-400">
                                 {entry.actorEmail}
                               </div>
                             )}

@@ -156,7 +156,7 @@ export function CostoFamiliaPickerSection({
       className={`rounded-xl border p-3.5 space-y-3 ${
         highlight
           ? 'border-cyan-300/90 bg-cyan-50/45 dark:border-cyan-800/70 dark:bg-cyan-950/20'
-          : 'border-[#E5E4DF] bg-[#FAF9F6] dark:border-zinc-800 dark:bg-zinc-800/40'
+          : 'border-[#E5E7EB] bg-[#F3F4F6] dark:border-zinc-800 dark:bg-zinc-800/40'
       }`}
     >
       <div className="flex items-start gap-2">
@@ -166,7 +166,7 @@ export function CostoFamiliaPickerSection({
             ¿Quieres agrupar este módulo en una familia?
           </p>
           <p className="text-[11px] text-zinc-600 dark:text-zinc-400">
-            La agrupación se guarda en <span className="font-mono">Modulo_JSON</span> y se sincroniza igual en cualquier computadora.
+            La agrupación se guarda en <span className="">Modulo_JSON</span> y se sincroniza igual en cualquier computadora.
           </p>
         </div>
       </div>
@@ -180,7 +180,7 @@ export function CostoFamiliaPickerSection({
           className={`flex items-start gap-2 rounded-lg border p-2.5 text-left text-xs transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
             value.mode === 'existing'
               ? 'border-cyan-600 bg-white ring-1 ring-cyan-600/30 dark:border-cyan-400 dark:bg-zinc-900'
-              : 'border-[#DCDAD3] bg-white/80 hover:border-cyan-400/70 dark:border-zinc-700 dark:bg-zinc-900/60'
+              : 'border-[#E5E7EB] bg-white/80 hover:border-cyan-400/70 dark:border-zinc-700 dark:bg-zinc-900/60'
           }`}
         >
           <Layers className="mt-0.5 h-3.5 w-3.5 shrink-0 text-cyan-700 dark:text-cyan-300" />
@@ -202,7 +202,7 @@ export function CostoFamiliaPickerSection({
           className={`flex items-start gap-2 rounded-lg border p-2.5 text-left text-xs transition-colors cursor-pointer ${
             value.mode === 'new'
               ? 'border-cyan-600 bg-white ring-1 ring-cyan-600/30 dark:border-cyan-400 dark:bg-zinc-900'
-              : 'border-[#DCDAD3] bg-white/80 hover:border-cyan-400/70 dark:border-zinc-700 dark:bg-zinc-900/60'
+              : 'border-[#E5E7EB] bg-white/80 hover:border-cyan-400/70 dark:border-zinc-700 dark:bg-zinc-900/60'
           }`}
         >
           <PlusCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-cyan-700 dark:text-cyan-300" />
@@ -222,7 +222,7 @@ export function CostoFamiliaPickerSection({
           className={`flex items-start gap-2 rounded-lg border p-2.5 text-left text-xs transition-colors cursor-pointer ${
             value.mode === 'none'
               ? 'border-cyan-600 bg-white ring-1 ring-cyan-600/30 dark:border-cyan-400 dark:bg-zinc-900'
-              : 'border-[#DCDAD3] bg-white/80 hover:border-zinc-400 dark:border-zinc-700 dark:bg-zinc-900/60'
+              : 'border-[#E5E7EB] bg-white/80 hover:border-zinc-400 dark:border-zinc-700 dark:bg-zinc-900/60'
           }`}
         >
           <Unlink className="mt-0.5 h-3.5 w-3.5 shrink-0 text-zinc-500 dark:text-zinc-400" />
@@ -239,7 +239,7 @@ export function CostoFamiliaPickerSection({
 
       {/* Existing family selector */}
       {value.mode === 'existing' && existingFamilias.length > 0 && (
-        <div className="max-h-48 space-y-1.5 overflow-y-auto rounded-lg border border-[#E5E4DF] bg-white p-2 dark:border-zinc-700 dark:bg-zinc-900">
+        <div className="max-h-48 space-y-1.5 overflow-y-auto rounded-lg border border-[#E5E7EB] bg-white p-2 dark:border-zinc-700 dark:bg-zinc-900">
           {existingFamilias.map((fam) => {
             const active = value.selectedFamiliaId === fam.familiaId;
             return (
@@ -255,7 +255,7 @@ export function CostoFamiliaPickerSection({
                     : 'border-transparent hover:bg-zinc-50 dark:hover:bg-zinc-800'
                 }`}
               >
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-md border border-[#E5E4DF] bg-[#FAF9F6] dark:border-zinc-700 dark:bg-zinc-950">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-md border border-[#E5E7EB] bg-[#F3F4F6] dark:border-zinc-700 dark:bg-zinc-950">
                   {fam.familiaImagenUrl ? (
                     <ResilientImage
                       src={fam.familiaImagenUrl}
@@ -286,7 +286,7 @@ export function CostoFamiliaPickerSection({
 
       {/* New family creator */}
       {value.mode === 'new' && (
-        <div className="space-y-2.5 rounded-lg border border-[#E5E4DF] bg-white p-3 dark:border-zinc-700 dark:bg-zinc-900">
+        <div className="space-y-2.5 rounded-lg border border-[#E5E7EB] bg-white p-3 dark:border-zinc-700 dark:bg-zinc-900">
           <div>
             <label className="mb-1 block text-[10.5px] font-semibold uppercase tracking-wide text-zinc-600 dark:text-zinc-400">
               Nombre exacto de la familia *
@@ -298,7 +298,7 @@ export function CostoFamiliaPickerSection({
                 onChange({ ...value, newNombre: e.target.value })
               }
               placeholder="Ej. Mueble bajo - A.75 H.78 - 1 puerta"
-              className="w-full rounded-lg border border-[#DCDAD3] bg-white px-3 py-2 text-xs text-zinc-900 focus:border-cyan-700 focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+              className="w-full rounded-lg border border-[#E5E7EB] bg-white px-3 py-2 text-xs text-zinc-900 focus:border-cyan-700 focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
             />
           </div>
 
@@ -320,10 +320,10 @@ export function CostoFamiliaPickerSection({
                       className={`flex items-center gap-2 rounded-lg border p-1.5 pr-2.5 text-left transition-colors cursor-pointer ${
                         active
                           ? 'border-cyan-600 bg-cyan-50/70 dark:border-cyan-400 dark:bg-cyan-950/30'
-                          : 'border-[#DCDAD3] bg-white hover:border-cyan-400/70 dark:border-zinc-700 dark:bg-zinc-950'
+                          : 'border-[#E5E7EB] bg-white hover:border-cyan-400/70 dark:border-zinc-700 dark:bg-zinc-950'
                       }`}
                     >
-                      <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded bg-[#FAF9F6] dark:bg-zinc-900">
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded bg-[#F3F4F6] dark:bg-zinc-900">
                         <ResilientImage
                           src={opt.url}
                           alt={opt.label}
@@ -345,7 +345,7 @@ export function CostoFamiliaPickerSection({
                   className={`rounded-lg border px-2.5 py-2 text-[10.5px] font-medium cursor-pointer ${
                     !value.newImagenUrl
                       ? 'border-cyan-600 bg-cyan-50/70 text-cyan-800 dark:border-cyan-400 dark:bg-cyan-950/30 dark:text-cyan-200'
-                      : 'border-[#DCDAD3] bg-white text-zinc-600 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-300'
+                      : 'border-[#E5E7EB] bg-white text-zinc-600 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-300'
                   }`}
                 >
                   Sin imagen

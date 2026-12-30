@@ -456,7 +456,7 @@ export function CostoModuloModal({
       ...initialModulo,
       idModulo:
         initialModulo.idModulo ||
-        `MOD-${cleanCodigo.replace(/[^A-Z0-9_-]/gi, '')}-${Date.now().toString(36).toUpperCase().slice(-5)}`,
+`MOD-${cleanCodigo.replace(/[^A-Z0-9_-]/gi, '')}-${Date.now().toString(36).toUpperCase().slice(-5)}`,
       linea: resolvedLinea,
       categoriaModulo: inferredCategoria,
       nivel1: nivel1.trim() || undefined,
@@ -502,9 +502,9 @@ export function CostoModuloModal({
       aria-labelledby="costo-modulo-modal-title"
       className="fixed inset-0 z-[130] flex items-center justify-center bg-zinc-900/50 p-3 backdrop-blur-[1px] sm:p-5 dark:bg-black/70"
     >
-      <div className="flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-[#DCDAD3] bg-white shadow-2xl dark:border-zinc-700 dark:bg-zinc-900">
+      <div className="flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-2xl dark:border-zinc-700 dark:bg-zinc-900">
         {/* Header */}
-        <div className="flex items-start justify-between gap-3 border-b border-[#E5E4DF] bg-[#FAF9F6] px-5 py-4 dark:border-zinc-800 dark:bg-zinc-900/80">
+        <div className="flex items-start justify-between gap-3 border-b border-[#E5E7EB] bg-[#F3F4F6] px-5 py-4 dark:border-zinc-800 dark:bg-zinc-900/80">
           <div className="min-w-0">
             <h2
               id="costo-modulo-modal-title"
@@ -558,7 +558,7 @@ export function CostoModuloModal({
                       setCodigo(e.target.value.toUpperCase());
                     }}
                     placeholder="Ej. BB30S"
-                    className="w-full rounded-lg border border-[#DCDAD3] bg-white px-3 py-2 font-mono text-xs font-semibold text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                    className="w-full rounded-lg border border-[#E5E7EB] bg-white px-3 py-2 text-xs font-semibold text-zinc-900 focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                   />
                 </div>
                 <div>
@@ -570,7 +570,7 @@ export function CostoModuloModal({
                     value={dimensiones}
                     onChange={(e) => setDimensiones(e.target.value)}
                     placeholder="Ej. 300x810x615"
-                    className="w-full rounded-lg border border-[#DCDAD3] bg-white px-3 py-2 font-mono text-xs text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                    className="w-full rounded-lg border border-[#E5E7EB] bg-white px-3 py-2 text-xs text-zinc-900 focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                   />
                 </div>
               </div>
@@ -584,12 +584,12 @@ export function CostoModuloModal({
                   value={descripcion}
                   onChange={(e) => setDescripcion(e.target.value)}
                   placeholder="Descripción del módulo (se repara automáticamente Uero/Zcalo)"
-                  className="w-full rounded-lg border border-[#DCDAD3] bg-white px-3 py-2 text-xs text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                  className="w-full rounded-lg border border-[#E5E7EB] bg-white px-3 py-2 text-xs text-zinc-900 focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                 />
               </div>
 
               {/* Jerarquía en cascada: Línea + Nivel 1 -> Nivel 2 -> Nivel 3 */}
-              <div className="space-y-3 rounded-xl border border-[#E5E4DF] bg-[#FAF9F6] p-3 dark:border-zinc-800 dark:bg-zinc-800/40">
+              <div className="space-y-3 rounded-xl border border-[#E5E7EB] bg-[#F3F4F6] p-3 dark:border-zinc-800 dark:bg-zinc-800/40">
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -602,7 +602,7 @@ export function CostoModuloModal({
                           setIsCustomLinea((prev) => !prev);
                           setCustomLineaInput('');
                         }}
-                        className="text-[11px] font-semibold text-[#8C5A32] hover:underline dark:text-[#D59B69] cursor-pointer"
+                        className="text-[11px] font-semibold text-[#3F4D36] hover:underline dark:text-[#9AB089] cursor-pointer"
                       >
                         {isCustomLinea ? 'Usar existente' : '+ Nueva línea'}
                       </button>
@@ -614,18 +614,18 @@ export function CostoModuloModal({
                           value={customLineaInput}
                           onChange={(e) => setCustomLineaInput(e.target.value)}
                           placeholder="Ej. LAB13_LACA"
-                          className="w-full rounded-lg border border-[#DCDAD3] bg-white px-3 py-2 text-xs text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                          className="w-full rounded-lg border border-[#E5E7EB] bg-white px-3 py-2 text-xs text-zinc-900 focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                         />
                         <p className="text-[10.5px] text-zinc-500 dark:text-zinc-400">
                           Pestaña:{' '}
-                          <strong className="font-mono">{resolvedLinea}</strong>
+                          <strong className="">{resolvedLinea}</strong>
                         </p>
                       </div>
                     ) : (
                       <select
                         value={lineaSelect}
                         onChange={(e) => setLineaSelect(e.target.value)}
-                        className="mt-1.5 w-full rounded-lg border border-[#DCDAD3] bg-white px-3 py-2 text-xs font-medium text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                        className="mt-1.5 w-full rounded-lg border border-[#E5E7EB] bg-white px-3 py-2 text-xs font-medium text-zinc-900 focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                       >
                         {mergedLineas.map((l) => (
                           <option key={l} value={l}>
@@ -658,7 +658,7 @@ export function CostoModuloModal({
                           match?.categoriaBase ?? inferCategoriaFromNivel1(nextN1)
                         );
                       }}
-                      className="mt-1.5 w-full rounded-lg border border-[#DCDAD3] bg-white px-3 py-2 text-xs font-medium text-zinc-900 focus:border-emerald-700 focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                      className="mt-1.5 w-full rounded-lg border border-[#E5E7EB] bg-white px-3 py-2 text-xs font-medium text-zinc-900 focus:border-emerald-700 focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                     >
                       {getNivel1Options(hierarchyNodes).map((n) => (
                         <option key={n.id} value={n.label}>
@@ -694,7 +694,7 @@ export function CostoModuloModal({
                             setNivel2(e.target.value);
                             setNivel3('');
                           }}
-                          className="mt-1.5 w-full rounded-lg border border-[#DCDAD3] bg-white px-3 py-2 text-xs font-medium text-zinc-900 focus:border-emerald-700 focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                          className="mt-1.5 w-full rounded-lg border border-[#E5E7EB] bg-white px-3 py-2 text-xs font-medium text-zinc-900 focus:border-emerald-700 focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                         >
                           <option value="">— Sin subgrupo —</option>
                           {n2Options.map((n) => (
@@ -721,7 +721,7 @@ export function CostoModuloModal({
                           value={nivel3}
                           disabled={!nivel2}
                           onChange={(e) => setNivel3(e.target.value)}
-                          className="mt-1.5 w-full rounded-lg border border-[#DCDAD3] bg-white px-3 py-2 text-xs font-medium text-zinc-900 focus:border-emerald-700 focus:outline-none disabled:cursor-not-allowed disabled:bg-zinc-100 disabled:text-zinc-400 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:disabled:bg-zinc-800/70"
+                          className="mt-1.5 w-full rounded-lg border border-[#E5E7EB] bg-white px-3 py-2 text-xs font-medium text-zinc-900 focus:border-emerald-700 focus:outline-none disabled:cursor-not-allowed disabled:bg-zinc-100 disabled:text-zinc-400 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:disabled:bg-zinc-800/70"
                         >
                           <option value="">— Sin subnivel —</option>
                           {n3Options.map((n) => (
@@ -743,7 +743,7 @@ export function CostoModuloModal({
             </div>
 
             {/* Image uploader / paste / URL preview + Drive auto-lookup */}
-            <div className="flex flex-col rounded-xl border border-[#E5E4DF] bg-[#FAF9F6] p-3 dark:border-zinc-800 dark:bg-zinc-800/40">
+            <div className="flex flex-col rounded-xl border border-[#E5E7EB] bg-[#F3F4F6] p-3 dark:border-zinc-800 dark:bg-zinc-800/40">
               <div className="mb-2 flex items-center justify-between gap-2">
                 <span className="text-[11px] font-semibold uppercase tracking-wide text-zinc-600 dark:text-zinc-400">
                   Imagen del módulo
@@ -753,7 +753,7 @@ export function CostoModuloModal({
                     type="button"
                     disabled={isSearchingDriveImg || codigo.trim().length < 2}
                     onClick={handleManualDriveLookup}
-                    className="text-[10.5px] font-medium text-[#8C5A32] hover:underline disabled:opacity-40 dark:text-[#D59B69] cursor-pointer"
+                    className="text-[10.5px] font-medium text-[#3F4D36] hover:underline disabled:opacity-40 dark:text-[#9AB089] cursor-pointer"
                   >
                     {isSearchingDriveImg ? 'Buscando...' : 'Buscar Drive'}
                   </button>
@@ -788,9 +788,9 @@ export function CostoModuloModal({
                   />
                 ) : isSearchingDriveImg ? (
                   <div className="flex flex-col items-center gap-2 px-3 text-center text-zinc-500 dark:text-zinc-400">
-                    <Loader2 className="h-5 w-5 animate-spin text-[#8C5A32]" />
+                    <Loader2 className="h-5 w-5 animate-spin text-[#3F4D36]" />
                     <span className="text-[11px] leading-snug">
-                      Buscando <strong className="font-mono">{codigo || 'CODIGO'}</strong> en Drive...
+                      Buscando <strong className="">{codigo || 'CODIGO'}</strong> en Drive...
                     </span>
                   </div>
                 ) : (
@@ -800,7 +800,7 @@ export function CostoModuloModal({
                       Sin imagen aún para {codigo || 'este módulo'}.
                     </span>
                     <span className="text-[10.5px] leading-snug text-zinc-400 dark:text-zinc-500">
-                      Se busca automáticamente en Drive; también puedes subirla o pegarla con <strong className="font-mono">Ctrl+V</strong>.
+                      Se busca automáticamente en Drive; también puedes subirla o pegarla con <strong className="">Ctrl+V</strong>.
                     </span>
                   </div>
                 )}
@@ -834,7 +834,7 @@ export function CostoModuloModal({
                 type="button"
                 disabled={isProcessingImg}
                 onClick={() => fileInputRef.current?.click()}
-                className="mt-2.5 inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#DCDAD3] bg-white px-2.5 py-1.5 text-xs font-semibold text-zinc-800 hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800 cursor-pointer"
+                className="mt-2.5 inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-xs font-semibold text-zinc-800 hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800 cursor-pointer"
               >
                 {isProcessingImg ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -850,13 +850,13 @@ export function CostoModuloModal({
                   value={imageUrlInput}
                   onChange={(e) => setImageUrlInput(e.target.value)}
                   placeholder="https://... o Drive"
-                  className="min-w-0 flex-1 rounded-lg border border-[#DCDAD3] bg-white px-2 py-1 text-[11px] text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                  className="min-w-0 flex-1 rounded-lg border border-[#E5E7EB] bg-white px-2 py-1 text-[11px] text-zinc-900 focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                 />
                 <button
                   type="button"
                   onClick={handleApplyImageUrl}
                   title="Aplicar URL de imagen"
-                  className="inline-flex items-center justify-center rounded-lg border border-[#DCDAD3] bg-white px-2 py-1 text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 cursor-pointer"
+                  className="inline-flex items-center justify-center rounded-lg border border-[#E5E7EB] bg-white px-2 py-1 text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 cursor-pointer"
                 >
                   <Link2 className="h-3.5 w-3.5" />
                 </button>
@@ -879,14 +879,14 @@ export function CostoModuloModal({
           </div>
 
           {/* Visual Module Icon Selector (persisted in Modulo_JSON) */}
-          <div className="space-y-2 rounded-xl border border-[#E5E4DF] bg-[#FAF9F6] p-3.5 dark:border-zinc-800 dark:bg-zinc-800/40">
+          <div className="space-y-2 rounded-xl border border-[#E5E7EB] bg-[#F3F4F6] p-3.5 dark:border-zinc-800 dark:bg-zinc-800/40">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <p className="text-xs font-bold text-zinc-900 dark:text-zinc-100">
                   Ícono visual del módulo
                 </p>
                 <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                  Se guarda en <span className="font-mono">Modulo_JSON</span> y permite anular el ícono heredado de la familia. Si eliges &ldquo;Sin ícono&rdquo;, usará el de la familia.
+                  Se guarda en <span className="">Modulo_JSON</span> y permite anular el ícono heredado de la familia. Si eliges &ldquo;Sin ícono&rdquo;, usará el de la familia.
                 </p>
               </div>
               {iconoModulo && (
@@ -906,7 +906,7 @@ export function CostoModuloModal({
                 className={`flex flex-col items-center justify-center gap-1 rounded-lg border px-2 py-2.5 text-[11px] font-semibold transition-colors cursor-pointer ${
                   iconoModulo === ''
                     ? 'border-emerald-600 bg-white text-emerald-900 ring-1 ring-emerald-600/30 dark:border-emerald-400 dark:bg-zinc-900 dark:text-emerald-200'
-                    : 'border-[#DCDAD3] bg-white/80 text-zinc-500 hover:border-zinc-400 dark:border-zinc-700 dark:bg-zinc-900/60 dark:text-zinc-400'
+                    : 'border-[#E5E7EB] bg-white/80 text-zinc-500 hover:border-zinc-400 dark:border-zinc-700 dark:bg-zinc-900/60 dark:text-zinc-400'
                 }`}
               >
                 <span className="flex h-6 w-6 items-center justify-center rounded border border-dashed border-zinc-300 text-[10px] dark:border-zinc-600">
@@ -924,7 +924,7 @@ export function CostoModuloModal({
                     className={`flex flex-col items-center justify-center gap-1 rounded-lg border px-2 py-2.5 text-[11px] font-semibold transition-colors cursor-pointer ${
                       active
                         ? 'border-emerald-600 bg-emerald-50/70 text-emerald-950 ring-1 ring-emerald-600/30 dark:border-emerald-400 dark:bg-emerald-950/35 dark:text-emerald-100'
-                        : 'border-[#DCDAD3] bg-white text-zinc-700 hover:border-emerald-400/70 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200'
+                        : 'border-[#E5E7EB] bg-white text-zinc-700 hover:border-emerald-400/70 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200'
                     }`}
                   >
                     <ModuloIconSvg
@@ -949,9 +949,9 @@ export function CostoModuloModal({
           />
 
           {/* Pricing (Importe Neto only) & Physical Totals */}
-          <div className="grid grid-cols-2 gap-3 rounded-xl border border-[#E5E4DF] bg-[#FAF9F6] p-3.5 sm:grid-cols-4 dark:border-zinc-800 dark:bg-zinc-800/40">
+          <div className="grid grid-cols-2 gap-3 rounded-xl border border-[#E5E7EB] bg-[#F3F4F6] p-3.5 sm:grid-cols-4 dark:border-zinc-800 dark:bg-zinc-800/40">
             <div>
-              <label className="mb-1 block text-[10.5px] font-semibold uppercase tracking-wide text-[#8C5A32] dark:text-[#D59B69]">
+              <label className="mb-1 block text-[10.5px] font-semibold uppercase tracking-wide text-[#3F4D36] dark:text-[#9AB089]">
                 Importe Neto (EUR)
               </label>
               <input
@@ -960,7 +960,7 @@ export function CostoModuloModal({
                 min="0"
                 value={importeNeto}
                 onChange={(e) => setImporteNeto(e.target.value)}
-                className="w-full rounded-lg border border-[#D9C7B5] bg-[#FDF7F0] px-2.5 py-1.5 font-mono text-xs font-bold tabular-nums text-[#8C5A32] focus:border-[#8C5A32] focus:outline-none dark:border-amber-800/70 dark:bg-amber-950/30 dark:text-amber-300"
+                className="w-full rounded-lg border border-[#E5E7EB] bg-[#F3F4F6] px-2.5 py-1.5 text-xs font-bold tabular-nums text-[#3F4D36] focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-800/80 dark:text-gray-300"
               />
             </div>
             <div>
@@ -973,7 +973,7 @@ export function CostoModuloModal({
                 min="0"
                 value={pesoTotalKg}
                 onChange={(e) => setPesoTotalKg(e.target.value)}
-                className="w-full rounded-lg border border-[#DCDAD3] bg-white px-2.5 py-1.5 font-mono text-xs tabular-nums text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                className="w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-xs tabular-nums text-zinc-900 focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
               />
             </div>
             <div>
@@ -986,7 +986,7 @@ export function CostoModuloModal({
                 min="0"
                 value={volumenTotalM3}
                 onChange={(e) => setVolumenTotalM3(e.target.value)}
-                className="w-full rounded-lg border border-[#DCDAD3] bg-white px-2.5 py-1.5 font-mono text-xs tabular-nums text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                className="w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-xs tabular-nums text-zinc-900 focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
               />
             </div>
             <div>
@@ -999,7 +999,7 @@ export function CostoModuloModal({
                 min="0"
                 value={bultosTotal}
                 onChange={(e) => setBultosTotal(e.target.value)}
-                className="w-full rounded-lg border border-[#DCDAD3] bg-white px-2.5 py-1.5 font-mono text-xs tabular-nums text-zinc-900 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                className="w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-xs tabular-nums text-zinc-900 focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
               />
             </div>
           </div>
@@ -1015,7 +1015,7 @@ export function CostoModuloModal({
                   <button
                     type="button"
                     onClick={handleRecalcFromComponents}
-                    className="inline-flex items-center gap-1 rounded-lg border border-[#DCDAD3] bg-white px-2.5 py-1 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
                   >
                     <Calculator className="h-3 w-3" />
                     <span>Sumar físicos</span>
@@ -1024,7 +1024,7 @@ export function CostoModuloModal({
                 <button
                   type="button"
                   onClick={handleAddComponent}
-                  className="inline-flex items-center gap-1 rounded-lg border border-[#DCDAD3] bg-[#FAF9F6] px-2.5 py-1 text-[11px] font-semibold text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-[#F3F4F6] px-2.5 py-1 text-[11px] font-semibold text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
                 >
                   <Plus className="h-3 w-3" />
                   <span>Agregar pieza</span>
@@ -1033,13 +1033,13 @@ export function CostoModuloModal({
             </div>
 
             {componentes.length === 0 ? (
-              <p className="rounded-xl border border-dashed border-[#DCDAD3] px-3 py-4 text-center text-xs text-zinc-500 dark:border-zinc-700 dark:text-zinc-400">
+              <p className="rounded-xl border border-dashed border-[#E5E7EB] px-3 py-4 text-center text-xs text-zinc-500 dark:border-zinc-700 dark:text-zinc-400">
                 Sin componentes adicionales desglosados. Puedes agregar piezas (ej. zócalo 7900.04, uñero 7980A).
               </p>
             ) : (
-              <div className="overflow-x-auto rounded-xl border border-[#E5E4DF] dark:border-zinc-800">
+              <div className="overflow-x-auto rounded-xl border border-[#E5E7EB] dark:border-zinc-800">
                 <table className="w-full min-w-[700px] border-collapse text-left text-xs">
-                  <thead className="bg-[#FAF9F6] text-[10.5px] font-semibold uppercase tracking-wide text-zinc-500 dark:bg-zinc-800/70 dark:text-zinc-400">
+                  <thead className="bg-[#F3F4F6] text-[10.5px] font-semibold uppercase tracking-wide text-zinc-500 dark:bg-zinc-800/70 dark:text-zinc-400">
                     <tr>
                       <th className="px-2.5 py-2 w-24">Código</th>
                       <th className="px-2.5 py-2 w-28">Dimensiones</th>
@@ -1052,7 +1052,7 @@ export function CostoModuloModal({
                       <th className="px-2 py-2 w-9" />
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#ECEAE3] dark:divide-zinc-800">
+                  <tbody className="divide-y divide-[#E5E7EB] dark:divide-zinc-800">
                     {componentes.map((cmp, idx) => (
                       <tr key={cmp.id} className="bg-white dark:bg-zinc-900">
                         <td className="p-1.5">
@@ -1065,7 +1065,7 @@ export function CostoModuloModal({
                               })
                             }
                             placeholder="7900.04"
-                            className="w-full rounded border border-[#E5E4DF] bg-white px-1.5 py-1 font-mono text-[11px] focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950"
+                            className="w-full rounded border border-[#E5E7EB] bg-white px-1.5 py-1 text-[11px] focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950"
                           />
                         </td>
                         <td className="p-1.5">
@@ -1078,7 +1078,7 @@ export function CostoModuloModal({
                               })
                             }
                             placeholder="300x810x615"
-                            className="w-full rounded border border-[#E5E4DF] bg-white px-1.5 py-1 font-mono text-[11px] focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950"
+                            className="w-full rounded border border-[#E5E7EB] bg-white px-1.5 py-1 text-[11px] focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950"
                           />
                         </td>
                         <td className="p-1.5">
@@ -1091,7 +1091,7 @@ export function CostoModuloModal({
                               })
                             }
                             placeholder="Zócalo / Uñero / Accesorio"
-                            className="w-full rounded border border-[#E5E4DF] bg-white px-1.5 py-1 text-[11px] focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950"
+                            className="w-full rounded border border-[#E5E7EB] bg-white px-1.5 py-1 text-[11px] focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950"
                           />
                         </td>
                         <td className="p-1.5">
@@ -1105,7 +1105,7 @@ export function CostoModuloModal({
                                 cantidad: Number(e.target.value) || 0,
                               })
                             }
-                            className="w-full rounded border border-[#E5E4DF] bg-white px-1.5 py-1 text-right font-mono text-[11px] tabular-nums focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950"
+                            className="w-full rounded border border-[#E5E7EB] bg-white px-1.5 py-1 text-right text-[11px] tabular-nums focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950"
                           />
                         </td>
                         <td className="p-1.5">
@@ -1119,7 +1119,7 @@ export function CostoModuloModal({
                                 pesoKg: Number(e.target.value) || 0,
                               })
                             }
-                            className="w-full rounded border border-[#E5E4DF] bg-white px-1.5 py-1 text-right font-mono text-[11px] tabular-nums focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950"
+                            className="w-full rounded border border-[#E5E7EB] bg-white px-1.5 py-1 text-right text-[11px] tabular-nums focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950"
                           />
                         </td>
                         <td className="p-1.5">
@@ -1133,7 +1133,7 @@ export function CostoModuloModal({
                                 volumenM3: Number(e.target.value) || 0,
                               })
                             }
-                            className="w-full rounded border border-[#E5E4DF] bg-white px-1.5 py-1 text-right font-mono text-[11px] tabular-nums focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950"
+                            className="w-full rounded border border-[#E5E7EB] bg-white px-1.5 py-1 text-right text-[11px] tabular-nums focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950"
                           />
                         </td>
                         <td className="p-1.5">
@@ -1147,7 +1147,7 @@ export function CostoModuloModal({
                                 bultos: Number(e.target.value) || 0,
                               })
                             }
-                            className="w-full rounded border border-[#E5E4DF] bg-white px-1.5 py-1 text-right font-mono text-[11px] tabular-nums focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950"
+                            className="w-full rounded border border-[#E5E7EB] bg-white px-1.5 py-1 text-right text-[11px] tabular-nums focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950"
                           />
                         </td>
                         <td className="p-1.5">
@@ -1161,7 +1161,7 @@ export function CostoModuloModal({
                                 importeNeto: Number(e.target.value) || 0,
                               })
                             }
-                            className="w-full rounded border border-[#E5E4DF] bg-white px-1.5 py-1 text-right font-mono text-[11px] tabular-nums focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950"
+                            className="w-full rounded border border-[#E5E7EB] bg-white px-1.5 py-1 text-right text-[11px] tabular-nums focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950"
                           />
                         </td>
                         <td className="p-1.5 text-center">
@@ -1184,12 +1184,12 @@ export function CostoModuloModal({
         </div>
 
         {/* Footer */}
-        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[#E5E4DF] bg-[#FAF9F6] px-5 py-3.5 dark:border-zinc-800 dark:bg-zinc-900/80">
+        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[#E5E7EB] bg-[#F3F4F6] px-5 py-3.5 dark:border-zinc-800 dark:bg-zinc-900/80">
           <button
             type="button"
             onClick={onClose}
             disabled={isSaving}
-            className="rounded-lg border border-[#DCDAD3] bg-white px-3.5 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
+            className="rounded-lg border border-[#E5E7EB] bg-white px-3.5 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
           >
             Cancelar
           </button>
@@ -1197,7 +1197,7 @@ export function CostoModuloModal({
             type="button"
             disabled={isSaving}
             onClick={() => void handleSubmit()}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#1A1A1A] px-4 py-2 text-xs font-semibold text-white hover:bg-[#8C5A32] disabled:opacity-50 dark:bg-[#C68B59] dark:text-zinc-950 dark:hover:bg-[#D59B69] cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[#1A1A1A] px-4 py-2 text-xs font-semibold text-white hover:bg-[#3F4D36] disabled:opacity-50 dark:bg-[#9AB089] dark:text-zinc-950 dark:hover:bg-[#9AB089] cursor-pointer"
           >
             {isSaving ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />

@@ -102,6 +102,7 @@ export function OtrosWorkspace({
   webhookUrl,
   secretToken,
 }: OtrosWorkspaceProps) {
+  const [activeTool, setActiveTool] = useState<'hub' | 'extractor'>('hub');
   const [pdfCtx, setPdfCtx] = useState<LoadedPdfContext | null>(null);
   const [fromPageInput, setFromPageInput] = useState<string>('1');
   const [toPageInput, setToPageInput] = useState<string>('1');
@@ -253,7 +254,7 @@ export function OtrosWorkspace({
 
       if (result.rows.length === 0) {
         setErrorMsg(
-          'No se detectaron partidas en el rango seleccionado. Revisa el diagnóstico por página, usa el respaldo con Gemini o agrega filas manualmente.'
+'No se detectaron partidas en el rango seleccionado. Revisa el diagnóstico por página, usa el respaldo con Gemini o agrega filas manualmente.'
         );
       } else {
         const reviewCount = result.rows.filter((r) => r.needsReview).length;
@@ -342,7 +343,7 @@ export function OtrosWorkspace({
 
       if (gemRes.rows.length > 0) {
         onNotify(
-          `Respaldo Gemini completado: ${gemRes.rows.length} línea(s) en ${successPages.size} página(s).`
+`Respaldo Gemini completado: ${gemRes.rows.length} línea(s) en ${successPages.size} página(s).`
         );
       } else if (!gemRes.error) {
         onNotify('Gemini revisó las páginas seleccionadas y no encontró partidas cotizadas.');
@@ -507,7 +508,7 @@ export function OtrosWorkspace({
         warnings: result.warnings,
       });
       onNotify(
-        `Excel leído: ${result.items.length} línea(s), ${withImg} con imagen.`
+`Excel leído: ${result.items.length} línea(s), ${withImg} con imagen.`
       );
     } catch (err) {
       const msg =
@@ -558,7 +559,7 @@ export function OtrosWorkspace({
         prev ? { ...prev, items: res.updatedItems } : prev
       );
       onNotify(
-        `Emparejado listo: ${res.matchedProductCount} imagen(es) de producto y ${res.matchedFinishCount} de acabado asignadas.`
+`Emparejado listo: ${res.matchedProductCount} imagen(es) de producto y ${res.matchedFinishCount} de acabado asignadas.`
       );
     } catch (err) {
       onNotify(
@@ -690,6 +691,54 @@ export function OtrosWorkspace({
     isRunningGemini ||
     isMatchingImages;
 
+  if (activeTool === 'hub') {
+    return (
+      <div className="mx-auto w-full max-w-6xl space-y-6 py-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E7EB] pb-4 dark:border-zinc-800">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={onBackToHub}
+              className="inline-flex items-center gap-1.5 rounded-md border border-[#E5E7EB] bg-white px-3 py-1.5 text-xs font-medium text-[#171717] hover:bg-[#F3F4F6] cursor-pointer dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Inicio</span>
+            </button>
+            <h1 className="font-display text-xl font-semibold text-[#171717] dark:text-zinc-100">
+              Otros
+            </h1>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <button
+            type="button"
+            onClick={() => setActiveTool('extractor')}
+            className="group flex h-full flex-col justify-between rounded-lg border border-[#E5E7EB] bg-white p-5 text-left transition-colors hover:border-[#3F4D36] hover:bg-[#F3F4F6]/60 cursor-pointer dark:border-zinc-800 dark:bg-zinc-900 dark:hover:border-[#9AB089]"
+          >
+            <div className="space-y-3">
+              <div className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-[#E5E7EB] bg-[#F3F4F6] text-[#3F4D36] dark:border-zinc-700 dark:bg-zinc-800 dark:text-[#9AB089]">
+                <FileSpreadsheet className="h-5 w-5" aria-hidden="true" />
+              </div>
+              <div className="space-y-1">
+                <h2 className="font-display text-base font-semibold text-[#171717] dark:text-zinc-100">
+                  Extractor de proformas de terceros
+                </h2>
+                <p className="text-xs leading-relaxed text-[#5F6368] dark:text-zinc-400">
+                  Procesa PDFs por rango, vincula imágenes desde Drive o Excel y envía las partidas a Proformas.
+                </p>
+              </div>
+            </div>
+            <div className="mt-5 flex items-center justify-between border-t border-[#E5E7EB] pt-3 text-xs font-medium text-[#3F4D36] dark:border-zinc-800 dark:text-[#9AB089]">
+              <span>Abrir herramienta</span>
+              <span aria-hidden="true">→</span>
+            </div>
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="mx-auto w-full max-w-7xl space-y-5 py-2">
       {/* Hidden inputs */}
@@ -740,24 +789,19 @@ export function OtrosWorkspace({
       />
 
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200 pb-3 dark:border-zinc-800">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E7EB] pb-3 dark:border-zinc-800">
         <div className="flex items-center gap-3">
           <button
             type="button"
-            onClick={onBackToHub}
-            className="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 bg-white px-3 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 hover:text-zinc-950 cursor-pointer dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+            onClick={() => setActiveTool('hub')}
+            className="inline-flex items-center gap-1.5 rounded-md border border-[#E5E7EB] bg-white px-3 py-1.5 text-xs font-medium text-[#171717] hover:bg-[#F3F4F6] cursor-pointer dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
           >
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Inicio</span>
+            <span>Otros</span>
           </button>
-          <div>
-            <h1 className="font-display text-lg font-semibold text-zinc-900 dark:text-zinc-100">
-              Extractor de información de proformas de terceros
-            </h1>
-            <p className="text-xs text-zinc-500 dark:text-zinc-400">
-              Extrae partidas multi-línea por rango, revisa el diagnóstico por página, usa respaldo con imagen en páginas escasas y exporta a Excel (.xlsx).
-            </p>
-          </div>
+          <h1 className="font-display text-lg font-semibold text-[#171717] dark:text-zinc-100">
+            Extractor de proformas de terceros
+          </h1>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -801,7 +845,7 @@ export function OtrosWorkspace({
       {geminiAlert && (
         <div
           role="alert"
-          className="flex items-start justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
+          className="flex items-start justify-between gap-3 rounded-lg border border-[#E5E7EB] bg-[#F3F4F6] px-4 py-2.5 text-xs text-[#171717] dark:border-zinc-700 dark:bg-zinc-800/80 dark:text-gray-200"
         >
           <div className="flex items-start gap-2">
             <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -810,7 +854,7 @@ export function OtrosWorkspace({
           <button
             type="button"
             onClick={() => setGeminiAlert(null)}
-            className="text-amber-700 hover:text-amber-950 dark:text-amber-300 cursor-pointer"
+            className="text-[#5F6368] hover:text-[#171717] dark:text-gray-300 cursor-pointer"
             aria-label="Cerrar aviso"
           >
             <X className="h-3.5 w-3.5" />
@@ -873,7 +917,7 @@ export function OtrosWorkspace({
                     onClick={() => {
                       onSendItemsToProforma(
                         reimportedItems.items,
-                        `Excel ajustado (${reimportedItems.fileName})`
+`Excel ajustado (${reimportedItems.fileName})`
                       );
                     }}
                     className="inline-flex items-center gap-1.5 rounded-md bg-[#3F4D36] px-3.5 py-1.5 font-medium text-white hover:bg-[#313c2a] cursor-pointer dark:bg-[#9AB089] dark:text-zinc-950"
@@ -886,7 +930,7 @@ export function OtrosWorkspace({
             </div>
 
             {reimportedItems.warnings.length > 0 && (
-              <p className="rounded border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+              <p className="rounded border border-[#E5E7EB] bg-[#F3F4F6] px-2.5 py-1.5 text-[11px] text-[#171717] dark:border-zinc-700 dark:bg-zinc-800/80 dark:text-gray-200">
                 {reimportedItems.warnings.join(' ')}
               </p>
             )}
@@ -1203,7 +1247,7 @@ export function OtrosWorkspace({
                 {diagSummary.totalChars.toLocaleString('en-US')} caract. extraídos con pdf.js
               </span>
               {diagSummary.lowTextCount > 0 && (
-                <span className="text-amber-700 dark:text-amber-400">
+                <span className="text-[#5F6368] dark:text-[#9AB089]">
                   {diagSummary.lowTextCount} con poco texto
                 </span>
               )}
@@ -1256,7 +1300,7 @@ export function OtrosWorkspace({
                       d.status === 'gemini_error'
                         ? 'bg-red-50/60 dark:bg-red-950/20'
                         : d.status === 'low_text'
-                          ? 'bg-amber-50/70 dark:bg-amber-950/20'
+                          ? 'bg-[#F3F4F6] dark:bg-zinc-800/80'
                           : '';
                     return (
                       <tr key={d.pageNum} className={rowTone}>
@@ -1286,7 +1330,7 @@ export function OtrosWorkspace({
                             </span>
                           )}
                           {d.status === 'low_text' && (
-                            <span className="text-amber-800 dark:text-amber-300">
+                            <span className="text-[#171717] dark:text-gray-300">
                               {d.note || 'Poco texto útil'}
                             </span>
                           )}
@@ -1416,7 +1460,7 @@ export function OtrosWorkspace({
                     const items = convertExtractedRowsToProformaItems(rows);
                     onSendItemsToProforma(
                       items,
-                      `Extractor PDF (${pdfCtx?.fileName || 'terceros'})`
+`Extractor PDF (${pdfCtx?.fileName || 'terceros'})`
                     );
                   }}
                   className="inline-flex items-center gap-1.5 rounded-md border border-zinc-300 bg-white px-3 py-1.5 text-xs font-medium text-zinc-800 hover:bg-zinc-50 cursor-pointer dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700"
@@ -1451,13 +1495,13 @@ export function OtrosWorkspace({
             )}
 
             {driveMissingCodes.length > 0 && (
-              <div className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50/90 px-3 py-2 text-xs text-amber-900 dark:border-amber-800/80 dark:bg-amber-950/40 dark:text-amber-200">
+              <div className="flex items-start gap-2 rounded-md border border-[#E5E7EB] bg-[#F3F4F6] px-3 py-2 text-xs text-[#171717] dark:border-zinc-700 dark:bg-zinc-800/80 dark:text-gray-200">
                 <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <div className="space-y-0.5">
                   <p className="font-semibold">
                     Códigos sin imagen en la carpeta de Drive ({driveMissingCodes.length}):
                   </p>
-                  <p className="break-words font-mono text-[11px] leading-relaxed">
+                  <p className="break-words text-[11px] leading-relaxed">
                     {driveMissingCodes.join(', ')}
                   </p>
                 </div>
@@ -1488,7 +1532,7 @@ export function OtrosWorkspace({
               Venta proyectada: <strong className="tabular-nums text-[#3F4D36] dark:text-[#9AB089]">${formatUsd(totals.totalVenta)}</strong>
             </span>
             {totals.reviewCount > 0 && (
-              <span className="inline-flex items-center gap-1 font-medium text-amber-800 dark:text-amber-300">
+              <span className="inline-flex items-center gap-1 font-medium text-[#171717] dark:text-gray-300">
                 <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>{totals.reviewCount} por revisar</span>
               </span>
@@ -1530,13 +1574,13 @@ export function OtrosWorkspace({
                   const isReview = Boolean(row.needsReview);
                   const isRowSelected = selectedRowIds.has(row.id);
                   const inputBase =
-                    'w-full rounded border border-transparent bg-transparent px-1.5 py-1 text-xs text-zinc-900 hover:border-zinc-200 focus:border-[#3F4D36] focus:bg-white focus:outline-none dark:text-zinc-100 dark:hover:border-zinc-700 dark:focus:border-[#9AB089] dark:focus:bg-zinc-900';
+'w-full rounded border border-transparent bg-transparent px-1.5 py-1 text-xs text-zinc-900 hover:border-zinc-200 focus:border-[#3F4D36] focus:bg-white focus:outline-none dark:text-zinc-100 dark:hover:border-zinc-700 dark:focus:border-[#9AB089] dark:focus:bg-zinc-900';
                   return (
                     <tr
                       key={row.id}
                       className={`align-top ${
                         isReview
-                          ? 'bg-amber-50/90 hover:bg-amber-100/70 dark:bg-amber-950/30 dark:hover:bg-amber-950/45'
+                          ? 'bg-[#F3F4F6] hover:bg-[#F3F4F6] dark:bg-zinc-800/80 dark:hover:bg-amber-950/45'
                           : isRowSelected
                             ? 'bg-[#F2F4EF]/70 dark:bg-[#1E241A]/50'
                             : 'hover:bg-zinc-50/70 dark:hover:bg-zinc-800/30'
@@ -1632,7 +1676,7 @@ export function OtrosWorkspace({
                           className={`${inputBase} font-medium tabular-nums`}
                         />
                         {isReview && (
-                          <p className="mt-0.5 flex items-start gap-1 px-1.5 text-[10px] leading-tight text-amber-800 dark:text-amber-300">
+                          <p className="mt-0.5 flex items-start gap-1 px-1.5 text-[10px] leading-tight text-[#171717] dark:text-gray-300">
                             <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" />
                             <span>{row.reviewReason || 'Revisar precio o cantidad'}</span>
                           </p>
@@ -1773,7 +1817,7 @@ export function OtrosWorkspace({
                               onClick={() => markRowReviewed(row.id)}
                               title="Marcar fila como revisada"
                               aria-label={`Marcar fila ${row.codigo} como revisada`}
-                              className="rounded p-1 text-amber-700 hover:bg-amber-200/70 hover:text-amber-950 cursor-pointer dark:text-amber-300 dark:hover:bg-amber-900/50"
+                              className="rounded p-1 text-[#5F6368] hover:bg-amber-200/70 hover:text-[#171717] cursor-pointer dark:text-gray-300 dark:hover:bg-amber-900/50"
                             >
                               <Check className="h-3.5 w-3.5" />
                             </button>

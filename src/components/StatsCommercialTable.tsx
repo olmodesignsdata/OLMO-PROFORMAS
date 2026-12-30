@@ -31,22 +31,22 @@ import {
 } from './SeguimientoTable';
 
 const STAGE_SELECT_CLASSES: Record<ProformaPipelineStage, string> = {
-  'En proceso':
-    'border-violet-300 bg-violet-50 text-violet-900 dark:border-violet-700/80 dark:bg-violet-950/60 dark:text-violet-200',
+'En proceso':
+'border-violet-300 bg-violet-50 text-violet-900 dark:border-violet-700/80 dark:bg-violet-950/60 dark:text-violet-200',
   Cotizada:
-    'border-zinc-300 bg-zinc-50 text-zinc-800 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100',
-  'Darle seguimiento':
-    'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-700/80 dark:bg-amber-950/60 dark:text-amber-200',
+'border-zinc-300 bg-zinc-50 text-zinc-800 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100',
+'Darle seguimiento':
+'border-[#E5E7EB] bg-[#F3F4F6] text-[#171717] dark:border-zinc-700 dark:bg-zinc-800/80 dark:text-gray-200',
   Negociación:
-    'border-sky-300 bg-sky-50 text-sky-900 dark:border-sky-700/80 dark:bg-sky-950/60 dark:text-sky-200',
-  'Por ajustar':
-    'border-orange-300 bg-orange-50 text-orange-900 dark:border-orange-700/80 dark:bg-orange-950/60 dark:text-orange-200',
+'border-sky-300 bg-sky-50 text-sky-900 dark:border-sky-700/80 dark:bg-sky-950/60 dark:text-sky-200',
+'Por ajustar':
+'border-[#E5E7EB] bg-[#F3F4F6] text-[#171717] dark:border-orange-700/80 dark:bg-zinc-800/80 dark:text-orange-200',
   Ganada:
-    'border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-700/80 dark:bg-emerald-950/60 dark:text-emerald-200',
+'border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-700/80 dark:bg-emerald-950/60 dark:text-emerald-200',
   Cerrada:
-    'border-stone-300 bg-stone-100 text-stone-700 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-300',
-  'Version descartada':
-    'border-rose-300 bg-rose-50 text-rose-900 dark:border-rose-800/80 dark:bg-rose-950/60 dark:text-rose-200',
+'border-gray-300 bg-gray-100 text-gray-700 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-300',
+'Version descartada':
+'border-rose-300 bg-rose-50 text-rose-900 dark:border-rose-800/80 dark:bg-rose-950/60 dark:text-rose-200',
 };
 
 function normalizeTextKey(value: string): string {
@@ -97,11 +97,11 @@ export function StatsCommercialTable({
     useState<ProformaPipelineStage | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [stageFilter, setStageFilter] = useState<'ALL' | ProformaPipelineStage>(
-    'ALL'
+'ALL'
   );
   const [typeFilter, setTypeFilter] = useState<'' | ProformaType>('');
   const [definitiveFilter, setDefinitiveFilter] = useState<
-    'ALL' | 'DEF' | 'NON_DEF'
+'ALL' | 'DEF' | 'NON_DEF'
   >('ALL');
 
   const sheetRecords = useMemo(() => {
@@ -139,14 +139,14 @@ export function StatsCommercialTable({
 
   const stageCounts = useMemo(() => {
     const counts: Record<ProformaPipelineStage, number> = {
-      'En proceso': 0,
+'En proceso': 0,
       Cotizada: 0,
-      'Darle seguimiento': 0,
+'Darle seguimiento': 0,
       Negociación: 0,
-      'Por ajustar': 0,
+'Por ajustar': 0,
       Ganada: 0,
       Cerrada: 0,
-      'Version descartada': 0,
+'Version descartada': 0,
     };
     sheetRecords.forEach((rec) => {
       counts[getProformaFollowUpData(rec).stage] += 1;
@@ -220,9 +220,9 @@ export function StatsCommercialTable({
   return (
     <section
       aria-label="Estatus comercial de proformas"
-      className="overflow-hidden rounded-xl border border-[#E3E1DA] bg-white shadow-[0_1px_3px_rgba(24,24,27,0.04)] dark:border-zinc-800 dark:bg-zinc-900 dark:shadow-none"
+      className="overflow-hidden rounded-xl border border-[#E5E7EB] bg-white shadow-[0_1px_3px_rgba(24,24,27,0.04)] dark:border-zinc-800 dark:bg-zinc-900 dark:shadow-none"
     >
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E4DF] bg-[#FAF9F6] px-5 py-4 dark:border-zinc-800 dark:bg-zinc-800/45">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E7EB] bg-[#F3F4F6] px-5 py-4 dark:border-zinc-800 dark:bg-zinc-800/45">
         <div>
           <h2 className="font-display text-base font-semibold text-zinc-900 dark:text-zinc-100">
             Estatus Comercial de Proformas
@@ -233,7 +233,7 @@ export function StatsCommercialTable({
               <>
                 {' '}
                 ·{' '}
-                <span className="font-mono tabular-nums">
+                <span className="tabular-nums">
                   {sheetRecords.length} registro(s) en Sheet
                 </span>
               </>
@@ -246,7 +246,7 @@ export function StatsCommercialTable({
           <div
             role="group"
             aria-label="Cambiar vista de proformas"
-            className="inline-flex items-center rounded-md border border-[#DCDAD3] bg-white p-0.5 dark:border-zinc-700 dark:bg-zinc-900"
+            className="inline-flex items-center rounded-md border border-[#E5E7EB] bg-white p-0.5 dark:border-zinc-700 dark:bg-zinc-900"
           >
             <button
               type="button"
@@ -279,7 +279,7 @@ export function StatsCommercialTable({
             <button
               type="button"
               onClick={onGoToIntegration}
-              className="inline-flex items-center gap-1.5 rounded-md border border-[#DCDAD3] bg-white px-3 py-1.5 text-xs font-semibold text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-md border border-[#E5E7EB] bg-white px-3 py-1.5 text-xs font-semibold text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
             >
               <Settings2 className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Configurar Integración</span>
@@ -303,7 +303,7 @@ export function StatsCommercialTable({
       </div>
 
       {sheetRecords.length > 0 && (
-        <div className="space-y-3 border-b border-[#E5E4DF] px-5 py-3.5 dark:border-zinc-800">
+        <div className="space-y-3 border-b border-[#E5E7EB] px-5 py-3.5 dark:border-zinc-800">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-1.5">
               <button
@@ -312,7 +312,7 @@ export function StatsCommercialTable({
                 className={`rounded-md border px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
                   stageFilter === 'ALL'
                     ? 'border-zinc-900 bg-zinc-900 text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900'
-                    : 'border-[#DCDAD3] bg-[#FAF9F6] text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300'
+                    : 'border-[#E5E7EB] bg-[#F3F4F6] text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300'
                 }`}
               >
                 Todas ({sheetRecords.length})
@@ -326,8 +326,8 @@ export function StatsCommercialTable({
                   }
                   className={`rounded-md border px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
                     stageFilter === stage
-                      ? 'border-[#8C5A32] bg-[#8C5A32] text-white dark:border-[#C68B59] dark:bg-[#C68B59] dark:text-zinc-950'
-                      : 'border-[#DCDAD3] bg-white text-zinc-700 hover:bg-[#FAF9F6] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300'
+                      ? 'border-[#3F4D36] bg-[#3F4D36] text-white dark:border-[#9AB089] dark:bg-[#9AB089] dark:text-zinc-950'
+                      : 'border-[#E5E7EB] bg-white text-zinc-700 hover:bg-[#F3F4F6] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300'
                   }`}
                 >
                   {stage} ({stageCounts[stage]})
@@ -336,7 +336,7 @@ export function StatsCommercialTable({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 border-t border-[#F0EFEA] pt-2.5 dark:border-zinc-800/80">
+          <div className="flex flex-wrap items-center gap-2 border-t border-[#E5E7EB] pt-2.5 dark:border-zinc-800/80">
             <div className="relative w-64 max-w-full">
               <Search
                 className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400"
@@ -347,7 +347,7 @@ export function StatsCommercialTable({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Buscar Nº, cliente o proyecto..."
-                className="w-full rounded-md border border-[#DCDAD3] bg-white py-1 pl-8 pr-7 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                className="w-full rounded-md border border-[#E5E7EB] bg-white py-1 pl-8 pr-7 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
               />
               {searchQuery && (
                 <button
@@ -367,7 +367,7 @@ export function StatsCommercialTable({
               onChange={(e) =>
                 setTypeFilter(e.target.value as '' | ProformaType)
               }
-              className="rounded-md border border-[#DCDAD3] bg-white px-2.5 py-1 text-[11px] font-medium text-zinc-700 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 cursor-pointer"
+              className="rounded-md border border-[#E5E7EB] bg-white px-2.5 py-1 text-[11px] font-medium text-zinc-700 focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 cursor-pointer"
             >
               <option value="">Tipo: Todos</option>
               {PROFORMA_TYPE_OPTIONS.map((opt) => (
@@ -385,7 +385,7 @@ export function StatsCommercialTable({
                   e.target.value as 'ALL' | 'DEF' | 'NON_DEF'
                 )
               }
-              className="rounded-md border border-[#DCDAD3] bg-white px-2.5 py-1 text-[11px] font-medium text-zinc-700 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 cursor-pointer"
+              className="rounded-md border border-[#E5E7EB] bg-white px-2.5 py-1 text-[11px] font-medium text-zinc-700 focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 cursor-pointer"
             >
               <option value="ALL">Todas las versiones</option>
               <option value="DEF">Solo definitivas</option>
@@ -396,7 +396,7 @@ export function StatsCommercialTable({
               <button
                 type="button"
                 onClick={handleClearFilters}
-                className="inline-flex items-center gap-1 rounded-md border border-[#DCDAD3] bg-[#FAF9F6] px-2 py-1 text-[11px] font-medium text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
+                className="inline-flex items-center gap-1 rounded-md border border-[#E5E7EB] bg-[#F3F4F6] px-2 py-1 text-[11px] font-medium text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
               >
                 <RotateCcw className="h-3 w-3" aria-hidden="true" />
                 <span>Limpiar filtros</span>
@@ -424,7 +424,7 @@ export function StatsCommercialTable({
           <button
             type="button"
             onClick={handleClearFilters}
-            className="mt-2.5 rounded-md border border-[#DCDAD3] bg-[#FAF9F6] px-3 py-1.5 text-xs font-semibold text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
+            className="mt-2.5 rounded-md border border-[#E5E7EB] bg-[#F3F4F6] px-3 py-1.5 text-xs font-semibold text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
           >
             Mostrar todas
           </button>
@@ -468,24 +468,24 @@ export function StatsCommercialTable({
                   }}
                   className={`flex min-h-[340px] flex-col rounded-xl border p-2.5 transition-colors ${
                     isDropTarget
-                      ? 'border-[#8C5A32] bg-[#FAF6F1] ring-2 ring-[#8C5A32]/25 dark:border-[#C68B59] dark:bg-zinc-800/80'
-                      : 'border-[#E5E4DF] bg-[#FAF9F6] dark:border-zinc-800 dark:bg-zinc-950/50'
+                      ? 'border-[#3F4D36] bg-[#F3F4F6] ring-2 ring-[#3F4D36]/25 dark:border-[#9AB089] dark:bg-zinc-800/80'
+                      : 'border-[#E5E7EB] bg-[#F3F4F6] dark:border-zinc-800 dark:bg-zinc-950/50'
                   }`}
                 >
-                  <div className="mb-2.5 flex items-center justify-between gap-2 border-b border-[#E5E4DF] pb-2 dark:border-zinc-800">
+                  <div className="mb-2.5 flex items-center justify-between gap-2 border-b border-[#E5E7EB] pb-2 dark:border-zinc-800">
                     <span
                       className={`rounded-md border px-2 py-0.5 text-[11px] font-bold ${STAGE_SELECT_CLASSES[stage]}`}
                     >
                       {stage}
                     </span>
-                    <span className="font-mono text-[11px] font-semibold text-zinc-500 tabular-nums dark:text-zinc-400">
+                    <span className="text-[11px] font-semibold text-zinc-500 tabular-nums dark:text-zinc-400">
                       {stageRecords.length}
                     </span>
                   </div>
 
                   <div className="flex flex-1 flex-col gap-2">
                     {stageRecords.length === 0 ? (
-                      <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed border-[#DCDAD3] px-2 py-6 text-center text-[11px] text-zinc-400 dark:border-zinc-800">
+                      <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed border-[#E5E7EB] px-2 py-6 text-center text-[11px] text-zinc-400 dark:border-zinc-800">
                         Arrastra una proforma aquí
                       </div>
                     ) : (
@@ -515,11 +515,11 @@ export function StatsCommercialTable({
                             className={`rounded-lg border p-3 text-xs shadow-2xs transition-all cursor-grab active:cursor-grabbing ${
                               !isDefinitive
                                 ? 'border-zinc-200 bg-zinc-50/90 opacity-85 dark:border-zinc-800 dark:bg-zinc-900/60'
-                                : 'border-[#E3E1DA] bg-white dark:border-zinc-800 dark:bg-zinc-900'
-                            } ${isDragging ? 'opacity-45' : 'hover:border-[#8C5A32]'}`}
+                                : 'border-[#E5E7EB] bg-white dark:border-zinc-800 dark:bg-zinc-900'
+                            } ${isDragging ? 'opacity-45' : 'hover:border-[#3F4D36]'}`}
                           >
                             <div className="flex items-center justify-between gap-1.5">
-                              <span className="font-mono text-xs font-bold text-zinc-900 tabular-nums dark:text-zinc-100">
+                              <span className="text-xs font-bold text-zinc-900 tabular-nums dark:text-zinc-100">
                                 {formatProformaNumberLabel(rec)}
                               </span>
                               <span className="text-[10.5px] text-zinc-500 tabular-nums dark:text-zinc-400">
@@ -529,7 +529,7 @@ export function StatsCommercialTable({
 
                             <p className="mt-1 truncate font-semibold text-zinc-900 dark:text-zinc-100">
                               {rec.data.clientProject.cliente.trim() ||
-                                'Sin definir'}
+'Sin definir'}
                             </p>
                             {rec.data.clientProject.proyecto.trim() && (
                               <p className="truncate text-[11px] text-zinc-500 dark:text-zinc-400">
@@ -537,8 +537,8 @@ export function StatsCommercialTable({
                               </p>
                             )}
 
-                            <div className="mt-2 flex items-center justify-between gap-2 border-t border-[#F0EFEA] pt-2 dark:border-zinc-800">
-                              <span className="font-mono text-[11.5px] font-bold text-zinc-900 tabular-nums dark:text-zinc-100">
+                            <div className="mt-2 flex items-center justify-between gap-2 border-t border-[#E5E7EB] pt-2 dark:border-zinc-800">
+                              <span className="text-[11.5px] font-bold text-zinc-900 tabular-nums dark:text-zinc-100">
                                 {formatMoney(
                                   displayTotal,
                                   rec.data.clientProject.moneda
@@ -577,7 +577,7 @@ export function StatsCommercialTable({
         <div className="overflow-x-auto">
           <table className="w-full min-w-[820px] border-collapse text-left text-xs">
             <thead>
-              <tr className="border-b border-[#E5E4DF] bg-[#FAF9F6] text-[11px] font-semibold uppercase tracking-wide text-zinc-600 dark:border-zinc-800 dark:bg-zinc-800/70 dark:text-zinc-300">
+              <tr className="border-b border-[#E5E7EB] bg-[#F3F4F6] text-[11px] font-semibold uppercase tracking-wide text-zinc-600 dark:border-zinc-800 dark:bg-zinc-800/70 dark:text-zinc-300">
                 <th className="px-4 py-3">Consecutivo</th>
                 <th className="px-4 py-3">Fecha</th>
                 <th className="px-4 py-3">Cliente</th>
@@ -587,7 +587,7 @@ export function StatsCommercialTable({
                 <th className="w-[160px] px-4 py-3 text-center">Definitiva</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#E5E4DF] dark:divide-zinc-800">
+            <tbody className="divide-y divide-[#E5E7EB] dark:divide-zinc-800">
               {filteredRecords.map((rec) => {
                 const key = getSeguimientoRecordKey(rec);
                 const isSaving = savingRecordKey === key;
@@ -603,10 +603,10 @@ export function StatsCommercialTable({
                     className={`transition-colors ${
                       !isDefinitive
                         ? 'bg-zinc-50/70 dark:bg-zinc-900/50'
-                        : 'hover:bg-[#FAF6F1]/50 dark:hover:bg-zinc-800/40'
+                        : 'hover:bg-[#F3F4F6]/50 dark:hover:bg-zinc-800/40'
                     }`}
                   >
-                    <td className="px-4 py-2.5 font-mono text-xs font-semibold text-zinc-900 whitespace-nowrap tabular-nums dark:text-zinc-100">
+                    <td className="px-4 py-2.5 text-xs font-semibold text-zinc-900 whitespace-nowrap tabular-nums dark:text-zinc-100">
                       {formatProformaNumberLabel(rec)}
                     </td>
                     <td className="px-4 py-2.5 text-zinc-600 whitespace-nowrap tabular-nums dark:text-zinc-400">
@@ -618,7 +618,7 @@ export function StatsCommercialTable({
                     <td className="max-w-[220px] truncate px-4 py-2.5 text-zinc-700 dark:text-zinc-300">
                       {rec.data.clientProject.proyecto.trim() || '—'}
                     </td>
-                    <td className="px-4 py-2.5 text-right font-mono font-semibold text-zinc-900 whitespace-nowrap tabular-nums dark:text-zinc-100">
+                    <td className="px-4 py-2.5 text-right font-semibold text-zinc-900 whitespace-nowrap tabular-nums dark:text-zinc-100">
                       {formatMoney(displayTotal, rec.data.clientProject.moneda)}
                     </td>
                     <td className="px-4 py-2.5">
@@ -633,7 +633,7 @@ export function StatsCommercialTable({
                               e.target.value as ProformaPipelineStage
                             )
                           }
-                          className={`w-full rounded-md border px-2.5 py-1.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#8C5A32]/25 disabled:opacity-60 cursor-pointer ${STAGE_SELECT_CLASSES[follow.stage]}`}
+                          className={`w-full rounded-md border px-2.5 py-1.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#3F4D36]/25 disabled:opacity-60 cursor-pointer ${STAGE_SELECT_CLASSES[follow.stage]}`}
                         >
                           {PIPELINE_STAGES.map((stage) => (
                             <option key={stage} value={stage}>
@@ -643,7 +643,7 @@ export function StatsCommercialTable({
                         </select>
                         {isSaving && (
                           <Loader2
-                            className="h-3.5 w-3.5 shrink-0 animate-spin text-[#8C5A32] dark:text-[#D59B69]"
+                            className="h-3.5 w-3.5 shrink-0 animate-spin text-[#3F4D36] dark:text-[#9AB089]"
                             aria-hidden="true"
                           />
                         )}

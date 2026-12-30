@@ -11,8 +11,8 @@
 @layer base {
   body {
     font-family: var(--font-sans);
-    background-color: #f7f7f6;
-    color: #18181b;
+    background-color: #FFFFFF;
+    color: #171717;
   }
 
   .dark body {
@@ -35,10 +35,10 @@
 
 /* Textura sutil de papel blanco (sin dependencias externas ni errores 404) */
 .olmo-paper-texture {
-  background-color: #fbfbfa;
+  background-color: #FFFFFF;
   background-image:
-    radial-gradient(ellipse at 18% 12%, rgba(255, 255, 255, 0.92) 0%, rgba(244, 243, 239, 0.42) 60%, rgba(236, 235, 231, 0.52) 100%),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220' viewBox='0 0 220 220'%3E%3Cfilter id='p'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23p)' opacity='0.045'/%3E%3C/svg%3E");
+    radial-gradient(ellipse at 18% 12%, rgba(255, 255, 255, 0.96) 0%, rgba(243, 244, 246, 0.38) 60%, rgba(229, 231, 235, 0.42) 100%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220' viewBox='0 0 220 220'%3E%3Cfilter id='p'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23p)' opacity='0.04'/%3E%3C/svg%3E");
   background-size: cover, 220px 220px;
 }
 
@@ -231,19 +231,19 @@
      No afecta la impresión ni la exportación a PDF.
      ========================================================================= */
   html[data-theme="caudal"] {
-    --caudal-bg: #f7f7f6;
-    --caudal-surface: #ffffff;
-    --caudal-surface-subtle: #f3f4f6;
-    --caudal-sidebar-bg: #ffffff;
-    --caudal-border: #e5e7eb;
-    --caudal-border-strong: #d1d5db;
-    --caudal-text: #18181b;
-    --caudal-text-muted: #6b7280;
-    --caudal-accent: #3f4d36;
+    --caudal-bg: #FFFFFF;
+    --caudal-surface: #FFFFFF;
+    --caudal-surface-subtle: #F3F4F6;
+    --caudal-sidebar-bg: #FFFFFF;
+    --caudal-border: #E5E7EB;
+    --caudal-border-strong: #D1D5DB;
+    --caudal-text: #171717;
+    --caudal-text-muted: #5F6368;
+    --caudal-accent: #3F4D36;
     --caudal-accent-hover: #313c2a;
-    --caudal-accent-soft: #f2f4ef;
-    --caudal-accent-soft-border: #c5ceb9;
-    --caudal-accent-soft-text: #2f3b27;
+    --caudal-accent-soft: #F3F4F6;
+    --caudal-accent-soft-border: #E5E7EB;
+    --caudal-accent-soft-text: #3F4D36;
     --caudal-kpi-font: var(--font-catalog), "Source Sans 3", system-ui, sans-serif;
   }
 
@@ -387,14 +387,14 @@
     display: none;
   }
 
-  /* Neutralizar tonos beige/crema residuales en la UI (sin tocar hojas impresas ni vista previa de documento) */
-  html[data-theme="caudal"] main :is(.bg-\[\#F6F5F2\], .bg-\[\#FAF9F6\], .bg-\[\#FAF6F1\], .bg-\[\#FDF7F0\], .bg-\[\#F3F2EE\], .bg-\[\#ECEAE3\]):not(.proforma-sheet):not(.proforma-sheet *):not(.contract-sheet):not(.contract-sheet *) {
+  /* Neutralizar tonos beige/crema/naranja residuales en la UI (sin tocar hojas impresas ni tarjetas de Inicio) */
+  html[data-theme="caudal"] main :is(.bg-\[\#F6F5F2\], .bg-\[\#FAF9F6\], .bg-\[\#FAF6F1\], .bg-\[\#FDF7F0\], .bg-\[\#F3F2EE\], .bg-\[\#ECEAE3\], .bg-\[\#F7F7F5\]):not(.proforma-sheet):not(.proforma-sheet *):not(.contract-sheet):not(.contract-sheet *) {
     background-color: var(--caudal-surface-subtle);
   }
   html[data-theme="caudal"] main :is(.border-\[\#E3E1DA\], .border-\[\#DCDAD3\], .border-\[\#ECEAE3\], .border-\[\#D9C7B5\], .border-\[\#E5E4DF\]):not(.proforma-sheet):not(.proforma-sheet *):not(.contract-sheet):not(.contract-sheet *) {
     border-color: var(--caudal-border);
   }
-  html[data-theme="caudal"] main :is(.text-\[\#8C5A32\], .hover\:text-\[\#8C5A32\]:hover):not(.proforma-sheet):not(.proforma-sheet *):not(.contract-sheet):not(.contract-sheet *) {
+  html[data-theme="caudal"] main :is(.text-\[\#8C5A32\], .text-\[\#8B5A36\], .hover\:text-\[\#8C5A32\]:hover, .hover\:text-\[\#8B5A36\]:hover):not(.proforma-sheet):not(.proforma-sheet *):not(.contract-sheet):not(.contract-sheet *) {
     color: var(--caudal-accent);
   }
 }

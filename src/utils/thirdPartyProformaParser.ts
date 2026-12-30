@@ -879,14 +879,15 @@ export function parseVisualLinesToProformaCandidates(
   let pending: PendingBlock | null = null;
   let lastFinalized: ParsedProformaCandidate | null = null;
 
-  const flushPending = () => {
-    if (!pending) return;
+  const flushPending = (): ParsedProformaCandidate | null => {
+    if (!pending) return null;
     const finalized = finalizeBlock(pending, pageNum, state);
     if (finalized) {
       candidates.push(finalized);
       lastFinalized = finalized;
     }
     pending = null;
+    return finalized;
   };
 
   for (const line of lines) {
@@ -932,7 +933,7 @@ export function parseVisualLinesToProformaCandidates(
 
     if (skuHit) {
       // New SKU starts a fresh block! Flush whatever was open before.
-      flushPending();
+      lastFinalized = flushPending() ?? lastFinalized;
 
       const block: PendingBlock = {
         codigo: skuHit.code.toUpperCase(),
@@ -948,29 +949,17 @@ export function parseVisualLinesToProformaCandidates(
         fromColumnHint: skuHit.fromColumnHint,
       };
       appendLineDetailsToBlock(block, line, skuHit.idx);
-
-      // If this line already contains an explicit price AND qty (or looks like a full tabular row),
-      // keep it open briefly ONLY when it's missing price/qty, otherwise finalize cleanly so trailing
-      // finish/description lines still attach to `lastFinalized`.
-      const hasExplicitPrice = block.moneyHits.some((h) => h.explicitCurrency);
-      if (block.moneyHits.length > 0 && (hasExplicitPrice || state.activeCols !== null)) {
-        const finalized = finalizeBlock(block, pageNum, state);
-        if (finalized) {
-          candidates.push(finalized);
-          lastFinalized = finalized;
-        }
-        pending = null;
-      } else {
-        pending = block;
-      }
+      // Keep block open until the NEXT SKU, room header, table header, summary line, or end of page
+      // so wrapped descriptions ("... (3\nFunction)") and Qty lines below prices stay attached.
+      pending = block;
       continue;
     }
 
     // No SKU on this line:
     if (pending) {
       const yGap = Math.abs(pending.lastY - line.y);
-      if (pending.lines.length >= 12 || (pending.lines.length >= 2 && yGap > 95)) {
-        flushPending();
+      if (pending.lines.length >= 20 || (pending.lines.length >= 2 && yGap > 180)) {
+        lastFinalized = flushPending() ?? lastFinalized;
       } else {
         appendLineDetailsToBlock(pending, line, -1);
         continue;
@@ -980,7 +969,7 @@ export function parseVisualLinesToProformaCandidates(
     // If previous finalized row had no price yet and this line brings USD $... / Qty ...
     if (lastFinalized && lastFinalized.precioListaUsd <= 0 && (lineMoneyHits.length > 0 || lineQtyHit)) {
       if (lineQtyHit) {
-        lastFinalized.cantidad = lineQtyHit.value;
+        lastFinalized.cantidad = Math.max(1, Math.round(lineQtyHit.value));
       }
       if (lineMoneyHits.length > 0) {
         const explicit = lineMoneyHits.filter((h) => h.explicitCurrency);
@@ -1022,11 +1011,7 @@ export function parseVisualLinesToProformaCandidates(
           fromColumnHint: false,
         };
         appendLineDetailsToBlock(block, line, -1);
-        const finalized = finalizeBlock(block, pageNum, state);
-        if (finalized) {
-          candidates.push(finalized);
-          lastFinalized = finalized;
-        }
+        pending = block;
         continue;
       }
     }
@@ -1039,7 +1024,7 @@ export function parseVisualLinesToProformaCandidates(
       !ROOM_HEADER_BASE_RE.test(text)
     ) {
       if (lineQtyHit && (lastFinalized.cantidad <= 1 || lineQtyHit.confident)) {
-        lastFinalized.cantidad = lineQtyHit.value;
+        lastFinalized.cantidad = Math.max(1, Math.round(lineQtyHit.value));
       }
       const finHit = detectFinishInText(text, {
         skipIfRoughIn: isRoughInItem(`${lastFinalized.descripcion} ${text}`),

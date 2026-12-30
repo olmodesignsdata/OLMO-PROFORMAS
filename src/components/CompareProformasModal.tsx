@@ -119,32 +119,32 @@ export function CompareProformasModal({
           : 'Sin definir'
       ),
       buildRow(
-        'Cliente',
+'Cliente',
         ({ data }) => data.clientProject.cliente.trim() || 'Sin definir'
       ),
       buildRow(
-        'Proyecto',
+'Proyecto',
         ({ data }) => data.clientProject.proyecto.trim() || 'Sin definir'
       ),
       buildRow('Tipo', ({ data }) => getProformaTypeMeta(data.proformaType).label),
       buildRow(
-        'Cantidad de ítems',
+'Cantidad de ítems',
         ({ data, totals }) =>
-          `${data.items.length} ítem(s) (${totals.unidadResumen})`
+`${data.items.length} ítem(s) (${totals.unidadResumen})`
       ),
       buildRow('Subtotal', ({ data, totals }) =>
         formatMoney(totals.subtotal, data.clientProject.moneda)
       ),
       buildRow(
-        'IVA',
+'IVA',
         ({ data, totals }) =>
-          `${data.taxRate}% (${formatMoney(
+`${data.taxRate}% (${formatMoney(
             totals.impuesto,
             data.clientProject.moneda
           )})`
       ),
       buildRow(
-        'Total',
+'Total',
         ({ data, displayTotal }) =>
           formatMoney(displayTotal, data.clientProject.moneda),
         true
@@ -167,13 +167,13 @@ export function CompareProformasModal({
       className="no-print fixed inset-0 z-[120] flex items-center justify-center bg-zinc-900/55 p-4 backdrop-blur-[1px] dark:bg-black/75"
     >
       <div
-        className={`flex max-h-[92vh] w-full flex-col overflow-hidden rounded-xl border border-[#E5E4DF] bg-white shadow-2xl transition-all duration-150 dark:border-zinc-700 dark:bg-zinc-900 ${modalWidthClass}`}
+        className={`flex max-h-[92vh] w-full flex-col overflow-hidden rounded-xl border border-[#E5E7EB] bg-white shadow-2xl transition-all duration-150 dark:border-zinc-700 dark:bg-zinc-900 ${modalWidthClass}`}
       >
         {/* Encabezado y pestañas internas */}
-        <div className="border-b border-[#E5E4DF] bg-[#FAF9F6] px-5 pt-4 pb-3 dark:border-zinc-800 dark:bg-zinc-800/70">
+        <div className="border-b border-[#E5E7EB] bg-[#F3F4F6] px-5 pt-4 pb-3 dark:border-zinc-800 dark:bg-zinc-800/70">
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-start gap-3">
-              <div className="rounded-lg border border-[#E5E4DF] bg-[#FAF6F1] p-2 text-[#8C5A32] dark:border-zinc-700 dark:bg-zinc-900 dark:text-[#D59B69]">
+              <div className="rounded-lg border border-[#E5E7EB] bg-[#F3F4F6] p-2 text-[#3F4D36] dark:border-zinc-700 dark:bg-zinc-900 dark:text-[#9AB089]">
                 <Columns2 className="h-4 w-4" aria-hidden="true" />
               </div>
               <div>
@@ -204,7 +204,7 @@ export function CompareProformasModal({
           <div
             role="tablist"
             aria-label="Vistas del comparador de cotizaciones"
-            className="mt-3.5 inline-flex items-center rounded-lg border border-[#DCDAD3] bg-white p-0.5 dark:border-zinc-700 dark:bg-zinc-900"
+            className="mt-3.5 inline-flex items-center rounded-lg border border-[#E5E7EB] bg-white p-0.5 dark:border-zinc-700 dark:bg-zinc-900"
           >
             <button
               type="button"
@@ -213,7 +213,7 @@ export function CompareProformasModal({
               onClick={() => setActiveTab('table')}
               className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                 activeTab === 'table'
-                  ? 'bg-[#FAF6F1] text-zinc-900 shadow-2xs dark:bg-zinc-800 dark:text-zinc-100'
+                  ? 'bg-[#F3F4F6] text-zinc-900 shadow-2xs dark:bg-zinc-800 dark:text-zinc-100'
                   : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
               }`}
             >
@@ -226,7 +226,7 @@ export function CompareProformasModal({
               onClick={() => setActiveTab('previews')}
               className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                 activeTab === 'previews'
-                  ? 'bg-[#FAF6F1] text-zinc-900 shadow-2xs dark:bg-zinc-800 dark:text-zinc-100'
+                  ? 'bg-[#F3F4F6] text-zinc-900 shadow-2xs dark:bg-zinc-800 dark:text-zinc-100'
                   : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
               }`}
             >
@@ -238,10 +238,10 @@ export function CompareProformasModal({
         {/* Contenido desplazable */}
         <div className="flex-1 overflow-y-auto px-5 py-4">
           {activeTab === 'table' ? (
-            <div className="overflow-x-auto rounded-lg border border-[#E5E4DF] dark:border-zinc-800">
+            <div className="overflow-x-auto rounded-lg border border-[#E5E7EB] dark:border-zinc-800">
               <table className="w-full min-w-[640px] border-collapse text-left text-xs">
                 <thead>
-                  <tr className="border-b border-[#E5E4DF] bg-[#FAF9F6] text-[11px] font-semibold text-zinc-600 dark:border-zinc-800 dark:bg-zinc-800/70 dark:text-zinc-300">
+                  <tr className="border-b border-[#E5E7EB] bg-[#F3F4F6] text-[11px] font-semibold text-zinc-600 dark:border-zinc-800 dark:bg-zinc-800/70 dark:text-zinc-300">
                     <th className="w-[165px] px-3.5 py-2.5 uppercase tracking-wide">
                       Campo
                     </th>
@@ -255,10 +255,10 @@ export function CompareProformasModal({
                       return (
                         <th key={item.key} className="px-3.5 py-2.5">
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="font-mono text-xs font-bold text-zinc-900 dark:text-zinc-100">
+                            <span className="text-xs font-bold text-zinc-900 dark:text-zinc-100">
                               Proforma {formatProformaNumberLabel(item.data)}
                             </span>
-                            <span className="rounded border border-[#DCDAD3] bg-white px-1.5 py-0.5 text-[10px] font-medium text-zinc-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300">
+                            <span className="rounded border border-[#E5E7EB] bg-white px-1.5 py-0.5 text-[10px] font-medium text-zinc-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300">
                               {sourceLabel}
                             </span>
                           </div>
@@ -267,20 +267,20 @@ export function CompareProformasModal({
                     })}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#EFECE6] dark:divide-zinc-800">
+                <tbody className="divide-y divide-[#E5E7EB] dark:divide-zinc-800">
                   {comparisonRows.map((row) => (
                     <tr
                       key={row.label}
                       className={
                         row.differs
-                          ? 'bg-amber-50/45 dark:bg-amber-950/15'
+                          ? 'bg-[#F3F4F6] dark:bg-zinc-800/80'
                           : 'bg-white dark:bg-zinc-900'
                       }
                     >
                       <td className="px-3.5 py-2.5 font-semibold text-zinc-700 dark:text-zinc-300">
                         <span>{row.label}</span>
                         {row.differs && (
-                          <span className="ml-1.5 inline-block rounded bg-amber-100 px-1 py-0.5 text-[9.5px] font-bold uppercase text-amber-800 dark:bg-amber-900/60 dark:text-amber-200">
+                          <span className="ml-1.5 inline-block rounded bg-[#F3F4F6] px-1 py-0.5 text-[9.5px] font-bold uppercase text-[#171717] dark:bg-amber-900/60 dark:text-gray-200">
                             Varía
                           </span>
                         )}
@@ -290,7 +290,7 @@ export function CompareProformasModal({
                           key={`${row.label}-${preparedItems[colIdx].key}`}
                           className={`px-3.5 py-2.5 ${
                             row.highlightTotal
-                              ? 'font-mono font-bold text-[#8C5A32] tabular-nums dark:text-[#D59B69]'
+                              ? 'font-bold text-[#3F4D36] tabular-nums dark:text-[#9AB089]'
                               : 'text-zinc-800 dark:text-zinc-200'
                           }`}
                         >
@@ -316,15 +316,15 @@ export function CompareProformasModal({
                 return (
                   <div
                     key={item.key}
-                    className="flex flex-col overflow-hidden rounded-lg border border-[#E5E4DF] bg-[#F5F4EF] dark:border-zinc-700 dark:bg-zinc-950"
+                    className="flex flex-col overflow-hidden rounded-lg border border-[#E5E7EB] bg-[#F5F4EF] dark:border-zinc-700 dark:bg-zinc-950"
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E4DF] bg-[#FAF9F6] px-3.5 py-2 dark:border-zinc-800 dark:bg-zinc-900">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E7EB] bg-[#F3F4F6] px-3.5 py-2 dark:border-zinc-800 dark:bg-zinc-900">
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="font-mono text-xs font-bold text-zinc-900 dark:text-zinc-100">
+                          <span className="text-xs font-bold text-zinc-900 dark:text-zinc-100">
                             Proforma {formatProformaNumberLabel(item.data)}
                           </span>
-                          <span className="text-xs font-semibold text-[#8C5A32] tabular-nums dark:text-[#D59B69]">
+                          <span className="text-xs font-semibold text-[#3F4D36] tabular-nums dark:text-[#9AB089]">
                             · {totalStr}
                           </span>
                         </div>
@@ -390,7 +390,7 @@ export function CompareProformasModal({
         </div>
 
         {/* Pie */}
-        <div className="flex items-center justify-between gap-3 border-t border-[#E5E4DF] bg-white px-5 py-3 dark:border-zinc-800 dark:bg-zinc-900">
+        <div className="flex items-center justify-between gap-3 border-t border-[#E5E7EB] bg-white px-5 py-3 dark:border-zinc-800 dark:bg-zinc-900">
           <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
             {activeTab === 'previews'
               ? 'Usa los controles (- / % / + / Ajustar) de cada tarjeta para acercar o alejar cada proforma de forma independiente.'

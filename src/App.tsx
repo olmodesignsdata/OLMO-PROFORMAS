@@ -490,16 +490,16 @@ function isTextEditingElement(target: EventTarget | null): boolean {
   if (tag === 'INPUT') {
     const type = ((target as HTMLInputElement).type || 'text').toLowerCase();
     const nonTextTypes = new Set([
-      'button',
-      'checkbox',
-      'radio',
-      'submit',
-      'reset',
-      'file',
-      'range',
-      'color',
-      'image',
-      'hidden',
+'button',
+'checkbox',
+'radio',
+'submit',
+'reset',
+'file',
+'range',
+'color',
+'image',
+'hidden',
     ]);
     return !nonTextTypes.has(type);
   }
@@ -1120,7 +1120,7 @@ export default function App() {
     closeAfterSave: boolean;
   } | null>(null);
   const [overwriteModalTab, setOverwriteModalTab] = useState<
-    'table' | 'previews'
+'table' | 'previews'
   >('table');
   const [overwriteSheetZoom, setOverwriteSheetZoom] = useState<number>(
     DEFAULT_COMPARE_PREVIEW_ZOOM
@@ -1189,7 +1189,7 @@ export default function App() {
       setIsDraggingSplit(false);
       try {
         window.localStorage.setItem(
-          'olmo_split_editor_pct_v1',
+'olmo_split_editor_pct_v1',
           String(latestSplitPctRef.current)
         );
       } catch {
@@ -1225,7 +1225,7 @@ export default function App() {
     loadDraftSavedAt()
   );
   const [autosaveStatus, setAutosaveStatus] = useState<
-    'idle' | 'saving' | 'saved' | 'error'
+'idle' | 'saving' | 'saved' | 'error'
   >(() => (loadDraftSavedAt() ? 'saved' : 'idle'));
 
   const totals = useMemo(() => computeProformaTotals(proforma), [proforma]);
@@ -1385,7 +1385,7 @@ export default function App() {
   // Aplicar escala tipográfica de pantalla (--olmo-font-scale) sin afectar impresión PDF
   useEffect(() => {
     document.documentElement.style.setProperty(
-      '--olmo-font-scale',
+'--olmo-font-scale',
       String(fontScale)
     );
   }, [fontScale]);
@@ -1619,7 +1619,7 @@ export default function App() {
         (targetSection === 'editor' || targetSection === 'preview')
       ) {
         showToast(
-          'Selecciona o crea una proforma antes de abrir Editor o Vista Previa.',
+'Selecciona o crea una proforma antes de abrir Editor o Vista Previa.',
           true
         );
         targetSection = 'history';
@@ -2011,7 +2011,7 @@ export default function App() {
   const handleSaveToHistory = async () => {
     if (!isProformaConfirmed) {
       showToast(
-        'Primero selecciona, crea o importa una proforma para guardarla en el historial.',
+'Primero selecciona, crea o importa una proforma para guardarla en el historial.',
         true
       );
       return;
@@ -2023,8 +2023,8 @@ export default function App() {
     const tracedProforma = applyProformaTraceability(
       proforma,
       activeActorNameRef.current,
-      'editar',
-      'Guardado en historial',
+'editar',
+'Guardado en historial',
       activeAuthSessionRef.current?.email
     );
     const savedAt = saveDraftProforma(tracedProforma);
@@ -2083,7 +2083,7 @@ export default function App() {
         setShowSendToSheetConfirm(true);
       }
       showToast(
-        `Proforma ${numLabel} guardada en historial local. Confirma para enviarla al Sheet.`
+`Proforma ${numLabel} guardada en historial local. Confirma para enviarla al Sheet.`
       );
     } else {
       showToast(`Proforma ${numLabel} guardada en historial local.`);
@@ -2095,8 +2095,8 @@ export default function App() {
       const tracedTarget = applyProformaTraceability(
         targetData,
         activeActorNameRef.current,
-        'crear',
-        'Registro en PROFORMAS',
+'crear',
+'Registro en PROFORMAS',
         activeAuthSessionRef.current?.email
       );
       if (tracedTarget.clientProject.proyecto.trim()) {
@@ -2276,7 +2276,7 @@ export default function App() {
     setActiveSection('editor');
     void registerNewProformaInSheet(fresh);
     showToast(
-      `Nueva cotización Nº ${nextNum} iniciada y registrada en PROFORMAS.`
+`Nueva cotización Nº ${nextNum} iniciada y registrada en PROFORMAS.`
     );
   };
 
@@ -2313,7 +2313,7 @@ export default function App() {
       const cfg = latestCloudConfigRef.current;
       if (!cfg.webhookUrl.trim()) {
         const msg =
-          'Configura primero la URL de Google Apps Script (/exec) en Integración para listar PDFs de Drive.';
+'Configura primero la URL de Google Apps Script (/exec) en Integración para listar PDFs de Drive.';
         setDriveCatalogError(msg);
         return null;
       }
@@ -2456,12 +2456,12 @@ export default function App() {
         setNextConsecutivoState(updatedNext);
         if (result.skippedExternalImages > 0) {
           showToast(
-            `PDF "${result.fileName}" generado. Nota: ${result.skippedExternalImages} imagen(es) por enlace externo no pudieron incrustarse por permisos CORS del servidor (usa "Imprimir" o súbelas desde tu PC).`,
+`PDF "${result.fileName}" generado. Nota: ${result.skippedExternalImages} imagen(es) por enlace externo no pudieron incrustarse por permisos CORS del servidor (usa "Imprimir" o súbelas desde tu PC).`,
             true
           );
         } else {
           showToast(
-            `PDF "${result.fileName}" listo para descargar en tu dispositivo.`
+`PDF "${result.fileName}" listo para descargar en tu dispositivo.`
           );
         }
         setPdfExportModal({
@@ -2473,7 +2473,7 @@ export default function App() {
         });
       } catch {
         showToast(
-          'Ocurrió un error al generar el PDF. Intenta de nuevo.',
+'Ocurrió un error al generar el PDF. Intenta de nuevo.',
           true
         );
       }
@@ -2484,7 +2484,7 @@ export default function App() {
   const handleDownloadPDF = async (promptPostPdfAction = false) => {
     if (!isProformaConfirmed) {
       showToast(
-        'Selecciona una proforma en PROFORMAS, crea una Nueva Cotización o importa un archivo (.json) antes de generar el PDF.',
+'Selecciona una proforma en PROFORMAS, crea una Nueva Cotización o importa un archivo (.json) antes de generar el PDF.',
         true
       );
       return;
@@ -2569,8 +2569,8 @@ export default function App() {
     const activeData: ProformaData = applyProformaTraceability(
       activeDataBase,
       activeActorNameRef.current,
-      'sobrescribir',
-      'Guardado en PROFORMAS',
+'sobrescribir',
+'Guardado en PROFORMAS',
       activeAuthSessionRef.current?.email
     );
     if (
@@ -2591,7 +2591,7 @@ export default function App() {
     if (!validation.ok) {
       showToast(
         validation.error ||
-          'El JSON de líneas no es válido o está truncado. No se sobrescribió la proforma en Google Sheets.',
+'El JSON de líneas no es válido o está truncado. No se sobrescribió la proforma en Google Sheets.',
         true
       );
       return;
@@ -2835,8 +2835,8 @@ export default function App() {
     const tracedOverwrite = applyProformaTraceability(
       snapshotData,
       activeActorNameRef.current,
-      'sobrescribir',
-      'Actualización en PROFORMAS',
+'sobrescribir',
+'Actualización en PROFORMAS',
       activeAuthSessionRef.current?.email
     );
     const snapshotTotals = computeProformaTotals(tracedOverwrite);
@@ -2998,7 +2998,7 @@ export default function App() {
       setSyncedBaselineForProforma(proforma);
       hasEditedSinceLoadRef.current = false;
       showToast(
-        `Proforma ${numLabel} guardada en historial local (configura Integración para sincronizar con el Sheet).`
+`Proforma ${numLabel} guardada en historial local (configura Integración para sincronizar con el Sheet).`
       );
       return;
     }
@@ -3030,14 +3030,14 @@ export default function App() {
   const handleSendProformaToSheet = () => {
     if (!isProformaConfirmed) {
       showToast(
-        'Selecciona una proforma en PROFORMAS, crea una Nueva Cotización o importa un archivo (.json) antes de enviarla al Sheet.',
+'Selecciona una proforma en PROFORMAS, crea una Nueva Cotización o importa un archivo (.json) antes de enviarla al Sheet.',
         true
       );
       return;
     }
     if (!cloudConfig.webhookUrl.trim()) {
       showToast(
-        'Falta configurar la URL de Google Apps Script (/exec) en la pestaña Integración antes de enviar la proforma al Google Sheet.',
+'Falta configurar la URL de Google Apps Script (/exec) en la pestaña Integración antes de enviar la proforma al Google Sheet.',
         true
       );
       return;
@@ -3126,7 +3126,7 @@ export default function App() {
     setPdfExportModal(null);
     clearActiveProformaSession(updatedHistory);
     showToast(
-      `Proforma ${currentLabel} guardada en historial local y cerrada.`
+`Proforma ${currentLabel} guardada en historial local y cerrada.`
     );
   };
 
@@ -3237,7 +3237,7 @@ export default function App() {
     setPdfExportModal(null);
     clearActiveProformaSession(nextHistory);
     showToast(
-      `Cotización ${currentLabel} cerrada sin guardar cambios recientes.`
+`Cotización ${currentLabel} cerrada sin guardar cambios recientes.`
     );
   };
 
@@ -3466,11 +3466,11 @@ export default function App() {
             }
 
             showToast(
-              `Seguimiento de ${formatProformaNumberLabel(finalFollowUpData)} guardado en el Sheet PROFORMAS.`
+`Seguimiento de ${formatProformaNumberLabel(finalFollowUpData)} guardado en el Sheet PROFORMAS.`
             );
           } else {
             showToast(
-              `Seguimiento guardado localmente, pero falló la actualización en Sheet: ${res.message}`,
+`Seguimiento guardado localmente, pero falló la actualización en Sheet: ${res.message}`,
               true
             );
           }
@@ -3483,7 +3483,7 @@ export default function App() {
           setHistory(updatedLocal);
           latestHistoryRef.current = updatedLocal;
           showToast(
-            `Seguimiento de ${formatProformaNumberLabel(updatedData)} guardado localmente.`
+`Seguimiento de ${formatProformaNumberLabel(updatedData)} guardado localmente.`
           );
         }
       } finally {
@@ -3695,11 +3695,11 @@ export default function App() {
             }
             showToast(
               toastMessage ??
-                `Seguimiento de ${prepared.length} proformas actualizado en PROFORMAS.`
+`Seguimiento de ${prepared.length} proformas actualizado en PROFORMAS.`
             );
           } else {
             showToast(
-              `Actualización guardada localmente; algunas proformas no se sincronizaron: ${lastErrorMsg}`,
+`Actualización guardada localmente; algunas proformas no se sincronizaron: ${lastErrorMsg}`,
               true
             );
           }
@@ -3715,7 +3715,7 @@ export default function App() {
           });
           showToast(
             toastMessage ??
-              `Seguimiento de ${prepared.length} proformas guardado localmente.`
+`Seguimiento de ${prepared.length} proformas guardado localmente.`
           );
         }
       } finally {
@@ -3734,7 +3734,7 @@ export default function App() {
     const res = await handleRefreshDriveCatalog();
     if (!res) {
       throw new Error(
-        'No se pudieron consultar los PDFs de Google Drive desde Apps Script.'
+'No se pudieron consultar los PDFs de Google Drive desde Apps Script.'
       );
     }
     return res;
@@ -3755,7 +3755,7 @@ export default function App() {
       const driveUploadTemporarilyLocked = true;
       if (driveUploadTemporarilyLocked) {
         showToast(
-          'El guardado directo de PDFs en Google Drive está bloqueado temporalmente por ahora.',
+'El guardado directo de PDFs en Google Drive está bloqueado temporalmente por ahora.',
           true
         );
         return;
@@ -3767,7 +3767,7 @@ export default function App() {
       const cfg = latestCloudConfigRef.current;
       if (!cfg.webhookUrl.trim()) {
         showToast(
-          'Configura primero la URL de Google Apps Script (/exec) en Integración.',
+'Configura primero la URL de Google Apps Script (/exec) en Integración.',
           true
         );
         return;
@@ -3890,7 +3890,7 @@ export default function App() {
               : null
           );
           showToast(
-            `PDF "${lightPdf.name}" guardado en Drive (${folderName}) y vinculado a la proforma.`
+`PDF "${lightPdf.name}" guardado en Drive (${folderName}) y vinculado a la proforma.`
           );
         } else {
           await handleRefreshDriveCatalog();
@@ -4068,7 +4068,7 @@ export default function App() {
         showToast('Logo principal actualizado y guardado para futuras sesiones.');
       } else {
         showToast(
-          'Logo cargado, pero superó el límite de almacenamiento local. Intenta una imagen más liviana.',
+'Logo cargado, pero superó el límite de almacenamiento local. Intenta una imagen más liviana.',
           true
         );
       }
@@ -4277,7 +4277,7 @@ export default function App() {
     const producto = item.producto.trim();
     if (!producto) {
       showToast(
-        'Escribe el nombre del producto antes de guardarlo como plantilla.',
+'Escribe el nombre del producto antes de guardarlo como plantilla.',
         true
       );
       return;
@@ -4418,7 +4418,7 @@ export default function App() {
               proformaId: loaded.id,
               message:
                 integrity.warning ||
-                'Faltan líneas de producto en el registro descargado de Google Sheets. Pulsa "Reintentar sincronización desde Sheet" antes de sobrescribir.',
+'Faltan líneas de producto en el registro descargado de Google Sheets. Pulsa "Reintentar sincronización desde Sheet" antes de sobrescribir.',
             }
           : null
       );
@@ -4429,7 +4429,7 @@ export default function App() {
       showToast(
         integrity.linesMissing
           ? integrity.warning ||
-            `Atención: Proforma ${formatProformaNumberLabel(loaded)} llegó desde Sheet sin líneas completas.`
+`Atención: Proforma ${formatProformaNumberLabel(loaded)} llegó desde Sheet sin líneas completas.`
           : `Proforma ${formatProformaNumberLabel(loaded)} cargada en el editor para continuar editando.`,
         integrity.linesMissing
       );
@@ -4456,7 +4456,7 @@ export default function App() {
         ? {
             linesWarning:
               integrity.warning ||
-              'Faltan líneas de producto en el registro descargado de Google Sheets. Pulsa "Reintentar sincronización desde Sheet" antes de sobrescribir.',
+'Faltan líneas de producto en el registro descargado de Google Sheets. Pulsa "Reintentar sincronización desde Sheet" antes de sobrescribir.',
           }
         : {}),
     });
@@ -4468,7 +4468,7 @@ export default function App() {
       const parsed = parseProformaFromJsonInput(text, 1);
       if (!parsed) {
         showToast(
-          'El archivo seleccionado no contiene una proforma válida de OLMO APP (.json).',
+'El archivo seleccionado no contiene una proforma válida de OLMO APP (.json).',
           true
         );
         return;
@@ -4501,7 +4501,7 @@ export default function App() {
         setNextConsecutivoState(setNextConsecutivo(nextNum + 1));
         setActiveSection('editor');
         showToast(
-          `Archivo "${file.name}" importado con consecutivo Nº ${nextNum}.`
+`Archivo "${file.name}" importado con consecutivo Nº ${nextNum}.`
         );
         return;
       }
@@ -4583,8 +4583,8 @@ export default function App() {
     const tracedClone = applyProformaTraceability(
       cloned,
       activeActorNameRef.current,
-      'duplicar',
-      `Desde ${formatProformaNumberLabel(record)}`,
+'duplicar',
+`Desde ${formatProformaNumberLabel(record)}`,
       activeAuthSessionRef.current?.email
     );
     setSessionAutoOverwrite(null);
@@ -4617,7 +4617,7 @@ export default function App() {
     });
     void registerNewProformaInSheet(tracedClone);
     showToast(
-      `Proforma ${formatProformaNumberLabel(record)} duplicada con consecutivo Nº ${nextNum} y registrada en PROFORMAS.`
+`Proforma ${formatProformaNumberLabel(record)} duplicada con consecutivo Nº ${nextNum} y registrada en PROFORMAS.`
     );
   };
 
@@ -4799,7 +4799,7 @@ export default function App() {
           deduped.set(key, {
             id:
               existing?.id ??
-              `cli-imp-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+`cli-imp-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
             cliente: cleanName,
             contacto: row.contacto || existing?.contacto || '',
             telefono: row.telefono || existing?.telefono || '',
@@ -4815,7 +4815,7 @@ export default function App() {
         setSavedClients(nextList);
         if (!options?.silent) {
           showToast(
-            `Lista de clientes reemplazada con ${nextList.length} cliente(s).`
+`Lista de clientes reemplazada con ${nextList.length} cliente(s).`
           );
         }
         return {
@@ -4880,7 +4880,7 @@ export default function App() {
       setSavedClients(nextList);
       if (!options?.silent) {
         showToast(
-          `Importación de clientes completada: ${added} agregado(s), ${updated} actualizado(s).`
+`Importación de clientes completada: ${added} agregado(s), ${updated} actualizado(s).`
         );
       }
       return {
@@ -4895,7 +4895,7 @@ export default function App() {
   const handleUseClientInProforma = (client: SavedClient) => {
     if (!isProformaConfirmed) {
       showToast(
-        'Primero selecciona una proforma en PROFORMAS, crea una Nueva Cotización o importa un archivo (.json) antes de asignar un cliente.',
+'Primero selecciona una proforma en PROFORMAS, crea una Nueva Cotización o importa un archivo (.json) antes de asignar un cliente.',
         true
       );
       return;
@@ -4914,7 +4914,7 @@ export default function App() {
     }));
     setActiveSection('editor');
     showToast(
-      `Datos de "${client.cliente}" aplicados a la proforma ${formatProformaNumberLabel(proforma)}.`
+`Datos de "${client.cliente}" aplicados a la proforma ${formatProformaNumberLabel(proforma)}.`
     );
   };
 
@@ -4941,12 +4941,12 @@ export default function App() {
       const targetUrl = (
         overrideUrl ??
         currentConfig.aranScriptUrl ??
-        ''
+''
       ).trim();
 
       if (!targetUrl) {
         const msg =
-          'Falta configurar la URL de Google Apps Script (/exec) para "ESPECIFICACIONES" en Integración.';
+'Falta configurar la URL de Google Apps Script (/exec) para "ESPECIFICACIONES" en Integración.';
         const nextCfg: CloudSyncConfig = {
           ...currentConfig,
           aranScriptUrl: '',
@@ -5045,7 +5045,7 @@ export default function App() {
       const cleanTitulo =
         payload.titulo.trim() ||
         payload.tipoCotizacion.trim() ||
-        'Términos y Condiciones';
+'Términos y Condiciones';
       const nextRecord: TerminoTemplate = {
         id: savedId,
         tipoCotizacion: payload.tipoCotizacion.trim(),
@@ -5114,7 +5114,7 @@ export default function App() {
       const cleanTitulo =
         payload.titulo.trim() ||
         payload.subtitulo.trim() ||
-        'Especificación Técnica';
+'Especificación Técnica';
       const nextRecord: AranSpecTemplate = {
         id: savedId,
         titulo: cleanTitulo,
@@ -5184,7 +5184,7 @@ export default function App() {
       const currentCloudConfig = latestCloudConfigRef.current;
       if (!currentCloudConfig.webhookUrl.trim()) {
         const msg =
-          'Configura primero la URL de Google Apps Script (/exec) en la pestaña Integración.';
+'Configura primero la URL de Google Apps Script (/exec) en la pestaña Integración.';
         setRemoteHistoryFeedback({ ok: false, message: msg });
         if (!silent) showToast(msg, true);
         return;
@@ -5328,7 +5328,7 @@ export default function App() {
                     proformaId: currentActive.id,
                     message:
                       freshIntegrity.warning ||
-                      'Faltan líneas de producto en el registro descargado de Google Sheets.',
+'Faltan líneas de producto en el registro descargado de Google Sheets.',
                   }
                 : null
             );
@@ -5381,7 +5381,7 @@ export default function App() {
 
       if (!hasSheetUrl && !hasAppsScriptUrl) {
         const msg =
-          'Configura primero el enlace de tu Google Sheet / CSV de clientes (o la URL de Google Apps Script) para usar Refrescar.';
+'Configura primero el enlace de tu Google Sheet / CSV de clientes (o la URL de Google Apps Script) para usar Refrescar.';
         setClientsSyncFeedback({ ok: false, message: msg });
         if (!silent) showToast(msg, true);
         return { ok: false, message: msg };
@@ -5527,7 +5527,7 @@ export default function App() {
       setAutoRefreshMinutes(minutes);
       saveAutoRefreshMinutes(minutes);
       showToast(
-        `Auto-refresco de Proformas y Clientes configurado cada ${minutes} minutos.`
+`Auto-refresco de Proformas y Clientes configurado cada ${minutes} minutos.`
       );
     },
     [showToast]
@@ -5562,7 +5562,7 @@ export default function App() {
       const targetDraftCode = (
         record.draftCode ??
         record.data?.draftCode ??
-        ''
+''
       )
         .trim()
         .toLowerCase();
@@ -5654,7 +5654,7 @@ export default function App() {
         }
       } else {
         showToast(
-          `Proforma ${formatProformaNumberLabel(record)} eliminada del historial local.`
+`Proforma ${formatProformaNumberLabel(record)} eliminada del historial local.`
         );
       }
       setBitacoraEntries(
@@ -5830,7 +5830,7 @@ export default function App() {
           closeAfterSave: false,
         });
         showToast(
-          `El consecutivo Nº ${cleanNum} ya existe en PROFORMAS. Confirma si deseas sobrescribirlo.`,
+`El consecutivo Nº ${cleanNum} ya existe en PROFORMAS. Confirma si deseas sobrescribirlo.`,
           true
         );
       } else {
@@ -6312,7 +6312,7 @@ export default function App() {
           const sampleMatch = remoteDuplicates[0] ?? localDuplicates[0];
           const sampleClient =
             sampleMatch?.data.clientProject.cliente.trim() ||
-            'Cliente sin definir';
+'Cliente sin definir';
           items.push({
             id: `sys-duplicate-consecutivo-${proforma.id}-${activeNum}`,
             kind: 'warning',
@@ -6336,7 +6336,7 @@ export default function App() {
         title: 'Error de sincronización con PROFORMAS',
         message:
           cloudConfig.lastMessage ||
-          'No se pudo enviar la última proforma al Google Sheet.',
+'No se pudo enviar la última proforma al Google Sheet.',
         createdAt: nowIso,
         read: false,
         actionSection: 'integration',
@@ -6366,7 +6366,7 @@ export default function App() {
         title: 'Fallo en ESPECIFICACIONES / Términos',
         message:
           cloudConfig.aranLastMessage ||
-          'Error al consultar las plantillas de especificaciones.',
+'Error al consultar las plantillas de especificaciones.',
         createdAt: nowIso,
         read: false,
         actionSection: 'integration',
@@ -6646,14 +6646,14 @@ export default function App() {
       id="olmo-app-shell"
       style={
         {
-          '--olmo-header-h': `${stickyHeaderHeight}px`,
-          '--olmo-workspace-top': `${
+'--olmo-header-h': `${stickyHeaderHeight}px`,
+'--olmo-workspace-top': `${
             stickyHeaderHeight +
             (shouldShowWorkingBar ? stickyWorkingBarHeight : 0)
           }px`,
         } as CSSProperties
       }
-      className="min-h-screen bg-[#F7F7F6] text-zinc-900 transition-colors duration-150 dark:bg-zinc-950 dark:text-zinc-100"
+      className="min-h-screen bg-[#FFFFFF] text-zinc-900 transition-colors duration-150 dark:bg-zinc-950 dark:text-zinc-100"
     >
       {isCaudalActive && (
         <CaudalSidebar
@@ -6749,247 +6749,132 @@ export default function App() {
             : 'mx-auto max-w-[1440px] px-4 py-5 sm:px-6'
         }
       >
-        {/* Desglose superior sticky siempre visible en todas las pestañas excepto ACCESO e INTEGRACIÓN */}
+        {/* Barra superior sticky compacta en 1 sola fila */}
         {shouldShowWorkingBar && (
           <section
             ref={workingBarRef}
             aria-label="Trabajando en la cotización"
-            className={`no-print sticky top-[var(--olmo-header-h,57px)] z-20 mb-4 overflow-hidden rounded-xl border transition-colors duration-150 ${
+            className={`no-print sticky top-[var(--olmo-header-h,57px)] z-20 mb-4 rounded-lg border px-3 py-2 transition-colors duration-150 ${
               !isProformaConfirmed
-                ? 'border-red-300 bg-red-50 shadow-[0_4px_12px_-4px_rgba(220,38,38,0.14)] dark:border-red-800/80 dark:bg-[#261114] dark:shadow-none'
-                : 'border-[#E3E1DA] bg-white shadow-[0_4px_12px_-4px_rgba(24,24,27,0.08)] dark:border-zinc-800 dark:bg-zinc-900 dark:shadow-none'
+                ? 'border-[#B42318]/40 bg-red-50 dark:border-red-800/80 dark:bg-[#261114]'
+                : 'border-[#E5E7EB] bg-white dark:border-zinc-800 dark:bg-zinc-900'
             }`}
           >
-            <div
-              className={`flex flex-wrap items-center justify-between gap-2 border-b px-3.5 py-1.5 ${
-                !isProformaConfirmed
-                  ? 'border-red-200 bg-gradient-to-r from-red-100 via-orange-100 to-amber-100 dark:border-red-900/70 dark:from-red-950/80 dark:via-orange-950/70 dark:to-amber-950/60'
-                  : 'border-[#ECEAE3] bg-[#FAF9F6] dark:border-zinc-800 dark:bg-zinc-800/60'
-              }`}
-            >
-              <span
-                className={`inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider ${
-                  !isProformaConfirmed
-                    ? 'text-red-800 dark:text-red-200'
-                    : 'text-[#8C5A32] dark:text-[#D59B69]'
-                }`}
-              >
-                {!isProformaConfirmed && (
-                  <AlertTriangle
-                    className="h-3.5 w-3.5 shrink-0 text-orange-600 dark:text-orange-400"
-                    aria-hidden="true"
-                  />
-                )}
-                <span>
-                  {!isProformaConfirmed
-                    ? 'Trabajando en la cotización · Sin proforma seleccionada o confirmada'
-                    : 'Trabajando en la cotización'}
-                </span>
-              </span>
-
-              {isProformaConfirmed && proforma.consecutivo > 0 && (
-                <label
-                  className="inline-flex items-center gap-2 rounded-md border border-[#E3E1DA] bg-white px-2.5 py-1 text-[11px] font-medium text-zinc-700 transition-colors hover:border-[#8C5A32]/50 cursor-pointer select-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:border-[#D59B69]/50"
-                  title="Aplica únicamente a esta proforma durante la sesión actual. Si se marca, Guardar y Guardar y cerrar sobrescriben directamente en el Sheet sin volver a preguntar."
-                >
-                  <input
-                    type="checkbox"
-                    checked={isSessionAutoOverwriteEnabled}
-                    onChange={(e) =>
-                      handleToggleSessionAutoOverwrite(e.target.checked)
-                    }
-                    className="h-3.5 w-3.5 rounded border-zinc-300 text-[#8C5A32] accent-[#8C5A32] cursor-pointer dark:border-zinc-600"
-                  />
-                  <span>
-                    Sobrescribir proforma #{proforma.consecutivo} automáticamente en esta sesión
+            <div className="flex flex-wrap items-center justify-between gap-2.5 text-xs">
+              <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
+                {!isProformaConfirmed ? (
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-[#B42318] dark:text-red-300">
+                    <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>Sin proforma seleccionada</span>
                   </span>
-                </label>
-              )}
-            </div>
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[880px] border-collapse text-left text-xs">
-                <thead>
-                  <tr
-                    className={`border-b text-[10.5px] font-semibold uppercase tracking-wide ${
-                      !isProformaConfirmed
-                        ? 'border-red-200/80 text-red-700 dark:border-red-900/60 dark:text-red-300'
-                        : 'border-[#F0EEE8] text-zinc-500 dark:border-zinc-800/80 dark:text-zinc-400'
-                    }`}
-                  >
-                    <th className="w-[125px] px-3.5 py-1.5">Consecutivo</th>
-                    <th className="px-3.5 py-1.5">Cliente</th>
-                    <th className="px-3.5 py-1.5">Proyecto</th>
-                    <th className="w-[80px] px-3.5 py-1.5 text-center">Ítems</th>
-                    <th className="w-[140px] px-3.5 py-1.5 text-right">Total</th>
-                    <th className="min-w-[360px] px-3.5 py-1.5 text-right">Acciones</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr
-                    className={
-                      !isProformaConfirmed
-                        ? 'bg-red-50/70 text-red-950 dark:bg-red-950/30 dark:text-red-100'
-                        : 'text-zinc-800 dark:text-zinc-100'
-                    }
-                  >
-                    <td className="px-3.5 py-2 font-mono font-semibold tabular-nums whitespace-nowrap">
-                      {!isProformaConfirmed ? (
-                        <span className="text-red-700 dark:text-red-300">
-                          — Sin confirmar
+                ) : (
+                  <>
+                    <span className="font-semibold text-[#3F4D36] tabular-nums whitespace-nowrap dark:text-[#9AB089]">
+                      {proforma.consecutivo > 0 ? `Nº ${proforma.consecutivo}` : 'Borrador'}
+                    </span>
+                    <span className="text-[#E5E7EB] dark:text-zinc-700" aria-hidden="true">|</span>
+                    <span
+                      className="max-w-[200px] truncate font-medium text-[#171717] dark:text-zinc-100"
+                      title={proforma.clientProject.cliente || 'Sin cliente'}
+                    >
+                      {proforma.clientProject.cliente.trim() || 'Sin cliente'}
+                    </span>
+                    {proforma.clientProject.proyecto.trim() && (
+                      <>
+                        <span className="text-[#E5E7EB] dark:text-zinc-700" aria-hidden="true">·</span>
+                        <span
+                          className="max-w-[200px] truncate text-[#5F6368] dark:text-zinc-400"
+                          title={proforma.clientProject.proyecto}
+                        >
+                          {proforma.clientProject.proyecto.trim()}
                         </span>
-                      ) : proforma.consecutivo > 0 ? (
-                        <span className="text-zinc-900 dark:text-zinc-100">
-                          Nº {proforma.consecutivo}
-                        </span>
-                      ) : (
-                        <span className="text-zinc-500 dark:text-zinc-400">
-                          Sin número
-                        </span>
-                      )}
-                    </td>
-                    <td
-                      className="max-w-[230px] truncate px-3.5 py-2 font-medium"
-                      title={
-                        isProformaConfirmed
-                          ? proforma.clientProject.cliente || 'Sin definir'
-                          : 'Sin proforma confirmada'
+                      </>
+                    )}
+                    <span className="text-[#E5E7EB] dark:text-zinc-700" aria-hidden="true">|</span>
+                    <span className="text-[#5F6368] tabular-nums whitespace-nowrap dark:text-zinc-400">
+                      {proforma.items.length} ítems
+                    </span>
+                    <span className="font-semibold text-[#171717] tabular-nums whitespace-nowrap dark:text-zinc-100">
+                      {formatMoney(totals.total, proforma.clientProject.moneda)}
+                    </span>
+                    {proforma.consecutivo > 0 && (
+                      <label
+                        className="inline-flex items-center gap-1.5 text-[11px] text-[#5F6368] cursor-pointer select-none whitespace-nowrap dark:text-zinc-400"
+                        title="Aplica únicamente a esta proforma durante la sesión actual. Si se marca, Guardar sobrescribe directamente en el Sheet sin volver a preguntar."
+                      >
+                        <input
+                          type="checkbox"
+                          checked={isSessionAutoOverwriteEnabled}
+                          onChange={(e) =>
+                            handleToggleSessionAutoOverwrite(e.target.checked)
+                          }
+                          className="h-3.5 w-3.5 rounded border-[#E5E7EB] accent-[#3F4D36] cursor-pointer"
+                        />
+                        <span>Sobrescribir auto</span>
+                      </label>
+                    )}
+                  </>
+                )}
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                {!isProformaConfirmed && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowCreateOrLoadModal(true);
+                      if (cloudConfig.webhookUrl.trim()) {
+                        void handleSyncHistoryFromSheet(true);
                       }
-                    >
-                      {!isProformaConfirmed ? (
-                        <span className="text-orange-800 dark:text-orange-300">
-                          Selecciona, crea o importa una proforma
-                        </span>
-                      ) : (
-                        proforma.clientProject.cliente.trim() || (
-                          <span className="text-zinc-400 dark:text-zinc-500">
-                            Sin definir
-                          </span>
-                        )
-                      )}
-                    </td>
-                    <td
-                      className="max-w-[230px] truncate px-3.5 py-2 font-medium"
-                      title={
-                        isProformaConfirmed
-                          ? proforma.clientProject.proyecto || 'Sin definir'
-                          : '—'
-                      }
-                    >
-                      {!isProformaConfirmed ? (
-                        <span className="text-red-500 dark:text-red-400">—</span>
-                      ) : (
-                        proforma.clientProject.proyecto.trim() || (
-                          <span className="text-zinc-400 dark:text-zinc-500">
-                            Sin definir
-                          </span>
-                        )
-                      )}
-                    </td>
-                    <td className="px-3.5 py-2 text-center font-mono font-semibold tabular-nums whitespace-nowrap">
-                      {!isProformaConfirmed ? (
-                        <span className="text-red-700 dark:text-red-300">0</span>
-                      ) : (
-                        proforma.items.length
-                      )}
-                    </td>
-                    <td
-                      className={`px-3.5 py-2 text-right font-mono font-semibold tabular-nums whitespace-nowrap ${
-                        !isProformaConfirmed
-                          ? 'text-red-700 dark:text-red-300'
-                          : totals.total <= 0
-                            ? 'text-amber-700 dark:text-amber-400'
-                            : 'text-[#8C5A32] dark:text-[#D59B69]'
-                      }`}
-                    >
-                      {!isProformaConfirmed
-                        ? '—'
-                        : formatMoney(totals.total, proforma.clientProject.moneda)}
-                    </td>
-                    <td className="px-3.5 py-1.5 text-right whitespace-nowrap">
-                      <div className="inline-flex items-center justify-end gap-2">
-                        {!isProformaConfirmed && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setShowCreateOrLoadModal(true);
-                              if (cloudConfig.webhookUrl.trim()) {
-                                void handleSyncHistoryFromSheet(true);
-                              }
-                            }}
-                            title="Crear una nueva cotización o cargar una proforma existente"
-                            className="inline-flex items-center gap-1.5 rounded-md bg-orange-600 px-3 py-1.5 text-[11px] font-semibold text-white shadow-xs transition-colors hover:bg-orange-700 whitespace-nowrap shrink-0 cursor-pointer dark:bg-orange-600 dark:hover:bg-orange-500"
-                          >
-                            <FilePlus2 className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>Crear o cargar una proforma</span>
-                          </button>
-                        )}
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-md bg-[#3F4D36] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#313C2A] whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <FilePlus2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Crear o cargar</span>
+                  </button>
+                )}
 
-                        <button
-                          type="button"
-                          onClick={() => void handleWorkingBarSave()}
-                          disabled={
-                            !isProformaConfirmed ||
-                            isSendingToSheet ||
-                            isClosingAndSaving
-                          }
-                          title={
-                            !isProformaConfirmed
-                              ? 'Selecciona, crea o importa una proforma antes de guardar'
-                              : isSessionAutoOverwriteEnabled
-                                ? `Guardar y sobrescribir directamente la Proforma ${formatProformaNumberLabel(proforma)} en el Sheet durante esta sesión`
-                                : `Guardar la Proforma ${formatProformaNumberLabel(proforma)} en el historial y en Google Sheets`
-                          }
-                          className="inline-flex items-center gap-1.5 rounded-md border border-emerald-600 bg-emerald-600 px-3 py-1.5 text-[11px] font-semibold text-white shadow-xs transition-colors hover:bg-emerald-700 whitespace-nowrap shrink-0 cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 dark:border-emerald-500 dark:bg-emerald-600 dark:hover:bg-emerald-500"
-                        >
-                          {isSendingToSheet && !isClosingAndSaving ? (
-                            <Loader2
-                              className="h-3.5 w-3.5 animate-spin"
-                              aria-hidden="true"
-                            />
-                          ) : (
-                            <Save className="h-3.5 w-3.5" aria-hidden="true" />
-                          )}
-                          <span>
-                            {isSendingToSheet && !isClosingAndSaving
-                              ? 'Guardando...'
-                              : 'Guardar'}
-                          </span>
-                        </button>
+                <button
+                  type="button"
+                  onClick={() => void handleWorkingBarSave()}
+                  disabled={
+                    !isProformaConfirmed ||
+                    isSendingToSheet ||
+                    isClosingAndSaving
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-md bg-[#3F4D36] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#313C2A] whitespace-nowrap shrink-0 cursor-pointer disabled:cursor-not-allowed disabled:opacity-45"
+                >
+                  {isSendingToSheet && !isClosingAndSaving ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Save className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                  <span>
+                    {isSendingToSheet && !isClosingAndSaving ? 'Guardando...' : 'Guardar'}
+                  </span>
+                </button>
 
-                        <button
-                          type="button"
-                          onClick={() => void handleDownloadPDF(true)}
-                          disabled={!isProformaConfirmed}
-                          title={
-                            isProformaConfirmed
-                              ? `Generar PDF de la Proforma ${formatProformaNumberLabel(proforma)}`
-                              : 'Selecciona, crea o importa una proforma antes de generar el PDF'
-                          }
-                          className="inline-flex items-center gap-1.5 rounded-md border border-black bg-black px-3 py-1.5 text-[11px] font-semibold text-white transition-colors hover:bg-zinc-800 whitespace-nowrap shrink-0 cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 dark:border-zinc-700"
-                        >
-                          <PdfIcon className="h-3.5 w-3.5 text-white" />
-                          <span>Generar PDF</span>
-                        </button>
+                <button
+                  type="button"
+                  onClick={() => void handleDownloadPDF(true)}
+                  disabled={!isProformaConfirmed}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-xs font-medium text-[#171717] transition-colors hover:bg-[#F3F4F6] whitespace-nowrap shrink-0 cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
+                >
+                  <PdfIcon className="h-3.5 w-3.5" />
+                  <span>PDF</span>
+                </button>
 
-                        <button
-                          type="button"
-                          onClick={handleRequestCloseQuote}
-                          disabled={!isProformaConfirmed || isSendingToSheet}
-                          title={
-                            isProformaConfirmed
-                              ? `Cerrar la Proforma ${formatProformaNumberLabel(proforma)} actual`
-                              : 'No hay ninguna cotización activa para cerrar'
-                          }
-                          className="inline-flex items-center gap-1.5 rounded-md border border-red-300 bg-red-50 px-2.5 py-1.5 text-[11px] font-semibold text-red-700 transition-colors hover:bg-red-100 whitespace-nowrap shrink-0 cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 dark:border-red-800/80 dark:bg-red-950/50 dark:text-red-300 dark:hover:bg-red-900/60"
-                        >
-                          <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>Cerrar cotización</span>
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
+                <button
+                  type="button"
+                  onClick={handleRequestCloseQuote}
+                  disabled={!isProformaConfirmed || isSendingToSheet}
+                  title={isProformaConfirmed ? `Cerrar ${formatProformaNumberLabel(proforma)}` : 'No hay cotización activa'}
+                  className="inline-flex items-center gap-1 rounded-md border border-[#B42318]/30 bg-white px-2.5 py-1.5 text-xs font-medium text-[#B42318] transition-colors hover:bg-red-50 whitespace-nowrap shrink-0 cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 dark:border-red-800/80 dark:bg-zinc-900 dark:text-red-300 dark:hover:bg-red-950/40"
+                >
+                  <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Cerrar</span>
+                </button>
+              </div>
             </div>
           </section>
         )}
@@ -7014,11 +6899,11 @@ export default function App() {
               activeLinesWarning.proformaId === proforma.id && (
                 <div
                   role="alert"
-                  className="no-print mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950 dark:border-amber-700/80 dark:bg-amber-950/70 dark:text-amber-100"
+                  className="no-print mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#E5E7EB] bg-[#F3F4F6] px-4 py-3 text-xs text-[#171717] dark:border-zinc-700 dark:bg-zinc-800/80 dark:text-gray-100"
                 >
                   <div className="flex items-start gap-2">
                     <AlertTriangle
-                      className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300"
+                      className="mt-0.5 h-4 w-4 shrink-0 text-[#5F6368] dark:text-gray-300"
                       aria-hidden="true"
                     />
                     <span>{activeLinesWarning.message}</span>
@@ -7033,7 +6918,7 @@ export default function App() {
                             bypassCache: true,
                           })
                         }
-                        className="inline-flex items-center gap-1.5 rounded-md border border-amber-400 bg-white px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-50 cursor-pointer dark:border-amber-600 dark:bg-amber-900/50 dark:text-amber-100"
+                        className="inline-flex items-center gap-1.5 rounded-md border border-amber-400 bg-white px-3 py-1.5 text-xs font-semibold text-[#171717] hover:bg-[#F3F4F6] disabled:opacity-50 cursor-pointer dark:border-amber-600 dark:bg-amber-900/50 dark:text-gray-100"
                       >
                         <RefreshCw
                           className={`h-3.5 w-3.5 ${
@@ -7048,7 +6933,7 @@ export default function App() {
                       type="button"
                       onClick={() => setActiveLinesWarning(null)}
                       aria-label="Cerrar aviso"
-                      className="rounded p-1 text-amber-800 hover:bg-amber-200/60 cursor-pointer dark:text-amber-200"
+                      className="rounded p-1 text-[#171717] hover:bg-amber-200/60 cursor-pointer dark:text-gray-200"
                     >
                       <X className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
@@ -7199,7 +7084,7 @@ export default function App() {
                         );
                         try {
                           window.localStorage.setItem(
-                            'olmo_split_editor_pct_v1',
+'olmo_split_editor_pct_v1',
                             String(next)
                           );
                         } catch {
@@ -7216,15 +7101,15 @@ export default function App() {
                   <div
                     className={`h-full w-0.5 rounded-full transition-colors ${
                       isDraggingSplit
-                        ? 'bg-[#8C5A32] dark:bg-amber-400'
-                        : 'bg-[#E5E4DF] group-hover:bg-[#8C5A32]/70 dark:bg-zinc-800 dark:group-hover:bg-amber-400/70'
+                        ? 'bg-[#3F4D36] dark:bg-amber-400'
+                        : 'bg-[#E5E7EB] group-hover:bg-[#3F4D36]/70 dark:bg-zinc-800 dark:group-hover:bg-amber-400/70'
                     }`}
                   />
                   <div
                     className={`absolute flex h-10 w-3.5 items-center justify-center rounded-full border shadow-xs transition-colors ${
                       isDraggingSplit
-                        ? 'border-[#8C5A32] bg-[#8C5A32] text-white dark:border-amber-400 dark:bg-amber-500 dark:text-zinc-950'
-                        : 'border-[#DCDAD3] bg-white text-zinc-400 group-hover:border-[#8C5A32] group-hover:text-[#8C5A32] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-500 dark:group-hover:border-amber-400 dark:group-hover:text-amber-400'
+                        ? 'border-[#3F4D36] bg-[#3F4D36] text-white dark:border-amber-400 dark:bg-amber-500 dark:text-zinc-950'
+                        : 'border-[#E5E7EB] bg-white text-zinc-400 group-hover:border-[#3F4D36] group-hover:text-[#3F4D36] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-500 dark:group-hover:border-amber-400 dark:group-hover:text-amber-400'
                     }`}
                   >
                     <GripVertical className="h-3.5 w-3.5" aria-hidden="true" />
@@ -7562,8 +7447,8 @@ export default function App() {
                 const tracedFresh = applyProformaTraceability(
                   fresh,
                   activeActorNameRef.current,
-                  'crear',
-                  `Importado desde ${sourceLabel} (${items.length} línea(s))`,
+'crear',
+`Importado desde ${sourceLabel} (${items.length} línea(s))`,
                   activeAuthSessionRef.current?.email
                 );
                 setActiveLinesWarning(null);
@@ -7578,7 +7463,7 @@ export default function App() {
                 setProformasNavContext(true);
                 setActiveSection('editor');
                 showToast(
-                  `${items.length} línea(s) enviadas a un borrador nuevo de Proformas desde ${sourceLabel}.`
+`${items.length} línea(s) enviadas a un borrador nuevo de Proformas desde ${sourceLabel}.`
                 );
               }}
               onSendCostoModulacionToProforma={(
@@ -7602,7 +7487,7 @@ export default function App() {
                       descParts.push(`Incluye: ${it.componentesResumen}`);
                     }
                     descParts.push(
-                      `Línea: ${it.linea} · Vigencia: ${it.vigencia} · Físico: ${it.pesoTotalKg.toFixed(2)} kg / ${it.volumenTotalM3.toFixed(3)} m³ / ${it.bultosTotal.toFixed(0)} bultos`
+`Línea: ${it.linea} · Vigencia: ${it.vigencia} · Físico: ${it.pesoTotalKg.toFixed(2)} kg / ${it.volumenTotalM3.toFixed(3)} m³ / ${it.bultosTotal.toFixed(0)} bultos`
                     );
                     const totalLine =
                       Math.round(it.precioUnitario * it.cantidad * 100) / 100;
@@ -7638,8 +7523,8 @@ export default function App() {
                   const tracedFresh = applyProformaTraceability(
                     fresh,
                     activeActorNameRef.current,
-                    'crear',
-                    `Importado desde Costo Modulación (${quotedItems.length} módulo(s))`,
+'crear',
+`Importado desde Costo Modulación (${quotedItems.length} módulo(s))`,
                     activeAuthSessionRef.current?.email
                   );
 
@@ -7655,7 +7540,7 @@ export default function App() {
                   setActiveSection('editor');
                   setEditorTab('productos');
                   showToast(
-                    `Proforma Nº ${nextNum} creada con ${quotedItems.length} módulo(s) de Costo Modulación.`
+`Proforma Nº ${nextNum} creada con ${quotedItems.length} módulo(s) de Costo Modulación.`
                   );
                 })();
               }}
@@ -7671,9 +7556,9 @@ export default function App() {
           aria-labelledby="new-quote-dialog-title"
           className="no-print fixed inset-0 z-[120] flex items-center justify-center bg-zinc-900/45 p-4 backdrop-blur-[1px] dark:bg-black/70"
         >
-          <div className="w-full max-w-md rounded-xl border border-[#E5E4DF] bg-white p-5 shadow-xl dark:border-zinc-700 dark:bg-zinc-900">
+          <div className="w-full max-w-md rounded-xl border border-[#E5E7EB] bg-white p-5 shadow-xl dark:border-zinc-700 dark:bg-zinc-900">
             <div className="flex items-start gap-3">
-              <div className="rounded-md bg-amber-50 p-2 text-amber-700 dark:bg-amber-950/70 dark:text-amber-300">
+              <div className="rounded-md bg-[#F3F4F6] p-2 text-[#5F6368] dark:bg-zinc-800/80 dark:text-gray-300">
                 <AlertTriangle className="h-5 w-5" aria-hidden="true" />
               </div>
               <div className="flex-1">
@@ -7693,14 +7578,14 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setShowNewQuoteConfirm(false)}
-                className="rounded-md border border-[#DCDAD3] bg-white px-3 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 cursor-pointer dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
+                className="rounded-md border border-[#E5E7EB] bg-white px-3 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 cursor-pointer dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
               >
                 Cancelar
               </button>
               <button
                 type="button"
                 onClick={handleSaveAndStartNewProforma}
-                className="inline-flex items-center gap-1.5 rounded-md border border-[#DCDAD3] bg-[#FAF9F6] px-3 py-1.5 text-xs font-semibold text-zinc-900 hover:bg-zinc-100 cursor-pointer dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700"
+                className="inline-flex items-center gap-1.5 rounded-md border border-[#E5E7EB] bg-[#F3F4F6] px-3 py-1.5 text-xs font-semibold text-zinc-900 hover:bg-zinc-100 cursor-pointer dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700"
               >
                 <Save className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Guardar y crear nueva</span>
@@ -7724,9 +7609,9 @@ export default function App() {
           aria-labelledby="load-draft-dialog-title"
           className="no-print fixed inset-0 z-[120] flex items-center justify-center bg-zinc-900/45 p-4 backdrop-blur-[1px] dark:bg-black/70"
         >
-          <div className="w-full max-w-md rounded-xl border border-[#E5E4DF] bg-white p-5 shadow-xl dark:border-zinc-700 dark:bg-zinc-900">
+          <div className="w-full max-w-md rounded-xl border border-[#E5E7EB] bg-white p-5 shadow-xl dark:border-zinc-700 dark:bg-zinc-900">
             <div className="flex items-start gap-3">
-              <div className="rounded-md bg-[#FAF6F1] p-2 text-[#8C5A32] dark:bg-zinc-800 dark:text-[#D59B69]">
+              <div className="rounded-md bg-[#F3F4F6] p-2 text-[#3F4D36] dark:bg-zinc-800 dark:text-[#9AB089]">
                 <FileJson className="h-5 w-5" aria-hidden="true" />
               </div>
               <div className="flex-1">
@@ -7749,7 +7634,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setPendingLoadDraft(null)}
-                className="rounded-md border border-[#DCDAD3] bg-white px-3 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 cursor-pointer dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
+                className="rounded-md border border-[#E5E7EB] bg-white px-3 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 cursor-pointer dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
               >
                 Cancelar
               </button>
@@ -7757,7 +7642,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => void handleSaveCurrentAndLoadPendingDraft()}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-[#DCDAD3] bg-[#FAF9F6] px-3 py-1.5 text-xs font-semibold text-zinc-900 hover:bg-zinc-100 cursor-pointer dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700"
+                  className="inline-flex items-center gap-1.5 rounded-md border border-[#E5E7EB] bg-[#F3F4F6] px-3 py-1.5 text-xs font-semibold text-zinc-900 hover:bg-zinc-100 cursor-pointer dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700"
                 >
                   <Save className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Guardar actual y cargar</span>
@@ -7783,9 +7668,9 @@ export default function App() {
           aria-labelledby="send-sheet-dialog-title"
           className="no-print fixed inset-0 z-[120] flex items-center justify-center bg-zinc-900/45 p-4 backdrop-blur-[1px] dark:bg-black/70"
         >
-          <div className="w-full max-w-md rounded-xl border border-[#E5E4DF] bg-white p-5 shadow-xl dark:border-zinc-700 dark:bg-zinc-900">
+          <div className="w-full max-w-md rounded-xl border border-[#E5E7EB] bg-white p-5 shadow-xl dark:border-zinc-700 dark:bg-zinc-900">
             <div className="flex items-start gap-3">
-              <div className="rounded-md bg-[#FAF6F1] p-2 text-[#8C5A32] dark:bg-zinc-800 dark:text-[#D59B69]">
+              <div className="rounded-md bg-[#F3F4F6] p-2 text-[#3F4D36] dark:bg-zinc-800 dark:text-[#9AB089]">
                 <CloudUpload className="h-5 w-5" aria-hidden="true" />
               </div>
               <div className="flex-1">
@@ -7803,12 +7688,12 @@ export default function App() {
                   de tu Google Sheet conectado.
                 </p>
 
-                <div className="mt-3 space-y-1 rounded-md border border-[#E5E4DF] bg-[#FAF9F6] p-3 text-xs dark:border-zinc-800 dark:bg-zinc-800/60">
+                <div className="mt-3 space-y-1 rounded-md border border-[#E5E7EB] bg-[#F3F4F6] p-3 text-xs dark:border-zinc-800 dark:bg-zinc-800/60">
                   <div>
                     <span className="font-semibold text-zinc-600 dark:text-zinc-400">
                       Consecutivo:{' '}
                     </span>
-                    <span className="font-mono font-semibold text-zinc-900 dark:text-zinc-100">
+                    <span className="font-semibold text-zinc-900 dark:text-zinc-100">
                       {formatProformaNumberLabel(proforma)}
                     </span>
                   </div>
@@ -7832,7 +7717,7 @@ export default function App() {
                     <span className="font-semibold text-zinc-600 dark:text-zinc-400">
                       Total:{' '}
                     </span>
-                    <span className="font-mono font-semibold text-[#8C5A32] dark:text-[#D59B69]">
+                    <span className="font-semibold text-[#3F4D36] dark:text-[#9AB089]">
                       {formatMoney(totals.total, proforma.clientProject.moneda)}
                     </span>
                   </div>
@@ -7844,7 +7729,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setShowSendToSheetConfirm(false)}
-                className="rounded-md border border-[#DCDAD3] bg-white px-3 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 cursor-pointer dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
+                className="rounded-md border border-[#E5E7EB] bg-white px-3 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 cursor-pointer dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
               >
                 Cancelar
               </button>
@@ -7868,9 +7753,9 @@ export default function App() {
           aria-labelledby="create-or-load-dialog-title"
           className="no-print fixed inset-0 z-[120] flex items-center justify-center bg-zinc-900/45 p-4 backdrop-blur-[1px] dark:bg-black/70"
         >
-          <div className="w-full max-w-md rounded-xl border border-[#E5E4DF] bg-white p-5 shadow-xl dark:border-zinc-700 dark:bg-zinc-900">
+          <div className="w-full max-w-md rounded-xl border border-[#E5E7EB] bg-white p-5 shadow-xl dark:border-zinc-700 dark:bg-zinc-900">
             <div className="flex items-start gap-3">
-              <div className="rounded-md bg-[#FAF6F1] p-2 text-[#8C5A32] dark:bg-zinc-800 dark:text-[#D59B69]">
+              <div className="rounded-md bg-[#F3F4F6] p-2 text-[#3F4D36] dark:bg-zinc-800 dark:text-[#9AB089]">
                 <FilePlus2 className="h-5 w-5" aria-hidden="true" />
               </div>
               <div className="flex-1">
@@ -7893,13 +7778,13 @@ export default function App() {
                   setShowCreateOrLoadModal(false);
                   handleRequestNewProforma();
                 }}
-                className="flex w-full items-center justify-between rounded-lg border border-[#DCDAD3] bg-[#FAF9F6] px-3.5 py-2.5 text-left text-xs font-semibold text-zinc-900 transition-colors hover:bg-zinc-100 cursor-pointer dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700"
+                className="flex w-full items-center justify-between rounded-lg border border-[#E5E7EB] bg-[#F3F4F6] px-3.5 py-2.5 text-left text-xs font-semibold text-zinc-900 transition-colors hover:bg-zinc-100 cursor-pointer dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700"
               >
                 <span className="inline-flex items-center gap-2">
-                  <FilePlus2 className="h-4 w-4 text-[#8C5A32] dark:text-[#D59B69]" aria-hidden="true" />
+                  <FilePlus2 className="h-4 w-4 text-[#3F4D36] dark:text-[#9AB089]" aria-hidden="true" />
                   <span>Crear nueva cotización</span>
                 </span>
-                <span className="font-mono text-[11px] font-semibold text-[#8C5A32] dark:text-[#D59B69]">
+                <span className="text-[11px] font-semibold text-[#3F4D36] dark:text-[#9AB089]">
                   Nº {nextConsecutivo}
                 </span>
               </button>
@@ -7910,7 +7795,7 @@ export default function App() {
                   setShowCreateOrLoadModal(false);
                   handleOpenImportFromSheetModal();
                 }}
-                className="flex w-full items-center justify-between rounded-lg border border-[#DCDAD3] bg-white px-3.5 py-2.5 text-left text-xs font-semibold text-zinc-800 transition-colors hover:bg-zinc-50 cursor-pointer dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                className="flex w-full items-center justify-between rounded-lg border border-[#E5E7EB] bg-white px-3.5 py-2.5 text-left text-xs font-semibold text-zinc-800 transition-colors hover:bg-zinc-50 cursor-pointer dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
               >
                 <span className="inline-flex items-center gap-2">
                   <CloudUpload className="h-4 w-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
@@ -7923,7 +7808,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setShowCreateOrLoadModal(false)}
-                className="rounded-md border border-[#DCDAD3] bg-white px-3.5 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 cursor-pointer dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
+                className="rounded-md border border-[#E5E7EB] bg-white px-3.5 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 cursor-pointer dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
               >
                 Cancelar
               </button>
@@ -7939,9 +7824,9 @@ export default function App() {
           aria-labelledby="close-quote-dialog-title"
           className="no-print fixed inset-0 z-[120] flex items-center justify-center bg-zinc-900/45 p-4 backdrop-blur-[1px] dark:bg-black/70"
         >
-          <div className="w-full max-w-lg rounded-xl border border-[#E5E4DF] bg-white p-5 shadow-xl dark:border-zinc-700 dark:bg-zinc-900">
+          <div className="w-full max-w-lg rounded-xl border border-[#E5E7EB] bg-white p-5 shadow-xl dark:border-zinc-700 dark:bg-zinc-900">
             <div className="flex items-start gap-3">
-              <div className="rounded-md bg-amber-50 p-2 text-amber-700 dark:bg-amber-950/70 dark:text-amber-300">
+              <div className="rounded-md bg-[#F3F4F6] p-2 text-[#5F6368] dark:bg-zinc-800/80 dark:text-gray-300">
                 <AlertTriangle className="h-5 w-5" aria-hidden="true" />
               </div>
               <div className="flex-1">
@@ -7965,7 +7850,7 @@ export default function App() {
                 </div>
                 <p className="mt-1.5 text-xs leading-relaxed text-zinc-600 dark:text-zinc-300">
                   La Proforma{' '}
-                  <strong className="font-mono text-zinc-900 dark:text-zinc-100">
+                  <strong className="text-zinc-900 dark:text-zinc-100">
                     {formatProformaNumberLabel(proforma)}
                   </strong>{' '}
                   tiene cambios recientes que aún no se han guardado en el Sheet
@@ -7973,12 +7858,12 @@ export default function App() {
                   quedará amparada a lo último guardado en el Sheet.
                 </p>
 
-                <div className="mt-3 space-y-1 rounded-md border border-[#E5E4DF] bg-[#FAF9F6] p-3 text-xs dark:border-zinc-800 dark:bg-zinc-800/60">
+                <div className="mt-3 space-y-1 rounded-md border border-[#E5E7EB] bg-[#F3F4F6] p-3 text-xs dark:border-zinc-800 dark:bg-zinc-800/60">
                   <div>
                     <span className="font-semibold text-zinc-600 dark:text-zinc-400">
                       Consecutivo:{' '}
                     </span>
-                    <span className="font-mono font-semibold text-zinc-900 dark:text-zinc-100">
+                    <span className="font-semibold text-zinc-900 dark:text-zinc-100">
                       {formatProformaNumberLabel(proforma)}
                     </span>
                   </div>
@@ -8002,7 +7887,7 @@ export default function App() {
                     <span className="font-semibold text-zinc-600 dark:text-zinc-400">
                       Total:{' '}
                     </span>
-                    <span className="font-mono font-semibold text-[#8C5A32] dark:text-[#D59B69]">
+                    <span className="font-semibold text-[#3F4D36] dark:text-[#9AB089]">
                       {formatMoney(totals.total, proforma.clientProject.moneda)}
                     </span>
                   </div>
@@ -8191,14 +8076,14 @@ export default function App() {
             className="no-print fixed inset-0 z-[120] flex items-center justify-center bg-zinc-900/50 p-4 backdrop-blur-[1px] dark:bg-black/75"
           >
             <div
-              className={`flex max-h-[92vh] w-full flex-col overflow-hidden rounded-xl border border-amber-300 bg-white shadow-2xl transition-all duration-150 dark:border-amber-800/80 dark:bg-zinc-900 ${
+              className={`flex max-h-[92vh] w-full flex-col overflow-hidden rounded-xl border border-[#E5E7EB] bg-white shadow-2xl transition-all duration-150 dark:border-zinc-700 dark:bg-zinc-900 ${
                 overwriteModalTab === 'previews' ? 'max-w-6xl' : 'max-w-2xl'
               }`}
             >
               {/* Encabezado y pestañas internas */}
-              <div className="border-b border-[#E5E4DF] px-5 pt-5 pb-3 dark:border-zinc-800">
+              <div className="border-b border-[#E5E7EB] px-5 pt-5 pb-3 dark:border-zinc-800">
                 <div className="flex items-start gap-3">
-                  <div className="rounded-md bg-amber-100 p-2 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300">
+                  <div className="rounded-md bg-[#F3F4F6] p-2 text-[#171717] dark:bg-zinc-800/80 dark:text-gray-300">
                     <AlertTriangle className="h-5 w-5" aria-hidden="true" />
                   </div>
                   <div className="min-w-0 flex-1">
@@ -8210,7 +8095,7 @@ export default function App() {
                     </h2>
                     <p className="mt-1 text-xs leading-relaxed text-zinc-600 dark:text-zinc-300">
                       Ya existe una fila para la proforma{' '}
-                      <strong className="font-mono text-zinc-900 dark:text-zinc-100">
+                      <strong className="text-zinc-900 dark:text-zinc-100">
                         {formatProformaNumberLabel(proforma)}
                       </strong>{' '}
                       en la pestaña{' '}
@@ -8225,7 +8110,7 @@ export default function App() {
                 <div
                   role="tablist"
                   aria-label="Modo de comparación de proforma"
-                  className="mt-4 inline-flex items-center rounded-lg border border-[#DCDAD3] bg-[#FAF9F6] p-0.5 dark:border-zinc-700 dark:bg-zinc-800"
+                  className="mt-4 inline-flex items-center rounded-lg border border-[#E5E7EB] bg-[#F3F4F6] p-0.5 dark:border-zinc-700 dark:bg-zinc-800"
                 >
                   <button
                     type="button"
@@ -8259,36 +8144,36 @@ export default function App() {
               {/* Contenido desplazable según pestaña activa */}
               <div className="flex-1 overflow-y-auto px-5 py-4">
                 {overwriteModalTab === 'table' ? (
-                  <div className="overflow-hidden rounded-lg border border-[#E5E4DF] dark:border-zinc-800">
+                  <div className="overflow-hidden rounded-lg border border-[#E5E7EB] dark:border-zinc-800">
                     <table className="w-full border-collapse text-left text-xs">
                       <thead>
-                        <tr className="border-b border-[#E5E4DF] bg-[#FAF9F6] text-[11px] font-semibold uppercase tracking-wide text-zinc-600 dark:border-zinc-800 dark:bg-zinc-800/70 dark:text-zinc-300">
+                        <tr className="border-b border-[#E5E7EB] bg-[#F3F4F6] text-[11px] font-semibold uppercase tracking-wide text-zinc-600 dark:border-zinc-800 dark:bg-zinc-800/70 dark:text-zinc-300">
                           <th className="w-[165px] px-3 py-2">Campo</th>
                           <th className="px-3 py-2">Versión actual en Sheet</th>
                           <th className="px-3 py-2">Nueva versión</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-[#EFECE6] dark:divide-zinc-800">
+                      <tbody className="divide-y divide-[#E5E7EB] dark:divide-zinc-800">
                         {comparisonRows.map((row) => (
                           <tr
                             key={row.label}
                             className={
                               row.changed
-                                ? 'bg-amber-50/55 dark:bg-amber-950/20'
+                                ? 'bg-[#F3F4F6] dark:bg-zinc-800/80'
                                 : 'bg-white dark:bg-zinc-900'
                             }
                           >
                             <td className="px-3 py-2 font-semibold text-zinc-700 dark:text-zinc-300">
                               <span>{row.label}</span>
                               {row.changed && (
-                                <span className="ml-1.5 inline-block rounded bg-amber-100 px-1 py-0.5 text-[9.5px] font-bold uppercase text-amber-800 dark:bg-amber-900/60 dark:text-amber-200">
+                                <span className="ml-1.5 inline-block rounded bg-[#F3F4F6] px-1 py-0.5 text-[9.5px] font-bold uppercase text-[#171717] dark:bg-amber-900/60 dark:text-gray-200">
                                   Cambia
                                 </span>
                               )}
                             </td>
                             <td
                               className={`px-3 py-2 text-zinc-600 dark:text-zinc-400 ${
-                                row.highlightTotal ? 'font-mono font-semibold' : ''
+                                row.highlightTotal ? 'font-semibold' : ''
                               }`}
                             >
                               {row.currentVal}
@@ -8296,7 +8181,7 @@ export default function App() {
                             <td
                               className={`px-3 py-2 font-medium text-zinc-900 dark:text-zinc-100 ${
                                 row.highlightTotal
-                                  ? 'font-mono font-bold text-[#8C5A32] dark:text-[#D59B69]'
+                                  ? 'font-bold text-[#3F4D36] dark:text-[#9AB089]'
                                   : ''
                               }`}
                             >
@@ -8309,8 +8194,8 @@ export default function App() {
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-                    <div className="flex flex-col overflow-hidden rounded-lg border border-[#E5E4DF] bg-[#F5F4EF] dark:border-zinc-700 dark:bg-zinc-950">
-                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E4DF] bg-[#FAF9F6] px-3.5 py-2 dark:border-zinc-800 dark:bg-zinc-900">
+                    <div className="flex flex-col overflow-hidden rounded-lg border border-[#E5E7EB] bg-[#F5F4EF] dark:border-zinc-700 dark:bg-zinc-950">
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E7EB] bg-[#F3F4F6] px-3.5 py-2 dark:border-zinc-800 dark:bg-zinc-900">
                         <div className="min-w-0 flex-1">
                           <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
                             Versión actual en Sheet (PROFORMAS)
@@ -8357,13 +8242,13 @@ export default function App() {
                       </CtrlWheelZoomBox>
                     </div>
 
-                    <div className="flex flex-col overflow-hidden rounded-lg border border-amber-300 bg-[#F5F4EF] dark:border-amber-800/80 dark:bg-zinc-950">
-                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-200 bg-amber-50/80 px-3.5 py-2 dark:border-amber-900/60 dark:bg-amber-950/40">
+                    <div className="flex flex-col overflow-hidden rounded-lg border border-[#E5E7EB] bg-[#F5F4EF] dark:border-zinc-700 dark:bg-zinc-950">
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E7EB] bg-[#F3F4F6] px-3.5 py-2 dark:border-amber-900/60 dark:bg-zinc-800/80">
                         <div className="min-w-0 flex-1">
                           <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
                             Nueva versión (a sobrescribir)
                           </div>
-                          <div className="truncate text-[11px] text-amber-900 dark:text-amber-300">
+                          <div className="truncate text-[11px] text-[#171717] dark:text-gray-300">
                             {formatProformaNumberLabel(proforma)} · {newCliente} ·{' '}
                             {newTotalStr}
                           </div>
@@ -8406,7 +8291,7 @@ export default function App() {
               </div>
 
               {/* Pie fijo con acciones siempre visibles y operativas */}
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E5E4DF] bg-white px-5 py-3.5 dark:border-zinc-800 dark:bg-zinc-900">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E5E7EB] bg-white px-5 py-3.5 dark:border-zinc-800 dark:bg-zinc-900">
                 {proforma.consecutivo > 0 ? (
                   <label className="inline-flex items-center gap-2 text-xs font-medium text-zinc-700 cursor-pointer select-none dark:text-zinc-200">
                     <input
@@ -8415,7 +8300,7 @@ export default function App() {
                       onChange={(e) =>
                         handleToggleSessionAutoOverwrite(e.target.checked)
                       }
-                      className="h-3.5 w-3.5 rounded border-zinc-300 text-[#8C5A32] accent-[#8C5A32] cursor-pointer dark:border-zinc-600"
+                      className="h-3.5 w-3.5 rounded border-zinc-300 text-[#3F4D36] accent-[#3F4D36] cursor-pointer dark:border-zinc-600"
                     />
                     <span>
                       Sobrescribir proforma #{proforma.consecutivo} automáticamente en esta sesión
@@ -8430,7 +8315,7 @@ export default function App() {
                     type="button"
                     disabled={isSendingToSheet || isClosingAndSaving}
                     onClick={() => setOverwriteSheetConfirm(null)}
-                    className="rounded-md border border-[#DCDAD3] bg-white px-3.5 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-45 cursor-pointer dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
+                    className="rounded-md border border-[#E5E7EB] bg-white px-3.5 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-45 cursor-pointer dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
                   >
                     Cancelar
                   </button>
@@ -8481,7 +8366,7 @@ export default function App() {
                 </h2>
                 <p className="mt-1.5 text-xs leading-relaxed text-zinc-600 dark:text-zinc-300">
                   Se eliminará la Proforma{' '}
-                  <strong className="font-mono text-zinc-900 dark:text-zinc-100">
+                  <strong className="text-zinc-900 dark:text-zinc-100">
                     {formatProformaNumberLabel(pendingDeleteProforma)}
                   </strong>{' '}
                   ({pendingDeleteProforma.data.clientProject.cliente || 'Cliente sin definir'}) del historial local y de la pestaña{' '}
@@ -8498,7 +8383,7 @@ export default function App() {
                 type="button"
                 disabled={isDeletingProforma}
                 onClick={() => setPendingDeleteProforma(null)}
-                className="rounded-md border border-[#DCDAD3] bg-white px-3.5 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-50 cursor-pointer dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
+                className="rounded-md border border-[#E5E7EB] bg-white px-3.5 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-50 cursor-pointer dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
               >
                 Cancelar
               </button>

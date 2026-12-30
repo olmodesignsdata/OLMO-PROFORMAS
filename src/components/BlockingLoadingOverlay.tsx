@@ -85,7 +85,7 @@ export function BlockingLoadingOverlay({
             opacity: 1;
           }
         }
-      `}</style>
+`}</style>
 
       <div className="flex max-w-sm flex-col items-center gap-4 text-center">
         <div className="olmo-k-wrap">
@@ -105,12 +105,12 @@ export function BlockingLoadingOverlay({
               x2="208"
               y2="136"
               strokeWidth="1.5"
-              className="text-[#8C5A32]/60 dark:text-[#D59B69]/60 olmo-k-stroke olmo-k-d1"
+              className="text-[#3F4D36]/60 dark:text-[#9AB089]/60 olmo-k-stroke olmo-k-d1"
               pathLength="1"
             />
 
             {/* Soft architectural fill tint behind modules */}
-            <g className="olmo-k-fill fill-[#8C5A32]/[0.07] dark:fill-[#D59B69]/[0.12]" stroke="none">
+            <g className="olmo-k-fill fill-[#3F4D36]/[0.07] dark:fill-[#9AB089]/[0.12]" stroke="none">
               <rect x="20" y="20" width="46" height="114" rx="2" />
               <path d="M84 20 H126 V39 L142 56 H68 L84 39 Z" />
               <rect x="144" y="20" width="56" height="44" rx="2" />
@@ -122,7 +122,7 @@ export function BlockingLoadingOverlay({
             <g className="olmo-k-stroke olmo-k-d1">
               <rect x="20" y="20" width="46" height="114" rx="2" strokeWidth="2.4" pathLength="1" />
               <line x1="20" y1="126" x2="66" y2="126" strokeWidth="1.2" pathLength="1" />
-              <line x1="57" y1="62" x2="57" y2="86" strokeWidth="2.4" className="text-[#8C5A32] dark:text-[#D59B69]" pathLength="1" />
+              <line x1="57" y1="62" x2="57" y2="86" strokeWidth="2.4" className="text-[#3F4D36] dark:text-[#9AB089]" pathLength="1" />
             </g>
 
             {/* 2. Central range hood above */}
@@ -139,7 +139,7 @@ export function BlockingLoadingOverlay({
             <g className="olmo-k-stroke olmo-k-d3">
               <rect x="144" y="20" width="56" height="44" rx="2" strokeWidth="2.4" pathLength="1" />
               <line x1="172" y1="20" x2="172" y2="64" strokeWidth="1.3" pathLength="1" />
-              <line x1="166" y1="36" x2="166" y2="54" strokeWidth="2.2" className="text-[#8C5A32] dark:text-[#D59B69]" pathLength="1" />
+              <line x1="166" y1="36" x2="166" y2="54" strokeWidth="2.2" className="text-[#3F4D36] dark:text-[#9AB089]" pathLength="1" />
             </g>
 
             {/* Countertop line spanning lower modules */}
@@ -160,7 +160,7 @@ export function BlockingLoadingOverlay({
               {/* Oven window */}
               <rect x="78" y="108" width="54" height="19" rx="1.5" strokeWidth="1.7" pathLength="1" />
               {/* Oven handle */}
-              <line x1="86" y1="104.5" x2="124" y2="104.5" strokeWidth="1.8" className="text-[#8C5A32] dark:text-[#D59B69]" pathLength="1" />
+              <line x1="86" y1="104.5" x2="124" y2="104.5" strokeWidth="1.8" className="text-[#3F4D36] dark:text-[#9AB089]" pathLength="1" />
               {/* 3 control knobs */}
               <circle cx="92" cy="94" r="2.2" fill="currentColor" stroke="none" />
               <circle cx="105" cy="94" r="2.2" fill="currentColor" stroke="none" />
@@ -171,7 +171,7 @@ export function BlockingLoadingOverlay({
             <g className="olmo-k-stroke olmo-k-d5">
               <rect x="144" y="88" width="56" height="46" rx="1.5" strokeWidth="2.4" pathLength="1" />
               <line x1="172" y1="88" x2="172" y2="134" strokeWidth="1.3" pathLength="1" />
-              <line x1="166" y1="98" x2="166" y2="114" strokeWidth="2.2" className="text-[#8C5A32] dark:text-[#D59B69]" pathLength="1" />
+              <line x1="166" y1="98" x2="166" y2="114" strokeWidth="2.2" className="text-[#3F4D36] dark:text-[#9AB089]" pathLength="1" />
               <line x1="68" y1="126" x2="200" y2="126" strokeWidth="1.2" pathLength="1" />
             </g>
           </svg>

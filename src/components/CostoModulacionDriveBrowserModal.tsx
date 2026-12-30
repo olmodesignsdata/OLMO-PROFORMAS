@@ -102,7 +102,7 @@ function pickSiblingImageUrl(
     images[0];
   return (
     matched.thumbnailUrl ||
-    `https://drive.google.com/thumbnail?id=${matched.id}&sz=w800`
+`https://drive.google.com/thumbnail?id=${matched.id}&sz=w800`
   );
 }
 
@@ -243,7 +243,7 @@ export function CostoModulacionDriveBrowserModal({
           name: img.name,
           url:
             img.thumbnailUrl ||
-            `https://drive.google.com/thumbnail?id=${img.id}&sz=w800`,
+`https://drive.google.com/thumbnail?id=${img.id}&sz=w800`,
         }));
       const parsed = await parseDriveCostoModulacionFile({
         fileId: file.id,
@@ -270,19 +270,19 @@ export function CostoModulacionDriveBrowserModal({
       aria-labelledby="drive-browser-modal-title"
       className="fixed inset-0 z-[130] flex items-center justify-center bg-zinc-900/50 p-3 backdrop-blur-[1px] sm:p-5 dark:bg-black/70"
     >
-      <div className="flex max-h-[86vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[#DCDAD3] bg-white shadow-2xl dark:border-zinc-700 dark:bg-zinc-900">
+      <div className="flex max-h-[86vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-2xl dark:border-zinc-700 dark:bg-zinc-900">
         {/* Header */}
-        <div className="flex items-start justify-between gap-3 border-b border-[#E5E4DF] bg-[#FAF9F6] px-5 py-4 dark:border-zinc-800 dark:bg-zinc-900/80">
+        <div className="flex items-start justify-between gap-3 border-b border-[#E5E7EB] bg-[#F3F4F6] px-5 py-4 dark:border-zinc-800 dark:bg-zinc-900/80">
           <div className="min-w-0">
             <h2
               id="drive-browser-modal-title"
               className="flex items-center gap-2 font-display text-base font-bold text-zinc-900 dark:text-zinc-100"
             >
-              <FolderOpen className="h-4 w-4 text-[#8C5A32] dark:text-[#D59B69]" />
+              <FolderOpen className="h-4 w-4 text-[#3F4D36] dark:text-[#9AB089]" />
               <span>Importar desde Google Drive</span>
             </h2>
             <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
-              Navega <span className="font-mono">MODULACION</span> → líneas → subcarpetas para importar un archivo individual o toda una carpeta como familia en lote.
+              Navega <span className="">MODULACION</span> → líneas → subcarpetas para importar un archivo individual o toda una carpeta como familia en lote.
             </p>
           </div>
           <button
@@ -297,13 +297,13 @@ export function CostoModulacionDriveBrowserModal({
         </div>
 
         {/* Navigation toolbar */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#ECEAE3] bg-white px-5 py-2.5 dark:border-zinc-800 dark:bg-zinc-900">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E7EB] bg-white px-5 py-2.5 dark:border-zinc-800 dark:bg-zinc-900">
           <div className="flex min-w-0 items-center gap-2">
             <button
               type="button"
               disabled={!canGoBack || isLoadingFolder || isBusy}
               onClick={handleGoBack}
-              className="inline-flex items-center gap-1 rounded-lg border border-[#DCDAD3] bg-[#FAF9F6] px-2.5 py-1 text-xs font-semibold text-zinc-700 hover:bg-zinc-100 disabled:opacity-40 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
+              className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-[#F3F4F6] px-2.5 py-1 text-xs font-semibold text-zinc-700 hover:bg-zinc-100 disabled:opacity-40 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               <span>Atrás</span>
@@ -322,8 +322,8 @@ export function CostoModulacionDriveBrowserModal({
                       }}
                       className={
                         idx === history.length - 1
-                          ? 'font-mono font-bold text-zinc-900 dark:text-zinc-100'
-                          : 'font-mono text-zinc-500 hover:text-[#8C5A32] hover:underline cursor-pointer'
+                          ? 'font-bold text-zinc-900 dark:text-zinc-100'
+                          : 'text-zinc-500 hover:text-[#3F4D36] hover:underline cursor-pointer'
                       }
                     >
                       {crumb.name}
@@ -331,7 +331,7 @@ export function CostoModulacionDriveBrowserModal({
                   </span>
                 ))
               ) : (
-                <span className="font-mono text-zinc-500">
+                <span className="text-zinc-500">
                   {folderData?.folderName || 'Drive'}
                 </span>
               )}
@@ -366,7 +366,7 @@ export function CostoModulacionDriveBrowserModal({
               type="button"
               disabled={isLoadingFolder || isBusy}
               onClick={() => void loadFolder(folderData?.folderId || undefined, 'refresh')}
-              className="inline-flex items-center gap-1 rounded-lg border border-[#DCDAD3] bg-white px-2.5 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-100 disabled:opacity-40 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
+              className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-100 disabled:opacity-40 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${isLoadingFolder ? 'animate-spin' : ''}`} />
               <span>Actualizar</span>
@@ -388,11 +388,11 @@ export function CostoModulacionDriveBrowserModal({
 
           {isLoadingFolder ? (
             <div className="flex flex-col items-center justify-center gap-2 py-12 text-xs text-zinc-500">
-              <Loader2 className="h-5 w-5 animate-spin text-[#8C5A32]" />
+              <Loader2 className="h-5 w-5 animate-spin text-[#3F4D36]" />
               <span>Leyendo carpeta en Google Drive...</span>
             </div>
           ) : !folderData || (folderData.folders.length === 0 && folderData.files.length === 0) ? (
-            <div className="rounded-xl border border-dashed border-[#DCDAD3] px-4 py-12 text-center text-xs text-zinc-500 dark:border-zinc-700 dark:text-zinc-400">
+            <div className="rounded-xl border border-dashed border-[#E5E7EB] px-4 py-12 text-center text-xs text-zinc-500 dark:border-zinc-700 dark:text-zinc-400">
               No se encontraron subcarpetas ni archivos en esta ubicación.
             </div>
           ) : (
@@ -408,12 +408,12 @@ export function CostoModulacionDriveBrowserModal({
                       return (
                         <div
                           key={folder.id}
-                          className="flex flex-col gap-2.5 rounded-xl border border-[#E5E4DF] bg-[#FAF9F6] p-3 transition-colors hover:border-cyan-600/40 dark:border-zinc-800 dark:bg-zinc-800/50"
+                          className="flex flex-col gap-2.5 rounded-xl border border-[#E5E7EB] bg-[#F3F4F6] p-3 transition-colors hover:border-cyan-600/40 dark:border-zinc-800 dark:bg-zinc-800/50"
                         >
                           <div className="flex min-w-0 items-center gap-2.5">
-                            <Folder className="h-4 w-4 shrink-0 text-[#8C5A32] dark:text-[#D59B69]" />
+                            <Folder className="h-4 w-4 shrink-0 text-[#3F4D36] dark:text-[#9AB089]" />
                             <span
-                              className="truncate font-mono text-xs font-semibold text-zinc-800 dark:text-zinc-100"
+                              className="truncate text-xs font-semibold text-zinc-800 dark:text-zinc-100"
                               title={folder.name}
                             >
                               {folder.name}
@@ -424,7 +424,7 @@ export function CostoModulacionDriveBrowserModal({
                               type="button"
                               disabled={isBusy}
                               onClick={() => void loadFolder(folder.id, 'push')}
-                              className="inline-flex items-center gap-1 rounded-lg border border-[#DCDAD3] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800 cursor-pointer"
+                              className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800 cursor-pointer"
                             >
                               <span>Abrir carpeta</span>
                               <ChevronRight className="h-3 w-3 text-zinc-400" />
@@ -463,7 +463,7 @@ export function CostoModulacionDriveBrowserModal({
                   <p className="text-[10.5px] font-bold uppercase tracking-wider text-zinc-500">
                     Archivos ({folderData.files.length})
                   </p>
-                  <div className="divide-y divide-[#ECEAE3] overflow-hidden rounded-xl border border-[#E5E4DF] dark:divide-zinc-800 dark:border-zinc-800">
+                  <div className="divide-y divide-[#E5E7EB] overflow-hidden rounded-xl border border-[#E5E7EB] dark:divide-zinc-800 dark:border-zinc-800">
                     {folderData.files.map((file) => {
                       const dbSheet = isDatabaseGoogleSheet(file);
                       const csv = isCsvFile(file);
@@ -480,7 +480,7 @@ export function CostoModulacionDriveBrowserModal({
                         >
                           <div className="flex min-w-0 items-center gap-2.5">
                             {img && file.thumbnailUrl ? (
-                              <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-md border border-[#E5E4DF] bg-[#FAF9F6] dark:border-zinc-700 dark:bg-zinc-950">
+                              <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-md border border-[#E5E7EB] bg-[#F3F4F6] dark:border-zinc-700 dark:bg-zinc-950">
                                 <ResilientImage
                                   src={file.thumbnailUrl}
                                   alt={file.name}
@@ -525,7 +525,7 @@ export function CostoModulacionDriveBrowserModal({
                               type="button"
                               disabled={isBusy}
                               onClick={() => void handlePickFile(file)}
-                              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-[#1A1A1A] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#8C5A32] disabled:opacity-50 dark:bg-[#C68B59] dark:text-zinc-950 cursor-pointer"
+                              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-[#1A1A1A] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#3F4D36] disabled:opacity-50 dark:bg-[#9AB089] dark:text-zinc-950 cursor-pointer"
                             >
                               {isParsing && (
                                 <Loader2 className="h-3 w-3 animate-spin" />
@@ -544,12 +544,12 @@ export function CostoModulacionDriveBrowserModal({
         </div>
 
         {/* Footer */}
-        <div className="flex justify-end border-t border-[#E5E4DF] bg-[#FAF9F6] px-5 py-3 dark:border-zinc-800 dark:bg-zinc-900/80">
+        <div className="flex justify-end border-t border-[#E5E7EB] bg-[#F3F4F6] px-5 py-3 dark:border-zinc-800 dark:bg-zinc-900/80">
           <button
             type="button"
             disabled={isBusy}
             onClick={onClose}
-            className="rounded-lg border border-[#DCDAD3] bg-white px-3.5 py-1.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
+            className="rounded-lg border border-[#E5E7EB] bg-white px-3.5 py-1.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 cursor-pointer"
           >
             Cerrar
           </button>

@@ -50,7 +50,7 @@ import { GoogleSheetShortcutButton } from './GoogleSheetShortcutButton';
 
 export type ClientDraftPayload = Omit<
   SavedClient,
-  'id' | 'createdAt' | 'updatedAt'
+'id' | 'createdAt' | 'updatedAt'
 >;
 
 export interface ClientsImportSummary {
@@ -189,7 +189,7 @@ export function ClientsView({
   onActiveBlockChange,
 }: ClientsViewProps) {
   const cardSurface =
-    'rounded-xl border border-[#E3E1DA] bg-white shadow-[0_1px_3px_rgba(24,24,27,0.04)] dark:border-zinc-800 dark:bg-zinc-900 dark:shadow-none';
+'rounded-xl border border-[#E5E7EB] bg-white shadow-[0_1px_3px_rgba(24,24,27,0.04)] dark:border-zinc-800 dark:bg-zinc-900 dark:shadow-none';
 
   const [activeBlock, setActiveBlock] =
     useState<DatabaseSectionTab>('clientes');
@@ -440,7 +440,7 @@ export function ClientsView({
 
     if (!hasSheetUrl && !hasAppsScriptUrl) {
       const msg =
-        'Configura primero la URL de Google Sheets o Apps Script de clientes en Integración para usar Refrescar.';
+'Configura primero la URL de Google Sheets o Apps Script de clientes en Integración para usar Refrescar.';
       setSyncBanner({ ok: false, message: msg });
       onNotify?.(msg, true);
       return;
@@ -680,9 +680,9 @@ export function ClientsView({
   };
 
   const inputClass =
-    'w-full rounded-md border border-[#DCDAD3] bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 transition-colors focus:border-[#8C5A32] focus:outline-none focus:ring-2 focus:ring-[#8C5A32]/15 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:border-amber-500';
+'w-full rounded-md border border-[#E5E7EB] bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 transition-colors focus:border-[#3F4D36] focus:outline-none focus:ring-2 focus:ring-[#3F4D36]/15 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:border-[#3F4D36]';
   const labelClass =
-    'mb-1.5 block text-xs font-medium text-zinc-600 dark:text-zinc-400';
+'mb-1.5 block text-xs font-medium text-zinc-600 dark:text-zinc-400';
 
   const isRefreshingClients = isRefreshingLocal || isSyncingClients;
   const effectiveSyncBanner = syncBanner ?? clientsSyncFeedback ?? null;
@@ -723,7 +723,7 @@ export function ClientsView({
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Buscar cliente, contacto o correo..."
-                  className="w-full rounded-md border border-[#DCDAD3] bg-white py-2 pl-9 pr-3 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[#8C5A32] focus:outline-none focus:ring-2 focus:ring-[#8C5A32]/15 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:border-amber-500"
+                  className="w-full rounded-md border border-[#E5E7EB] bg-white py-2 pl-9 pr-3 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[#3F4D36] focus:outline-none focus:ring-2 focus:ring-[#3F4D36]/15 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:border-[#3F4D36]"
                 />
               </div>
             </div>
@@ -798,7 +798,7 @@ export function ClientsView({
               onSubmit={handleSubmit}
               className={`p-5 space-y-4 ${cardSurface}`}
             >
-              <div className="flex items-center justify-between border-b border-[#E5E4DF] pb-3 dark:border-zinc-800">
+              <div className="flex items-center justify-between border-b border-[#E5E7EB] pb-3 dark:border-zinc-800">
                 <h2 className="font-display text-sm font-semibold text-zinc-900 dark:text-zinc-100">
                   {editingId
                     ? 'Editar Cliente Guardado'
@@ -815,7 +815,7 @@ export function ClientsView({
               </div>
 
               {formError && (
-                <div className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200">
+                <div className="rounded-md border border-[#E5E7EB] bg-[#F3F4F6] px-3 py-2 text-xs text-[#171717] dark:border-zinc-700 dark:bg-zinc-800/80 dark:text-gray-200">
                   {formError}
                 </div>
               )}
@@ -824,7 +824,7 @@ export function ClientsView({
                 <div>
                   <label htmlFor="dir-cliente" className={labelClass}>
                     Cliente{' '}
-                    <span className="text-[#8C5A32] dark:text-amber-400">
+                    <span className="text-[#3F4D36] dark:text-[#9AB089]">
                       *
                     </span>
                   </label>
@@ -915,7 +915,7 @@ export function ClientsView({
                   type="button"
                   disabled={isSavingClient}
                   onClick={closeForm}
-                  className="rounded-md border border-[#DCDAD3] bg-white px-3.5 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 disabled:opacity-50 cursor-pointer"
+                  className="rounded-md border border-[#E5E7EB] bg-white px-3.5 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 disabled:opacity-50 cursor-pointer"
                 >
                   Cancelar
                 </button>
@@ -945,7 +945,7 @@ export function ClientsView({
           )}
 
           {clients.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-[#DCDAD3] bg-white px-6 py-14 text-center dark:border-zinc-700 dark:bg-zinc-900">
+            <div className="rounded-xl border border-dashed border-[#E5E7EB] bg-white px-6 py-14 text-center dark:border-zinc-700 dark:bg-zinc-900">
               <Users
                 className="mx-auto h-8 w-8 text-zinc-300 dark:text-zinc-600"
                 aria-hidden="true"
@@ -971,7 +971,7 @@ export function ClientsView({
                   <button
                     type="button"
                     onClick={onGoToEditor}
-                    className="rounded-md border border-[#DCDAD3] bg-white px-4 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
+                    className="rounded-md border border-[#E5E7EB] bg-white px-4 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
                   >
                     Volver al Editor
                   </button>
@@ -979,7 +979,7 @@ export function ClientsView({
               </div>
             </div>
           ) : filtered.length === 0 ? (
-            <div className="rounded-xl border border-[#E5E4DF] bg-white px-6 py-12 text-center dark:border-zinc-800 dark:bg-zinc-900">
+            <div className="rounded-xl border border-[#E5E7EB] bg-white px-6 py-12 text-center dark:border-zinc-800 dark:bg-zinc-900">
               <p className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
                 No se encontraron clientes que coincidan con &ldquo;{query}
                 &rdquo;.
@@ -989,7 +989,7 @@ export function ClientsView({
             <div className={`overflow-x-auto ${cardSurface}`}>
               <table className="w-full border-collapse text-left text-sm">
                 <thead>
-                  <tr className="border-b border-[#E5E4DF] bg-[#FAF9F6] text-xs font-semibold text-zinc-600 dark:border-zinc-800 dark:bg-zinc-800/70 dark:text-zinc-300">
+                  <tr className="border-b border-[#E5E7EB] bg-[#F3F4F6] text-xs font-semibold text-zinc-600 dark:border-zinc-800 dark:bg-zinc-800/70 dark:text-zinc-300">
                     <th className="px-4 py-3">Cliente</th>
                     <th className="px-4 py-3">Contacto</th>
                     <th className="px-4 py-3">Teléfono / Correo</th>
@@ -997,11 +997,11 @@ export function ClientsView({
                     <th className="px-4 py-3 text-right">Acciones</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#E5E4DF] dark:divide-zinc-800">
+                <tbody className="divide-y divide-[#E5E7EB] dark:divide-zinc-800">
                   {filtered.map((client) => (
                     <tr
                       key={client.id}
-                      className="transition-colors hover:bg-[#FAF9F6]/70 dark:hover:bg-zinc-800/60"
+                      className="transition-colors hover:bg-[#F3F4F6]/70 dark:hover:bg-zinc-800/60"
                     >
                       <td className="px-4 py-3.5 font-semibold text-zinc-900 dark:text-zinc-100">
                         {client.cliente}
@@ -1059,10 +1059,10 @@ export function ClientsView({
                             type="button"
                             onClick={() => onUseClientInProforma(client)}
                             title="Completar datos de la proforma actual con este cliente"
-                            className="inline-flex items-center gap-1 rounded border border-[#DCDAD3] bg-[#FAF9F6] px-2.5 py-1.5 text-xs font-medium text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 whitespace-nowrap cursor-pointer"
+                            className="inline-flex items-center gap-1 rounded border border-[#E5E7EB] bg-[#F3F4F6] px-2.5 py-1.5 text-xs font-medium text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 whitespace-nowrap cursor-pointer"
                           >
                             <FilePlus2
-                              className="h-3.5 w-3.5 text-[#8C5A32] dark:text-amber-400"
+                              className="h-3.5 w-3.5 text-[#3F4D36] dark:text-[#9AB089]"
                               aria-hidden="true"
                             />
                             <span>Usar</span>
@@ -1071,7 +1071,7 @@ export function ClientsView({
                             type="button"
                             onClick={() => openEditForm(client)}
                             title="Editar cliente"
-                            className="inline-flex items-center gap-1 rounded border border-[#E5E4DF] bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 whitespace-nowrap cursor-pointer"
+                            className="inline-flex items-center gap-1 rounded border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 whitespace-nowrap cursor-pointer"
                           >
                             <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
                             <span>Editar</span>
@@ -1081,7 +1081,7 @@ export function ClientsView({
                             onClick={() => onDuplicateClient(client)}
                             title="Duplicar cliente"
                             aria-label={`Duplicar ${client.cliente}`}
-                            className="rounded border border-[#E5E4DF] bg-white p-1.5 text-zinc-600 hover:bg-zinc-50 hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700 cursor-pointer"
+                            className="rounded border border-[#E5E7EB] bg-white p-1.5 text-zinc-600 hover:bg-zinc-50 hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700 cursor-pointer"
                           >
                             <CopyPlus className="h-3.5 w-3.5" />
                           </button>
@@ -1090,7 +1090,7 @@ export function ClientsView({
                             onClick={() => setConfirmDeleteClient(client)}
                             title="Eliminar cliente del directorio y del Sheet"
                             aria-label={`Eliminar ${client.cliente}`}
-                            className="rounded border border-[#E5E4DF] bg-white p-1.5 text-zinc-500 hover:border-red-200 hover:bg-red-50 hover:text-red-700 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-400 dark:hover:border-red-800 dark:hover:bg-red-950/60 dark:hover:text-red-300 cursor-pointer"
+                            className="rounded border border-[#E5E7EB] bg-white p-1.5 text-zinc-500 hover:border-red-200 hover:bg-red-50 hover:text-red-700 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-400 dark:hover:border-red-800 dark:hover:bg-red-950/60 dark:hover:text-red-300 cursor-pointer"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
@@ -1131,7 +1131,7 @@ export function ClientsView({
                   value={terminosQuery}
                   onChange={(e) => setTerminosQuery(e.target.value)}
                   placeholder="Buscar término por tipo o título..."
-                  className="w-full rounded-md border border-[#DCDAD3] bg-white py-2 pl-9 pr-3 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[#8C5A32] focus:outline-none focus:ring-2 focus:ring-[#8C5A32]/15 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:border-amber-500"
+                  className="w-full rounded-md border border-[#E5E7EB] bg-white py-2 pl-9 pr-3 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[#3F4D36] focus:outline-none focus:ring-2 focus:ring-[#3F4D36]/15 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:border-[#3F4D36]"
                 />
               </div>
             </div>
@@ -1200,7 +1200,7 @@ export function ClientsView({
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
             {/* Listado de Términos */}
             <div className={`lg:col-span-5 overflow-hidden ${cardSurface}`}>
-              <div className="flex items-center justify-between border-b border-[#E5E4DF] bg-[#FAF9F6] px-4 py-3 dark:border-zinc-800 dark:bg-zinc-800/70">
+              <div className="flex items-center justify-between border-b border-[#E5E7EB] bg-[#F3F4F6] px-4 py-3 dark:border-zinc-800 dark:bg-zinc-800/70">
                 <span className="text-xs font-semibold text-zinc-700 dark:text-zinc-200">
                   Registros en TERMINOS_Y_CONDICIONES
                 </span>
@@ -1223,14 +1223,14 @@ export function ClientsView({
                   <button
                     type="button"
                     onClick={handleStartNewTermino}
-                    className="inline-flex items-center gap-1.5 rounded-md border border-[#DCDAD3] bg-[#FAF9F6] px-3 py-1.5 text-xs font-semibold text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-md border border-[#E5E7EB] bg-[#F3F4F6] px-3 py-1.5 text-xs font-semibold text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
                   >
                     <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Crear primer registro</span>
                   </button>
                 </div>
               ) : (
-                <div className="max-h-[540px] divide-y divide-[#E5E4DF] overflow-y-auto dark:divide-zinc-800">
+                <div className="max-h-[540px] divide-y divide-[#E5E7EB] overflow-y-auto dark:divide-zinc-800">
                   {filteredTerminos.map((tpl) => {
                     const isSelected =
                       terminoMode === 'edit' && selectedTermino?.id === tpl.id;
@@ -1241,8 +1241,8 @@ export function ClientsView({
                         onClick={() => handleSelectTermino(tpl)}
                         className={`w-full px-4 py-3 text-left transition-colors cursor-pointer ${
                           isSelected
-                            ? 'bg-[#FAF5EE] border-l-4 border-l-[#8C5A32] dark:bg-amber-950/30 dark:border-l-amber-500'
-                            : 'hover:bg-[#FAF9F6] dark:hover:bg-zinc-800/50'
+                            ? 'bg-[#FAF5EE] border-l-4 border-l-[#3F4D36] dark:bg-zinc-800/80 dark:border-l-amber-500'
+                            : 'hover:bg-[#F3F4F6] dark:hover:bg-zinc-800/50'
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2">
@@ -1250,7 +1250,7 @@ export function ClientsView({
                             {tpl.titulo || 'Sin título'}
                           </span>
                           {tpl.tipoCotizacion && (
-                            <span className="shrink-0 rounded bg-[#F1EFE9] px-1.5 py-0.5 text-[10px] font-medium text-[#7A4B26] dark:bg-zinc-800 dark:text-amber-300">
+                            <span className="shrink-0 rounded bg-[#F1EFE9] px-1.5 py-0.5 text-[10px] font-medium text-[#7A4B26] dark:bg-zinc-800 dark:text-gray-300">
                               {tpl.tipoCotizacion}
                             </span>
                           )}
@@ -1269,7 +1269,7 @@ export function ClientsView({
 
             {/* Editor de Término Seleccionado o Nuevo */}
             <div className={`lg:col-span-7 p-5 space-y-4 ${cardSurface}`}>
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E4DF] pb-3 dark:border-zinc-800">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E7EB] pb-3 dark:border-zinc-800">
                 <div>
                   <h2 className="font-display text-sm font-semibold text-zinc-900 dark:text-zinc-100">
                     {terminoMode === 'create'
@@ -1299,7 +1299,7 @@ export function ClientsView({
                         contenido: selectedTermino.contenido,
                       });
                     }}
-                    className="inline-flex items-center gap-1 rounded border border-[#DCDAD3] bg-white px-2.5 py-1 text-[11px] font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
+                    className="inline-flex items-center gap-1 rounded border border-[#E5E7EB] bg-white px-2.5 py-1 text-[11px] font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
                   >
                     <RotateCcw className="h-3 w-3" aria-hidden="true" />
                     <span>Descartar cambios</span>
@@ -1353,7 +1353,7 @@ export function ClientsView({
 
                     <div>
                       <label htmlFor="db-termino-titulo" className={labelClass}>
-                        Título <span className="text-[#8C5A32]">*</span>
+                        Título <span className="text-[#3F4D36]">*</span>
                       </label>
                       <input
                         id="db-termino-titulo"
@@ -1393,14 +1393,14 @@ export function ClientsView({
                     />
                   </div>
 
-                  <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[#E5E4DF] pt-3 dark:border-zinc-800">
+                  <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[#E5E7EB] pt-3 dark:border-zinc-800">
                     {terminoMode === 'create' ? (
                       <>
                         <button
                           type="button"
                           disabled={isSavingTermino}
                           onClick={handleCancelNewTermino}
-                          className="rounded-md border border-[#DCDAD3] bg-white px-3.5 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 disabled:opacity-50 cursor-pointer"
+                          className="rounded-md border border-[#E5E7EB] bg-white px-3.5 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 disabled:opacity-50 cursor-pointer"
                         >
                           Cancelar
                         </button>
@@ -1431,10 +1431,10 @@ export function ClientsView({
                           type="button"
                           disabled={isSavingTermino}
                           onClick={() => void handleSaveTerminoAction('create')}
-                          className="inline-flex items-center gap-1.5 rounded-md border border-[#DCDAD3] bg-[#FAF9F6] px-3.5 py-2 text-xs font-semibold text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700 disabled:opacity-50 cursor-pointer"
+                          className="inline-flex items-center gap-1.5 rounded-md border border-[#E5E7EB] bg-[#F3F4F6] px-3.5 py-2 text-xs font-semibold text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700 disabled:opacity-50 cursor-pointer"
                         >
                           <CopyPlus
-                            className="h-3.5 w-3.5 text-[#8C5A32] dark:text-amber-400"
+                            className="h-3.5 w-3.5 text-[#3F4D36] dark:text-[#9AB089]"
                             aria-hidden="true"
                           />
                           <span>Guardar como nuevo</span>
@@ -1500,7 +1500,7 @@ export function ClientsView({
                   value={specsQuery}
                   onChange={(e) => setSpecsQuery(e.target.value)}
                   placeholder="Buscar especificación o acabado..."
-                  className="w-full rounded-md border border-[#DCDAD3] bg-white py-2 pl-9 pr-3 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[#8C5A32] focus:outline-none focus:ring-2 focus:ring-[#8C5A32]/15 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:border-amber-500"
+                  className="w-full rounded-md border border-[#E5E7EB] bg-white py-2 pl-9 pr-3 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[#3F4D36] focus:outline-none focus:ring-2 focus:ring-[#3F4D36]/15 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:border-[#3F4D36]"
                 />
               </div>
             </div>
@@ -1571,7 +1571,7 @@ export function ClientsView({
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
             {/* Listado de Especificaciones */}
             <div className={`lg:col-span-5 overflow-hidden ${cardSurface}`}>
-              <div className="flex items-center justify-between border-b border-[#E5E4DF] bg-[#FAF9F6] px-4 py-3 dark:border-zinc-800 dark:bg-zinc-800/70">
+              <div className="flex items-center justify-between border-b border-[#E5E7EB] bg-[#F3F4F6] px-4 py-3 dark:border-zinc-800 dark:bg-zinc-800/70">
                 <span className="text-xs font-semibold text-zinc-700 dark:text-zinc-200">
                   Registros en ESPECIFICACIONES
                 </span>
@@ -1594,14 +1594,14 @@ export function ClientsView({
                   <button
                     type="button"
                     onClick={handleStartNewSpec}
-                    className="inline-flex items-center gap-1.5 rounded-md border border-[#DCDAD3] bg-[#FAF9F6] px-3 py-1.5 text-xs font-semibold text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-md border border-[#E5E7EB] bg-[#F3F4F6] px-3 py-1.5 text-xs font-semibold text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
                   >
                     <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Crear primera especificación</span>
                   </button>
                 </div>
               ) : (
-                <div className="max-h-[540px] divide-y divide-[#E5E4DF] overflow-y-auto dark:divide-zinc-800">
+                <div className="max-h-[540px] divide-y divide-[#E5E7EB] overflow-y-auto dark:divide-zinc-800">
                   {filteredSpecs.map((tpl) => {
                     const isSelected =
                       specMode === 'edit' && selectedSpec?.id === tpl.id;
@@ -1612,15 +1612,15 @@ export function ClientsView({
                         onClick={() => handleSelectSpec(tpl)}
                         className={`w-full px-4 py-3 text-left transition-colors cursor-pointer ${
                           isSelected
-                            ? 'bg-[#FAF5EE] border-l-4 border-l-[#8C5A32] dark:bg-amber-950/30 dark:border-l-amber-500'
-                            : 'hover:bg-[#FAF9F6] dark:hover:bg-zinc-800/50'
+                            ? 'bg-[#FAF5EE] border-l-4 border-l-[#3F4D36] dark:bg-zinc-800/80 dark:border-l-amber-500'
+                            : 'hover:bg-[#F3F4F6] dark:hover:bg-zinc-800/50'
                         }`}
                       >
                         <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 line-clamp-1">
                           {tpl.titulo || 'Sin título'}
                         </div>
                         {tpl.subtitulo && (
-                          <div className="mt-0.5 text-[11px] font-medium text-[#8C5A32] dark:text-amber-400 line-clamp-1">
+                          <div className="mt-0.5 text-[11px] font-medium text-[#3F4D36] dark:text-[#9AB089] line-clamp-1">
                             {tpl.subtitulo}
                           </div>
                         )}
@@ -1638,7 +1638,7 @@ export function ClientsView({
 
             {/* Editor de Especificación Seleccionada o Nueva */}
             <div className={`lg:col-span-7 p-5 space-y-4 ${cardSurface}`}>
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E4DF] pb-3 dark:border-zinc-800">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E7EB] pb-3 dark:border-zinc-800">
                 <div>
                   <h2 className="font-display text-sm font-semibold text-zinc-900 dark:text-zinc-100">
                     {specMode === 'create'
@@ -1668,7 +1668,7 @@ export function ClientsView({
                         contenido: selectedSpec.contenido,
                       });
                     }}
-                    className="inline-flex items-center gap-1 rounded border border-[#DCDAD3] bg-white px-2.5 py-1 text-[11px] font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
+                    className="inline-flex items-center gap-1 rounded border border-[#E5E7EB] bg-white px-2.5 py-1 text-[11px] font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
                   >
                     <RotateCcw className="h-3 w-3" aria-hidden="true" />
                     <span>Descartar cambios</span>
@@ -1696,7 +1696,7 @@ export function ClientsView({
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div>
                       <label htmlFor="db-spec-titulo" className={labelClass}>
-                        Título <span className="text-[#8C5A32]">*</span>
+                        Título <span className="text-[#3F4D36]">*</span>
                       </label>
                       <input
                         id="db-spec-titulo"
@@ -1752,14 +1752,14 @@ export function ClientsView({
                     />
                   </div>
 
-                  <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[#E5E4DF] pt-3 dark:border-zinc-800">
+                  <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[#E5E7EB] pt-3 dark:border-zinc-800">
                     {specMode === 'create' ? (
                       <>
                         <button
                           type="button"
                           disabled={isSavingSpec}
                           onClick={handleCancelNewSpec}
-                          className="rounded-md border border-[#DCDAD3] bg-white px-3.5 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 disabled:opacity-50 cursor-pointer"
+                          className="rounded-md border border-[#E5E7EB] bg-white px-3.5 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 disabled:opacity-50 cursor-pointer"
                         >
                           Cancelar
                         </button>
@@ -1790,10 +1790,10 @@ export function ClientsView({
                           type="button"
                           disabled={isSavingSpec}
                           onClick={() => void handleSaveSpecAction('create')}
-                          className="inline-flex items-center gap-1.5 rounded-md border border-[#DCDAD3] bg-[#FAF9F6] px-3.5 py-2 text-xs font-semibold text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700 disabled:opacity-50 cursor-pointer"
+                          className="inline-flex items-center gap-1.5 rounded-md border border-[#E5E7EB] bg-[#F3F4F6] px-3.5 py-2 text-xs font-semibold text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700 disabled:opacity-50 cursor-pointer"
                         >
                           <CopyPlus
-                            className="h-3.5 w-3.5 text-[#8C5A32] dark:text-amber-400"
+                            className="h-3.5 w-3.5 text-[#3F4D36] dark:text-[#9AB089]"
                             aria-hidden="true"
                           />
                           <span>Guardar como nuevo</span>
@@ -1864,9 +1864,9 @@ export function ClientsView({
           aria-labelledby="client-edit-confirm-title"
           className="fixed inset-0 z-[120] flex items-center justify-center bg-zinc-900/45 p-4 backdrop-blur-[1px] dark:bg-black/70"
         >
-          <div className="w-full max-w-md rounded-xl border border-[#E5E4DF] bg-white p-5 shadow-xl dark:border-zinc-700 dark:bg-zinc-900">
+          <div className="w-full max-w-md rounded-xl border border-[#E5E7EB] bg-white p-5 shadow-xl dark:border-zinc-700 dark:bg-zinc-900">
             <div className="flex items-start gap-3">
-              <div className="rounded-md bg-[#FAF6F1] p-2 text-[#8C5A32] dark:bg-zinc-800 dark:text-[#D59B69]">
+              <div className="rounded-md bg-[#F3F4F6] p-2 text-[#3F4D36] dark:bg-zinc-800 dark:text-[#9AB089]">
                 <Edit3 className="h-5 w-5" aria-hidden="true" />
               </div>
               <div className="flex-1">
@@ -1889,7 +1889,7 @@ export function ClientsView({
                   de Google Sheets en tiempo real.
                 </p>
 
-                <div className="mt-3 space-y-1 rounded-md border border-[#E5E4DF] bg-[#FAF9F6] p-3 text-xs dark:border-zinc-800 dark:bg-zinc-800/60">
+                <div className="mt-3 space-y-1 rounded-md border border-[#E5E7EB] bg-[#F3F4F6] p-3 text-xs dark:border-zinc-800 dark:bg-zinc-800/60">
                   <div>
                     <span className="font-semibold text-zinc-600 dark:text-zinc-400">
                       Cliente:{' '}
@@ -1943,7 +1943,7 @@ export function ClientsView({
                 type="button"
                 disabled={isSavingClient}
                 onClick={() => setPendingEditConfirm(null)}
-                className="rounded-md border border-[#DCDAD3] bg-white px-3 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-50 cursor-pointer dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
+                className="rounded-md border border-[#E5E7EB] bg-white px-3 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-50 cursor-pointer dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
               >
                 Cancelar
               </button>
@@ -2006,7 +2006,7 @@ export function ClientsView({
                 type="button"
                 disabled={isDeletingClient}
                 onClick={() => setConfirmDeleteClient(null)}
-                className="rounded-md border border-[#DCDAD3] bg-white px-3.5 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-50 cursor-pointer dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
+                className="rounded-md border border-[#E5E7EB] bg-white px-3.5 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-50 cursor-pointer dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
               >
                 Cancelar
               </button>

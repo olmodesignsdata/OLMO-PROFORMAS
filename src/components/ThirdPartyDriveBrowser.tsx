@@ -146,9 +146,9 @@ export function ThirdPartyDriveBrowser({
   };
 
   return (
-    <div className="overflow-hidden rounded-lg border border-[#DCDAD3] bg-[#FAF9F6] text-xs dark:border-zinc-700 dark:bg-zinc-900/80">
+    <div className="overflow-hidden rounded-lg border border-[#E5E7EB] bg-[#F3F4F6] text-xs dark:border-zinc-700 dark:bg-zinc-900/80">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E4DF] bg-white px-3.5 py-2.5 dark:border-zinc-800 dark:bg-zinc-900">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E7EB] bg-white px-3.5 py-2.5 dark:border-zinc-800 dark:bg-zinc-900">
         <div className="flex min-w-0 items-center gap-2">
           <FolderOpen
             className="h-4 w-4 shrink-0 text-[#3F4D36] dark:text-[#9AB089]"
@@ -297,10 +297,10 @@ export function ThirdPartyDriveBrowser({
                       key={sub.id}
                       type="button"
                       onClick={() => void loadFolder(sub.id, 'push')}
-                      className="flex items-center gap-2 rounded-md border border-[#E5E4DF] bg-white px-2.5 py-2 text-left text-xs font-medium text-zinc-800 hover:border-[#3F4D36] hover:bg-[#F2F4EF]/70 cursor-pointer dark:border-zinc-700 dark:bg-zinc-800/70 dark:text-zinc-100 dark:hover:border-[#9AB089] dark:hover:bg-[#1E241A]"
+                      className="flex items-center gap-2 rounded-md border border-[#E5E7EB] bg-white px-2.5 py-2 text-left text-xs font-medium text-zinc-800 hover:border-[#3F4D36] hover:bg-[#F2F4EF]/70 cursor-pointer dark:border-zinc-700 dark:bg-zinc-800/70 dark:text-zinc-100 dark:hover:border-[#9AB089] dark:hover:bg-[#1E241A]"
                     >
                       <Folder
-                        className="h-4 w-4 shrink-0 text-[#8C5A32] dark:text-amber-400"
+                        className="h-4 w-4 shrink-0 text-[#3F4D36] dark:text-[#9AB089]"
                         aria-hidden="true"
                       />
                       <span className="min-w-0 flex-1 truncate">{sub.name}</span>
@@ -315,7 +315,7 @@ export function ThirdPartyDriveBrowser({
 
               {/* Preview thumbnails of images in current folder */}
               {imageCount > 0 ? (
-                <div className="flex flex-wrap items-center gap-1.5 rounded-md border border-dashed border-[#DCDAD3] bg-white/80 px-2.5 py-2 dark:border-zinc-700 dark:bg-zinc-950/50">
+                <div className="flex flex-wrap items-center gap-1.5 rounded-md border border-dashed border-[#E5E7EB] bg-white/80 px-2.5 py-2 dark:border-zinc-700 dark:bg-zinc-950/50">
                   {folderData.entries.slice(0, 8).map((entry) => (
                     <div
                       key={entry.fileId || entry.key}

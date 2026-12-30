@@ -81,7 +81,7 @@ export function ImportFromSheetModal({
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedId, setSelectedId] = useState<string>('');
   const [activeDetailTab, setActiveDetailTab] = useState<'summary' | 'preview'>(
-    'summary'
+'summary'
   );
   const [previewZoom, setPreviewZoom] = useState<number>(
     IMPORT_MODAL_DEFAULT_ZOOM
@@ -180,14 +180,14 @@ export function ImportFromSheetModal({
       className="no-print fixed inset-0 z-[120] flex items-center justify-center bg-zinc-900/50 p-4 backdrop-blur-[1px] dark:bg-black/75"
     >
       <div
-        className={`flex max-h-[90vh] w-full flex-col overflow-hidden rounded-xl border border-[#E5E4DF] bg-white shadow-2xl transition-all duration-150 dark:border-zinc-700 dark:bg-zinc-900 ${
+        className={`flex max-h-[90vh] w-full flex-col overflow-hidden rounded-xl border border-[#E5E7EB] bg-white shadow-2xl transition-all duration-150 dark:border-zinc-700 dark:bg-zinc-900 ${
           activeDetailTab === 'preview' ? 'max-w-6xl' : 'max-w-5xl'
         }`}
       >
         {/* Encabezado */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E4DF] bg-[#FAF9F6] px-5 py-3.5 dark:border-zinc-800 dark:bg-zinc-800/70">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E7EB] bg-[#F3F4F6] px-5 py-3.5 dark:border-zinc-800 dark:bg-zinc-800/70">
           <div className="flex items-center gap-2.5">
-            <div className="rounded-lg border border-[#E5E4DF] bg-[#FAF6F1] p-2 text-[#8C5A32] dark:border-zinc-700 dark:bg-zinc-900 dark:text-[#D59B69]">
+            <div className="rounded-lg border border-[#E5E7EB] bg-[#F3F4F6] p-2 text-[#3F4D36] dark:border-zinc-700 dark:bg-zinc-900 dark:text-[#9AB089]">
               <FileSpreadsheet className="h-4 w-4" aria-hidden="true" />
             </div>
             <div>
@@ -215,13 +215,13 @@ export function ImportFromSheetModal({
               type="button"
               onClick={onRefreshFromSheet}
               disabled={isLoading || !hasWebhookUrl}
-              className="inline-flex items-center gap-1.5 rounded-md border border-[#DCDAD3] bg-white px-3 py-1.5 text-xs font-medium text-zinc-800 hover:bg-zinc-50 disabled:opacity-50 cursor-pointer dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
+              className="inline-flex items-center gap-1.5 rounded-md border border-[#E5E7EB] bg-white px-3 py-1.5 text-xs font-medium text-zinc-800 hover:bg-zinc-50 disabled:opacity-50 cursor-pointer dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
             >
               {isLoading ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
               ) : (
                 <RefreshCw
-                  className="h-3.5 w-3.5 text-[#8C5A32] dark:text-[#D59B69]"
+                  className="h-3.5 w-3.5 text-[#3F4D36] dark:text-[#9AB089]"
                   aria-hidden="true"
                 />
               )}
@@ -240,16 +240,16 @@ export function ImportFromSheetModal({
 
         {/* Estado de error o falta de URL */}
         {((!isHistoryMode && !hasWebhookUrl) || errorMessage) && (
-          <div className="border-b border-amber-200 bg-amber-50 px-5 py-2.5 text-xs text-amber-950 dark:border-amber-900/70 dark:bg-amber-950/50 dark:text-amber-200">
+          <div className="border-b border-[#E5E7EB] bg-[#F3F4F6] px-5 py-2.5 text-xs text-[#171717] dark:border-amber-900/70 dark:bg-zinc-800/80 dark:text-gray-200">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <AlertTriangle
-                  className="h-4 w-4 shrink-0 text-amber-700 dark:text-amber-400"
+                  className="h-4 w-4 shrink-0 text-[#5F6368] dark:text-[#9AB089]"
                   aria-hidden="true"
                 />
                 <span>
                   {errorMessage ||
-                    'Falta configurar la URL de Google Apps Script (/exec) para leer la pestaña PROFORMAS.'}
+'Falta configurar la URL de Google Apps Script (/exec) para leer la pestaña PROFORMAS.'}
                 </span>
               </div>
               {!hasWebhookUrl && (
@@ -269,10 +269,10 @@ export function ImportFromSheetModal({
         )}
 
         {/* Cuerpo en dos columnas: Lista izquierda + Previsualización derecha */}
-        <div className="grid min-h-0 flex-1 grid-cols-1 divide-y divide-[#E5E4DF] overflow-hidden md:grid-cols-12 md:divide-x md:divide-y-0 dark:divide-zinc-800">
+        <div className="grid min-h-0 flex-1 grid-cols-1 divide-y divide-[#E5E7EB] overflow-hidden md:grid-cols-12 md:divide-x md:divide-y-0 dark:divide-zinc-800">
           {/* Lista de Proformas */}
           <div className="flex min-h-0 flex-col md:col-span-5">
-            <div className="border-b border-[#E5E4DF] p-3 dark:border-zinc-800">
+            <div className="border-b border-[#E5E7EB] p-3 dark:border-zinc-800">
               <div className="relative">
                 <Search
                   className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400"
@@ -283,7 +283,7 @@ export function ImportFromSheetModal({
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Buscar por Nº, cliente o proyecto..."
-                  className="w-full rounded-md border border-[#DCDAD3] bg-white py-1.5 pl-8 pr-3 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[#8C5A32] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-500"
+                  className="w-full rounded-md border border-[#E5E7EB] bg-white py-1.5 pl-8 pr-3 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[#3F4D36] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-500"
                 />
               </div>
             </div>
@@ -291,7 +291,7 @@ export function ImportFromSheetModal({
             <div className="min-h-[220px] flex-1 space-y-1.5 overflow-y-auto p-2">
               {isLoading && records.length === 0 ? (
                 <div className="flex h-full min-h-[200px] flex-col items-center justify-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
-                  <Loader2 className="h-5 w-5 animate-spin text-[#8C5A32]" />
+                  <Loader2 className="h-5 w-5 animate-spin text-[#3F4D36]" />
                   <span>Cargando proformas desde Google Sheets...</span>
                 </div>
               ) : filteredRecords.length === 0 ? (
@@ -310,7 +310,7 @@ export function ImportFromSheetModal({
                   const isSelected = selectedRecord?.id === rec.id;
                   const cli =
                     rec.data.clientProject.cliente.trim() ||
-                    'Cliente sin definir';
+'Cliente sin definir';
                   const proj =
                     rec.data.clientProject.proyecto.trim() || 'Sin proyecto';
                   const sourceTag =
@@ -326,15 +326,15 @@ export function ImportFromSheetModal({
                       onClick={() => setSelectedId(rec.id)}
                       className={`flex w-full flex-col gap-1 rounded-lg border p-2.5 text-left transition-colors cursor-pointer ${
                         isSelected
-                          ? 'border-[#8C5A32] bg-[#FAF6F1] ring-1 ring-[#8C5A32]/25 dark:border-[#C68B59] dark:bg-zinc-800 dark:ring-[#C68B59]/25'
-                          : 'border-[#E5E4DF] bg-white hover:bg-[#FAF9F6] dark:border-zinc-800 dark:bg-zinc-900 dark:hover:bg-zinc-800/70'
+                          ? 'border-[#3F4D36] bg-[#F3F4F6] ring-1 ring-[#3F4D36]/25 dark:border-[#9AB089] dark:bg-zinc-800 dark:ring-[#9AB089]/25'
+                          : 'border-[#E5E7EB] bg-white hover:bg-[#F3F4F6] dark:border-zinc-800 dark:bg-zinc-900 dark:hover:bg-zinc-800/70'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-xs font-bold text-zinc-900 tabular-nums dark:text-zinc-100">
+                        <span className="text-xs font-bold text-zinc-900 tabular-nums dark:text-zinc-100">
                           Proforma {formatProformaNumberLabel(rec)}
                         </span>
-                        <span className="font-mono text-xs font-semibold text-[#8C5A32] tabular-nums dark:text-[#D59B69]">
+                        <span className="text-xs font-semibold text-[#3F4D36] tabular-nums dark:text-[#9AB089]">
                           {formatMoney(rec.total, rec.data.clientProject.moneda)}
                         </span>
                       </div>
@@ -343,7 +343,7 @@ export function ImportFromSheetModal({
                       </div>
                       <div className="flex items-center justify-between gap-2 text-[11px] text-zinc-500 dark:text-zinc-400">
                         <span className="truncate">{proj}</span>
-                        <span className="shrink-0 font-mono text-[10px]">
+                        <span className="shrink-0 text-[10px]">
                           {isHistoryMode
                             ? sourceTag
                             : rec.rawDatosJson
@@ -359,7 +359,7 @@ export function ImportFromSheetModal({
           </div>
 
           {/* Previsualización clara de la proforma seleccionada */}
-          <div className="flex min-h-0 flex-col overflow-y-auto bg-[#FAF9F6]/60 p-4 md:col-span-7 dark:bg-zinc-950/50">
+          <div className="flex min-h-0 flex-col overflow-y-auto bg-[#F3F4F6]/60 p-4 md:col-span-7 dark:bg-zinc-950/50">
             {!previewData || !previewTotals || !selectedRecord ? (
               <div className="flex h-full min-h-[260px] items-center justify-center text-xs text-zinc-500 dark:text-zinc-400">
                 Selecciona una proforma de la lista para ver su previsualización.
@@ -371,7 +371,7 @@ export function ImportFromSheetModal({
                   <div
                     role="tablist"
                     aria-label="Modo de visualización de la proforma seleccionada"
-                    className="inline-flex items-center rounded-lg border border-[#DCDAD3] bg-white p-0.5 shadow-2xs dark:border-zinc-700 dark:bg-zinc-800"
+                    className="inline-flex items-center rounded-lg border border-[#E5E7EB] bg-white p-0.5 shadow-2xs dark:border-zinc-700 dark:bg-zinc-800"
                   >
                     <button
                       type="button"
@@ -380,7 +380,7 @@ export function ImportFromSheetModal({
                       onClick={() => setActiveDetailTab('summary')}
                       className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                         activeDetailTab === 'summary'
-                          ? 'bg-[#FAF6F1] text-zinc-900 shadow-2xs dark:bg-zinc-950 dark:text-zinc-100'
+                          ? 'bg-[#F3F4F6] text-zinc-900 shadow-2xs dark:bg-zinc-950 dark:text-zinc-100'
                           : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
                       }`}
                     >
@@ -393,14 +393,14 @@ export function ImportFromSheetModal({
                       onClick={() => setActiveDetailTab('preview')}
                       className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                         activeDetailTab === 'preview'
-                          ? 'bg-[#FAF6F1] text-zinc-900 shadow-2xs dark:bg-zinc-950 dark:text-zinc-100'
+                          ? 'bg-[#F3F4F6] text-zinc-900 shadow-2xs dark:bg-zinc-950 dark:text-zinc-100'
                           : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
                       }`}
                     >
                       Vista previa
                     </button>
                   </div>
-                  <span className="font-mono text-[11px] font-semibold text-zinc-500 tabular-nums dark:text-zinc-400">
+                  <span className="text-[11px] font-semibold text-zinc-500 tabular-nums dark:text-zinc-400">
                     {formatProformaNumberLabel(previewData)} ·{' '}
                     {formatMoney(previewTotals.total, previewData.clientProject.moneda)}
                   </span>
@@ -408,8 +408,8 @@ export function ImportFromSheetModal({
 
                 {activeDetailTab === 'preview' ? (
                   <div className="space-y-3">
-                    <div className="flex flex-col overflow-hidden rounded-lg border border-[#E5E4DF] bg-[#F5F4EF] dark:border-zinc-700 dark:bg-zinc-950">
-                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E4DF] bg-[#FAF9F6] px-3.5 py-2 dark:border-zinc-800 dark:bg-zinc-900">
+                    <div className="flex flex-col overflow-hidden rounded-lg border border-[#E5E7EB] bg-[#F5F4EF] dark:border-zinc-700 dark:bg-zinc-950">
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E7EB] bg-[#F3F4F6] px-3.5 py-2 dark:border-zinc-800 dark:bg-zinc-900">
                         <span className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">
                           Vista previa del documento · {formatProformaNumberLabel(previewData)}
                         </span>
@@ -446,10 +446,10 @@ export function ImportFromSheetModal({
                       </CtrlWheelZoomBox>
                     </div>
                     {selectedRecord.source === 'sheet' && !selectedRecord.rawDatosJson && (
-                      <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50/80 px-3 py-2 text-[11px] text-amber-900 dark:border-amber-900/70 dark:bg-amber-950/40 dark:text-amber-200">
+                      <div className="flex items-start gap-2 rounded-lg border border-[#E5E7EB] bg-[#F3F4F6] px-3 py-2 text-[11px] text-[#171717] dark:border-amber-900/70 dark:bg-zinc-800/80 dark:text-gray-200">
                         <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                         <span>
-                          Esta fila en el Sheet no incluye columna <code className="font-mono">Datos_JSON</code> completa; la vista previa se reconstruye con los campos resumidos disponibles.
+                          Esta fila en el Sheet no incluye columna <code className="">Datos_JSON</code> completa; la vista previa se reconstruye con los campos resumidos disponibles.
                         </span>
                       </div>
                     )}
@@ -457,14 +457,14 @@ export function ImportFromSheetModal({
                 ) : (
                   <div className="space-y-4">
                 {/* Encabezado de previsualización */}
-                <div className="rounded-lg border border-[#E5E4DF] bg-white p-4 shadow-2xs dark:border-zinc-800 dark:bg-zinc-900">
-                  <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#ECEAE3] pb-3 dark:border-zinc-800">
+                <div className="rounded-lg border border-[#E5E7EB] bg-white p-4 shadow-2xs dark:border-zinc-800 dark:bg-zinc-900">
+                  <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#E5E7EB] pb-3 dark:border-zinc-800">
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-mono text-base font-bold text-zinc-900 tabular-nums dark:text-zinc-100">
+                        <span className="text-base font-bold text-zinc-900 tabular-nums dark:text-zinc-100">
                           PROFORMA {formatProformaNumberLabel(previewData).toUpperCase()}
                         </span>
-                        <span className="rounded border border-[#DCDAD3] bg-[#FAF6F1] px-2 py-0.5 text-[10px] font-semibold text-[#8C5A32] dark:border-zinc-700 dark:bg-zinc-800 dark:text-[#D59B69]">
+                        <span className="rounded border border-[#E5E7EB] bg-[#F3F4F6] px-2 py-0.5 text-[10px] font-semibold text-[#3F4D36] dark:border-zinc-700 dark:bg-zinc-800 dark:text-[#9AB089]">
                           {getProformaTypeMeta(previewData.proformaType).label}
                         </span>
                       </div>
@@ -478,7 +478,7 @@ export function ImportFromSheetModal({
                       <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
                         Total General
                       </div>
-                      <div className="font-mono text-base font-bold text-[#8C5A32] tabular-nums dark:text-[#D59B69]">
+                      <div className="text-base font-bold text-[#3F4D36] tabular-nums dark:text-[#9AB089]">
                         {formatMoney(previewTotals.total, previewData.clientProject.moneda)}
                       </div>
                     </div>
@@ -535,10 +535,10 @@ export function ImportFromSheetModal({
                 </div>
 
                 {/* Detalle de Ítems */}
-                <div className="overflow-hidden rounded-lg border border-[#E5E4DF] bg-white dark:border-zinc-800 dark:bg-zinc-900">
-                  <div className="flex items-center justify-between border-b border-[#ECEAE3] bg-[#FAF9F6] px-3.5 py-2 text-[11px] font-semibold uppercase tracking-wider text-zinc-600 dark:border-zinc-800 dark:bg-zinc-800/60 dark:text-zinc-300">
+                <div className="overflow-hidden rounded-lg border border-[#E5E7EB] bg-white dark:border-zinc-800 dark:bg-zinc-900">
+                  <div className="flex items-center justify-between border-b border-[#E5E7EB] bg-[#F3F4F6] px-3.5 py-2 text-[11px] font-semibold uppercase tracking-wider text-zinc-600 dark:border-zinc-800 dark:bg-zinc-800/60 dark:text-zinc-300">
                     <span>Ítems / Partidas ({previewData.items.length})</span>
-                    <span className="font-mono">{previewTotals.unidadResumen}</span>
+                    <span className="">{previewTotals.unidadResumen}</span>
                   </div>
                   <div className="max-h-52 overflow-y-auto">
                     <table className="w-full border-collapse text-left text-xs">
@@ -550,10 +550,10 @@ export function ImportFromSheetModal({
                           <th className="w-28 px-3 py-1.5 text-right">Valor</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-[#F0EEE8] dark:divide-zinc-800">
+                      <tbody className="divide-y divide-[#E5E7EB] dark:divide-zinc-800">
                         {previewData.items.map((item, idx) => (
                           <tr key={item.id || idx} className="align-top">
-                            <td className="px-3 py-2 text-center font-mono text-[11px] text-zinc-400">
+                            <td className="px-3 py-2 text-center text-[11px] text-zinc-400">
                               {idx + 1}
                             </td>
                             <td className="px-3 py-2">
@@ -566,13 +566,13 @@ export function ImportFromSheetModal({
                                 </div>
                               )}
                             </td>
-                            <td className="px-3 py-2 text-right font-mono text-[11px] text-zinc-700 whitespace-nowrap dark:text-zinc-300">
+                            <td className="px-3 py-2 text-right text-[11px] text-zinc-700 whitespace-nowrap dark:text-zinc-300">
                               {item.cantidad}{' '}
                               {previewData.proformaType === 'cielos_pisos'
                                 ? 'm²'
                                 : item.unidad || 'und(s)'}
                             </td>
-                            <td className="px-3 py-2 text-right font-mono font-semibold text-zinc-900 whitespace-nowrap dark:text-zinc-100">
+                            <td className="px-3 py-2 text-right font-semibold text-zinc-900 whitespace-nowrap dark:text-zinc-100">
                               {formatMoney(item.valor, previewData.clientProject.moneda)}
                             </td>
                           </tr>
@@ -582,12 +582,12 @@ export function ImportFromSheetModal({
                   </div>
 
                   {/* Subtotal / IVA / Total */}
-                  <div className="grid grid-cols-3 divide-x divide-[#ECEAE3] border-t border-[#E5E4DF] bg-[#FAF9F6] text-xs dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-800/50">
+                  <div className="grid grid-cols-3 divide-x divide-[#E5E7EB] border-t border-[#E5E7EB] bg-[#F3F4F6] text-xs dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-800/50">
                     <div className="px-3 py-2">
                       <div className="text-[10px] text-zinc-500 dark:text-zinc-400">
                         Subtotal
                       </div>
-                      <div className="font-mono font-semibold text-zinc-800 tabular-nums dark:text-zinc-200">
+                      <div className="font-semibold text-zinc-800 tabular-nums dark:text-zinc-200">
                         {formatMoney(previewTotals.subtotal, previewData.clientProject.moneda)}
                       </div>
                     </div>
@@ -595,7 +595,7 @@ export function ImportFromSheetModal({
                       <div className="text-[10px] text-zinc-500 dark:text-zinc-400">
                         Impuesto ({previewData.taxRate}%)
                       </div>
-                      <div className="font-mono font-semibold text-zinc-800 tabular-nums dark:text-zinc-200">
+                      <div className="font-semibold text-zinc-800 tabular-nums dark:text-zinc-200">
                         {formatMoney(previewTotals.impuesto, previewData.clientProject.moneda)}
                       </div>
                     </div>
@@ -603,7 +603,7 @@ export function ImportFromSheetModal({
                       <div className="text-[10px] text-zinc-500 dark:text-zinc-400">
                         Total
                       </div>
-                      <div className="font-mono font-bold text-[#8C5A32] tabular-nums dark:text-[#D59B69]">
+                      <div className="font-bold text-[#3F4D36] tabular-nums dark:text-[#9AB089]">
                         {formatMoney(previewTotals.total, previewData.clientProject.moneda)}
                       </div>
                     </div>
@@ -611,10 +611,10 @@ export function ImportFromSheetModal({
                 </div>
 
                 {selectedRecord.source === 'sheet' && !selectedRecord.rawDatosJson && (
-                  <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50/80 px-3 py-2 text-[11px] text-amber-900 dark:border-amber-900/70 dark:bg-amber-950/40 dark:text-amber-200">
+                  <div className="flex items-start gap-2 rounded-lg border border-[#E5E7EB] bg-[#F3F4F6] px-3 py-2 text-[11px] text-[#171717] dark:border-amber-900/70 dark:bg-zinc-800/80 dark:text-gray-200">
                     <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                     <span>
-                      Esta fila en el Sheet no incluye columna <code className="font-mono">Datos_JSON</code> completa; se reconstruirá con los campos resumidos disponibles (cliente, proyecto, totales y fechas).
+                      Esta fila en el Sheet no incluye columna <code className="">Datos_JSON</code> completa; se reconstruirá con los campos resumidos disponibles (cliente, proyecto, totales y fechas).
                     </span>
                   </div>
                 )}
@@ -623,7 +623,7 @@ export function ImportFromSheetModal({
                   <div className="flex items-center gap-2 text-[11px] text-emerald-700 dark:text-emerald-400">
                     <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                     <span>
-                      Incluye respaldo completo (<code className="font-mono">Datos_JSON</code>
+                      Incluye respaldo completo (<code className="">Datos_JSON</code>
                       {(previewData.visualReferences?.length ?? 0) > 0
                         ? ` · ${previewData.visualReferences?.length} referencia(s) visual(es)`
                         : ''}
@@ -639,7 +639,7 @@ export function ImportFromSheetModal({
         </div>
 
         {/* Pie del modal */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E5E4DF] bg-white px-5 py-3 dark:border-zinc-800 dark:bg-zinc-900">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E5E7EB] bg-white px-5 py-3 dark:border-zinc-800 dark:bg-zinc-900">
           <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
             {hasUnsavedActiveChanges && activeConsecutivo !== undefined
               ? `Nota: tienes cambios sin guardar en la Proforma ${activeConsecutivo > 0 ? `Nº ${activeConsecutivo}` : activeDraftCode || 'actual'}; al editar podrás guardarlos antes de reemplazar el editor.`
@@ -669,7 +669,7 @@ export function ImportFromSheetModal({
                   onClose();
                   onDuplicateRecord(selectedRecord);
                 }}
-                className="inline-flex items-center gap-1.5 rounded-md border border-[#DCDAD3] bg-white px-3 py-1.5 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 cursor-pointer dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
+                className="inline-flex items-center gap-1.5 rounded-md border border-[#E5E7EB] bg-white px-3 py-1.5 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 cursor-pointer dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
               >
                 <CopyPlus className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Duplicar</span>
@@ -679,7 +679,7 @@ export function ImportFromSheetModal({
             <button
               type="button"
               onClick={onClose}
-              className="rounded-md border border-[#DCDAD3] bg-white px-3.5 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 cursor-pointer dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
+              className="rounded-md border border-[#E5E7EB] bg-white px-3.5 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 cursor-pointer dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
             >
               Cancelar
             </button>
