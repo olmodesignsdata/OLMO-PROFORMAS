@@ -241,26 +241,32 @@ export function TeamAdminModal({
 
   const handleGenerateResetToken = async (member: TeamMember) => {
     if (!activeSession?.email) return;
+    const cleanTargetEmail = member.correo.trim().toLowerCase();
+    const cleanActorEmail = activeSession.email.trim().toLowerCase();
+    if (!cleanTargetEmail) {
+      onNotify('Este usuario no tiene un correo válido registrado.', true);
+      return;
+    }
     setBusyEmail(member.correo);
     setIssuedRecovery(null);
     try {
       const res = await createRecoveryTokenApi({
-        email: member.correo,
-        actorEmail: activeSession.email,
+        email: cleanTargetEmail,
+        actorEmail: cleanActorEmail,
       });
       if (!res.ok) {
         onNotify(res.message, true);
         return;
       }
-      setIssuedRecovery(res.data ?? { email: member.correo });
+      setIssuedRecovery(res.data ?? { email: cleanTargetEmail });
       onNotify(`Token temporal generado para ${member.nombre}.`);
       void logSecurityBitacora({
         action: 'reset_password',
         targetType: 'usuario',
-        targetId: member.correo,
+        targetId: cleanTargetEmail,
         targetLabel: member.nombre,
         detail: 'Token temporal de recuperación generado',
-        actorEmail: activeSession.email,
+        actorEmail: cleanActorEmail,
         actorName: activeSession.nombre,
       });
     } finally {

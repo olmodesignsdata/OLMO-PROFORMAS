@@ -516,3 +516,16 @@
     display: none !important;
   }
 }
+
+/* Textura gris clara mate por defecto para el panel izquierdo del Login */
+.olmo-login-gray-texture {
+  background-color: #e6e9ec;
+  background-image:
+    radial-gradient(ellipse at 20% 15%, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0) 60%),
+    radial-gradient(ellipse at 80% 85%, rgba(160, 168, 176, 0.28) 0%, rgba(160, 168, 176, 0) 62%),
+    linear-gradient(145deg, #eceff1 0%, #e1e4e8 48%, #d7dce1 100%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220' viewBox='0 0 220 220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)' opacity='0.18'/%3E%3C/svg%3E");
+  background-blend-mode: normal, normal, normal, multiply;
+  background-size: auto, auto, auto, 220px 220px;
+}
+

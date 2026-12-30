@@ -25,6 +25,7 @@ export interface RecoveryTokenResult {
   token?: string;
   recoveryUrl?: string;
   expiresAt?: string;
+  expiresAtMs?: number;
   email?: string;
   rawMessage?: string;
 }
@@ -219,20 +220,75 @@ function extractErrorMessage(
   return fallback;
 }
 
+export function normalizeUtcExpiry(
+  raw: Record<string, unknown>
+): { expiresAt?: string; expiresAtMs?: number } {
+  const candidates = [
+    raw.expiresAtMs,
+    raw.expires_at_ms,
+    raw.expiraMs,
+    raw.expiraEpochMs,
+    raw.expirationMs,
+    raw.expiresAt,
+    raw.expires_at,
+    raw.expiraUtc,
+    raw.expira,
+    raw.expiration,
+  ];
+  for (const val of candidates) {
+    if (typeof val === 'number' && Number.isFinite(val) && val > 0) {
+      const ms = val < 10_000_000_000 ? Math.round(val * 1000) : Math.round(val);
+      const d = new Date(ms);
+      if (!Number.isNaN(d.getTime())) {
+        return { expiresAtMs: ms, expiresAt: d.toISOString() };
+      }
+    }
+    if (typeof val === 'string' && val.trim()) {
+      const trimmed = val.trim();
+      if (/^\d{10,16}$/.test(trimmed)) {
+        const num = Number(trimmed);
+        const ms = num < 10_000_000_000 ? Math.round(num * 1000) : Math.round(num);
+        const d = new Date(ms);
+        if (!Number.isNaN(d.getTime())) {
+          return { expiresAtMs: ms, expiresAt: d.toISOString() };
+        }
+      }
+      const parsed = Date.parse(trimmed);
+      if (!Number.isNaN(parsed)) {
+        return { expiresAtMs: parsed, expiresAt: new Date(parsed).toISOString() };
+      }
+      return { expiresAt: trimmed };
+    }
+  }
+  return {};
+}
+
+export function isSecurityResponseOk(
+  httpOk: boolean,
+  raw: Record<string, unknown> | null | undefined
+): boolean {
+  if (!httpOk || !raw) return false;
+  if (raw.ok === false || raw.success === false) return false;
+  if (typeof raw.status === 'string' && raw.status.trim().toLowerCase() === 'error') {
+    return false;
+  }
+  if (typeof raw.error === 'string' && raw.error.trim().length > 0) {
+    return false;
+  }
+  // Exigir confirmación explícita del servidor: nunca asumir éxito ante respuestas ambiguas o vacías.
+  if (raw.ok === true || raw.success === true) return true;
+  if (typeof raw.status === 'string') {
+    const s = raw.status.trim().toLowerCase();
+    if (s === 'ok' || s === 'success') return true;
+  }
+  return false;
+}
+
 function isResponseOk(
   res: Response,
   raw: Record<string, unknown> | null
 ): boolean {
-  if (!res.ok) return false;
-  if (!raw) return false;
-  if (raw.ok === false || raw.success === false) return false;
-  if (typeof raw.status === 'string' && raw.status.toLowerCase() === 'error') {
-    return false;
-  }
-  if (typeof raw.error === 'string' && raw.error.trim().length > 0 && raw.ok !== true && raw.success !== true) {
-    return false;
-  }
-  return true;
+  return isSecurityResponseOk(res.ok, raw);
 }
 
 async function postSecurityAction(
@@ -244,15 +300,18 @@ async function postSecurityAction(
       'Content-Type': 'text/plain;charset=utf-8',
     },
     redirect: 'follow',
+    cache: 'no-store',
     body: JSON.stringify(payload),
   });
   return parseGasJsonResponse(response).then((json) => {
     if (!json) {
+      // Nunca simular éxito si el servidor devolvió respuesta vacía o HTML/no-JSON.
       return {
-        ok: response.ok,
+        ok: false,
         _httpOk: response.ok,
-        message: response.ok
-          ? 'Respuesta vacía del servidor de seguridad.'
+        _httpStatus: response.status,
+        error: response.ok
+          ? 'El servidor de seguridad devolvió una respuesta vacía o inválida (no JSON). Verifica el despliegue de Apps Script (/exec).'
           : `Error HTTP ${response.status} del servicio de seguridad.`,
       };
     }
@@ -275,6 +334,7 @@ async function getSecurityAction(
   const response = await fetch(url.toString(), {
     method: 'GET',
     redirect: 'follow',
+    cache: 'no-store',
   });
   const json = await parseGasJsonResponse(response);
   return { httpOk: response.ok, httpStatus: response.status, json };
@@ -445,17 +505,27 @@ export async function createRecoveryTokenApi(params: {
   }
   try {
     const active = getInMemoryAuthSession();
+    const cleanActorEmail = params.actorEmail
+      ? normalizeEmail(params.actorEmail)
+      : '';
+    const requestedAtEpochMs = Date.now();
+    const requestedAtUtc = new Date(requestedAtEpochMs).toISOString();
     const raw = await postSecurityAction({
       action: 'createRecoveryToken',
       email: cleanEmail,
-      ...(params.actorEmail ? { actorEmail: normalizeEmail(params.actorEmail) } : {}),
+      correo: cleanEmail,
+      targetEmail: cleanEmail,
+      requestedAtEpochMs,
+      requestedAtUtc,
+      ttlMs: 60 * 60 * 1000,
+      ...(cleanActorEmail ? { actorEmail: cleanActorEmail } : {}),
       ...(active?.token ? { sessionToken: active.token } : {}),
     });
     const httpOk = Boolean(raw?._httpOk);
     if (!raw || !isResponseOk({ ok: httpOk } as Response, raw)) {
       return {
         ok: false,
-        message: extractMessage(
+        message: extractErrorMessage(
           raw,
           'No se pudo generar el token de recuperación para este correo.'
         ),
@@ -464,26 +534,42 @@ export async function createRecoveryTokenApi(params: {
     }
     const tokenVal =
       raw.token ?? raw.recoveryToken ?? raw.resetToken ?? raw.codigo;
+    const cleanToken =
+      typeof tokenVal === 'string' && tokenVal.trim()
+        ? tokenVal.trim()
+        : undefined;
     const urlVal =
       raw.recoveryUrl ?? raw.resetUrl ?? raw.link ?? raw.enlace ?? raw.url;
-    const expiresVal = raw.expiresAt ?? raw.expira ?? raw.expiration;
+    const cleanRecoveryUrl =
+      typeof urlVal === 'string' && isSafeHttpUrl(urlVal)
+        ? urlVal.trim()
+        : undefined;
+
+    // Nunca simular éxito si el backend no devolvió un token ni enlace válido confirmado.
+    if (!cleanToken && !cleanRecoveryUrl) {
+      return {
+        ok: false,
+        message:
+          'El servidor no devolvió ni confirmó la escritura de un token temporal. Verifica que existan las columnas de correo, token y expiración UTC en USUARIOS.',
+        raw,
+      };
+    }
+
+    const { expiresAt, expiresAtMs } = normalizeUtcExpiry(raw);
     return {
       ok: true,
       message: extractMessage(
         raw,
-        'Token temporal de recuperación generado correctamente.'
+        expiresAt
+          ? `Token temporal de recuperación generado (expira UTC: ${expiresAt}).`
+          : 'Token temporal de recuperación generado correctamente.'
       ),
       data: {
         email: cleanEmail,
-        token: typeof tokenVal === 'string' && tokenVal.trim() ? tokenVal.trim() : undefined,
-        recoveryUrl:
-          typeof urlVal === 'string' && isSafeHttpUrl(urlVal)
-            ? urlVal.trim()
-            : undefined,
-        expiresAt:
-          typeof expiresVal === 'string' && expiresVal.trim()
-            ? expiresVal.trim()
-            : undefined,
+        ...(cleanToken ? { token: cleanToken } : {}),
+        ...(cleanRecoveryUrl ? { recoveryUrl: cleanRecoveryUrl } : {}),
+        ...(expiresAt ? { expiresAt } : {}),
+        ...(typeof expiresAtMs === 'number' ? { expiresAtMs } : {}),
       },
       raw,
     };
@@ -512,20 +598,25 @@ export async function confirmPasswordResetApi(params: {
     };
   }
   try {
+    const submittedAtEpochMs = Date.now();
     const raw = await postSecurityAction({
       action: 'confirmReset',
       email: cleanEmail,
+      correo: cleanEmail,
+      targetEmail: cleanEmail,
       token: cleanToken,
       newPassword: params.newPassword,
       password: params.newPassword,
+      submittedAtEpochMs,
+      submittedAtUtc: new Date(submittedAtEpochMs).toISOString(),
     });
     const httpOk = Boolean(raw?._httpOk);
     if (!raw || !isResponseOk({ ok: httpOk } as Response, raw)) {
       return {
         ok: false,
-        message: extractMessage(
+        message: extractErrorMessage(
           raw,
-          'No se pudo actualizar la contraseña. Verifica el token temporal.'
+          'No se pudo actualizar la contraseña. Verifica el token temporal y su expiración.'
         ),
         raw: raw ?? undefined,
       };

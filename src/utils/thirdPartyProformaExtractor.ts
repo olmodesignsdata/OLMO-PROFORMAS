@@ -7,6 +7,7 @@ import {
   GoogleSheetsImportResult,
   parseProductMatrix,
 } from './googleSheets';
+import { parseXlsxWithImages } from './parseXlsxWithImages';
 import {
   extractVisualLinesFromTextItems,
   parseVisualLinesToProformaCandidates,
@@ -567,25 +568,81 @@ export function exportExtractedRowsToXlsx(
   XLSX.writeFile(wb, `${safeBase}_OLMO.xlsx`);
 }
 
+export interface ReimportedXlsxResult extends GoogleSheetsImportResult {
+  embeddedImagesCount: number;
+  skuFallbackMatchedCount: number;
+  headerRowIndex: number;
+  warnings: string[];
+}
+
 export async function reimportAdjustedXlsx(
   file: File
-): Promise<GoogleSheetsImportResult> {
-  const buffer = await file.arrayBuffer();
-  const wb = XLSX.read(buffer, { type: 'array' });
-  const targetName =
-    wb.SheetNames.find(
-      (n) => n.trim().toUpperCase() === DEFAULT_IMPORT_SHEET_NAME
-    ) ?? wb.SheetNames[0];
-  if (!targetName) {
-    throw new Error('El archivo Excel no contiene hojas válidas.');
+): Promise<ReimportedXlsxResult> {
+  const lower = file.name.toLowerCase();
+  if (lower.endsWith('.csv')) {
+    const buffer = await file.arrayBuffer();
+    const wb = XLSX.read(buffer, { type: 'array' });
+    const targetName = wb.SheetNames[0];
+    if (!targetName) {
+      throw new Error('El archivo CSV no contiene hojas válidas.');
+    }
+    const matrix = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[targetName], {
+      header: 1,
+      defval: '',
+      raw: false,
+    });
+    const parsed = parseProductMatrix(matrix, targetName);
+    return {
+      ...parsed,
+      embeddedImagesCount: 0,
+      skuFallbackMatchedCount: 0,
+      headerRowIndex: 0,
+      warnings: [],
+    };
   }
-  const sheet = wb.Sheets[targetName];
-  const matrix = XLSX.utils.sheet_to_json<unknown[]>(sheet, {
-    header: 1,
-    defval: '',
-    raw: false,
+
+  const parsed = await parseXlsxWithImages(file, {
+    preferredSheetNames: [DEFAULT_IMPORT_SHEET_NAME],
+    fileName: file.name,
+    includeSkuFallback: true,
   });
-  return parseProductMatrix(matrix, targetName);
+
+  if (parsed.items.length === 0) {
+    throw new Error(
+      parsed.warnings[0] ||
+        'No se detectaron líneas de producto válidas en el archivo Excel.'
+    );
+  }
+
+  const items: ProductLineItem[] = parsed.items.map((row, idx) => ({
+    id: `xlsx-reimp-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 5)}`,
+    producto: row.codigo || `ITEM-${idx + 1}`,
+    descripcion: row.descripcion,
+    cantidad: row.cantidad > 0 ? row.cantidad : 1,
+    unidad: row.unidad || 'und(s)',
+    valor: round2(row.valor),
+    valorUnitario:
+      row.valorUnitario > 0
+        ? round2(row.valorUnitario)
+        : row.cantidad > 0
+          ? round2(row.valor / row.cantidad)
+          : round2(row.valor),
+    cantidadUnlocked: true,
+    ...(row.espacio ? { espacio: row.espacio } : {}),
+    ...(row.acabado ? { acabado: row.acabado } : {}),
+    ...(row.acabadoImagen ? { acabadoImagen: row.acabadoImagen } : {}),
+    ...(row.imagenUrl ? { imagen: row.imagenUrl } : {}),
+  }));
+
+  return {
+    items,
+    ignoredCount: parsed.ignoredCount,
+    sheetNameUsed: parsed.sheetNameUsed,
+    embeddedImagesCount: parsed.embeddedImagesCount,
+    skuFallbackMatchedCount: parsed.skuFallbackMatchedCount,
+    headerRowIndex: parsed.headerRowIndex,
+    warnings: parsed.warnings,
+  };
 }
 
 export function convertExtractedRowsToProformaItems(
@@ -594,18 +651,17 @@ export function convertExtractedRowsToProformaItems(
   return rows.map((row, idx) => {
     const qty = Math.max(1, Number(row.cantidad) || 1);
     const total = computeRowSaleTotalUsd(row);
-    const descParts = [row.descripcion.trim()];
-    if (row.ambiente.trim()) descParts.push(`Ambiente: ${row.ambiente.trim()}`);
-    if (row.acabado.trim()) descParts.push(`Acabado: ${row.acabado.trim()}`);
     return {
       id: `ext-item-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 5)}`,
       producto: row.codigo.trim() || `ITEM-${idx + 1}`,
-      descripcion: descParts.filter(Boolean).join('\n'),
+      descripcion: row.descripcion.trim(),
       cantidad: qty,
       unidad: 'und(s)',
       valor: total,
       valorUnitario: qty > 0 ? round2(total / qty) : total,
       cantidadUnlocked: true,
+      ...(row.ambiente.trim() ? { espacio: row.ambiente.trim() } : {}),
+      ...(row.acabado.trim() ? { acabado: row.acabado.trim() } : {}),
       ...(row.imagenUrl ? { imagen: row.imagenUrl } : {}),
     };
   });

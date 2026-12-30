@@ -1,4 +1,5 @@
 import {
+  AlertTriangle,
   CopyPlus,
   Edit3,
   Loader2,
@@ -11,7 +12,10 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { DEFAULT_OLMO_MAIN_LOGO } from '../data/defaults';
 import { LogoAsset, ProformaData, SavedProformaRecord } from '../types/proforma';
-import { parseProformaFromJsonInput } from '../utils/cloudSync';
+import {
+  detectProformaLinesIntegrity,
+  parseProformaFromJsonInput,
+} from '../utils/cloudSync';
 import {
   computeProformaTotals,
   formatMoney,
@@ -40,6 +44,7 @@ interface ProformaHistoryPreviewViewProps {
   onDuplicateRecord: (record: SavedProformaRecord) => void;
   onDeleteRecord: (id: string) => void;
   onRefreshList: () => void;
+  onRetrySyncBypassCache?: () => void;
 }
 
 export function ProformaHistoryPreviewView({
@@ -54,6 +59,7 @@ export function ProformaHistoryPreviewView({
   onDuplicateRecord,
   onDeleteRecord,
   onRefreshList,
+  onRetrySyncBypassCache,
 }: ProformaHistoryPreviewViewProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedId, setSelectedId] = useState<string>(initialRecord.id);
@@ -156,6 +162,14 @@ export function ProformaHistoryPreviewView({
   const previewTotals = useMemo(
     () => (previewData ? computeProformaTotals(previewData) : null),
     [previewData]
+  );
+
+  const selectedIntegrity = useMemo(
+    () =>
+      selectedRecord
+        ? detectProformaLinesIntegrity(selectedRecord)
+        : { linesMissing: false, rawJsonTruncated: false },
+    [selectedRecord]
   );
 
   const selectedHeaderTitle = selectedRecord
@@ -364,6 +378,28 @@ export function ProformaHistoryPreviewView({
           }
           className="flex-1 overflow-auto bg-zinc-100 p-4 sm:p-6 dark:bg-zinc-950"
         >
+          {selectedIntegrity.linesMissing && (
+            <div className="mx-auto mb-4 flex w-[816px] max-w-full flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950 dark:border-amber-700/80 dark:bg-amber-950/70 dark:text-amber-100">
+              <div className="flex items-start gap-2">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300" aria-hidden="true" />
+                <span>
+                  {selectedIntegrity.warning ||
+                    'Faltan líneas de producto en este registro de Google Sheets.'}
+                </span>
+              </div>
+              {hasWebhookUrl && (
+                <button
+                  type="button"
+                  disabled={isLoading}
+                  onClick={() => (onRetrySyncBypassCache ?? onRefreshList)()}
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-amber-400 bg-white px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-50 cursor-pointer dark:border-amber-600 dark:bg-amber-900/50 dark:text-amber-100"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`} aria-hidden="true" />
+                  <span>Reintentar sincronización desde Sheet</span>
+                </button>
+              )}
+            </div>
+          )}
           {previewData && previewTotals ? (
             <div
               className="mx-auto w-[816px]"

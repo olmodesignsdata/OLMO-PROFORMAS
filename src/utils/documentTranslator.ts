@@ -96,7 +96,8 @@ const ENGLISH_DETAIL_HEADINGS: Record<ProformaType, string> = {
 function buildColumnHeaders(
   proformaType: ProformaType,
   en: boolean,
-  showImageColumn: boolean
+  showImageColumn: boolean,
+  showAcabadoColumn = false
 ): string[] {
   const firstCol = (() => {
     if (proformaType === 'griferia') return en ? 'PRODUCT CODE' : 'CÓDIGO PRODUCTO';
@@ -112,22 +113,25 @@ function buildColumnHeaders(
   const qtyCol = en ? 'QTY' : 'CANTIDAD';
   const valCol = en ? 'VALUE' : 'VALOR';
 
-  if (showImageColumn) {
-    return [firstCol, en ? 'IMAGE' : 'IMAGEN', descCol, qtyCol, valCol];
-  }
-  return [firstCol, descCol, qtyCol, valCol];
+  const cols: string[] = [firstCol];
+  if (showImageColumn) cols.push(en ? 'IMAGE' : 'IMAGEN');
+  if (showAcabadoColumn) cols.push(en ? 'FINISH' : 'ACABADO');
+  cols.push(descCol, qtyCol, valCol);
+  return cols;
 }
 
 export function getPreviewDocLabels(
   proformaType: ProformaType = 'mobiliario',
   options?: DocumentTranslationOptions,
-  showImageColumn?: boolean
+  showImageColumn?: boolean,
+  showAcabadoColumn?: boolean
 ): PreviewDocLabels {
   const en = isEnglishDocument(options);
   const includeImage =
     typeof showImageColumn === 'boolean'
       ? showImageColumn
       : getDefaultShowImageColumn(proformaType);
+  const includeAcabado = showAcabadoColumn === true;
   if (!en) {
     const typeMeta = getProformaTypeMeta(proformaType);
     return {
@@ -144,7 +148,7 @@ export function getPreviewDocLabels(
       phoneEmailLabel: 'Teléfono / Correo',
       locationLabel: 'Ubicación',
       detailHeading: typeMeta.detailHeading,
-      columnHeaders: buildColumnHeaders(proformaType, false, includeImage),
+      columnHeaders: buildColumnHeaders(proformaType, false, includeImage, includeAcabado),
       emptyItemsNotice: 'Aún no hay ítems registrados en esta cotización.',
       summaryTotalUnitsPrefix:
         proformaType === 'cielos_pisos'
@@ -211,7 +215,7 @@ export function getPreviewDocLabels(
     phoneEmailLabel: 'Phone / Email',
     locationLabel: 'Location',
     detailHeading: ENGLISH_DETAIL_HEADINGS[proformaType] ?? ENGLISH_DETAIL_HEADINGS.mobiliario,
-    columnHeaders: buildColumnHeaders(proformaType, true, includeImage),
+    columnHeaders: buildColumnHeaders(proformaType, true, includeImage, includeAcabado),
     emptyItemsNotice: 'No items registered in this quotation yet.',
     summaryTotalUnitsPrefix:
       proformaType === 'cielos_pisos'

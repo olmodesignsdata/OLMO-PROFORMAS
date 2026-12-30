@@ -34,6 +34,7 @@ import {
   renderPdfPageThumbnail,
   validatePageRange,
 } from '../utils/thirdPartyProformaExtractor';
+import { matchUploadedImagesToItems } from '../utils/imageCodeMatcher';
 
 interface OtrosWorkspaceProps {
   onBackToHub: () => void;
@@ -107,6 +108,9 @@ export function OtrosWorkspace({
     ignoredCount: number;
     sheetName?: string;
     fileName: string;
+    embeddedImagesCount: number;
+    skuFallbackMatchedCount: number;
+    warnings: string[];
   } | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [geminiAlert, setGeminiAlert] = useState<string | null>(null);
@@ -118,6 +122,10 @@ export function OtrosWorkspace({
   const pdfInputRef = useRef<HTMLInputElement | null>(null);
   const xlsxInputRef = useRef<HTMLInputElement | null>(null);
   const rowImageInputRef = useRef<HTMLInputElement | null>(null);
+  const reimportRowImgInputRef = useRef<HTMLInputElement | null>(null);
+  const reimportTargetItemIdRef = useRef<string | null>(null);
+  const reimportBatchImgInputRef = useRef<HTMLInputElement | null>(null);
+  const reimportFolderImgInputRef = useRef<HTMLInputElement | null>(null);
   const pendingImageRowIdRef = useRef<string | null>(null);
 
   const rangeValidation = useMemo(() => {
@@ -468,20 +476,75 @@ export function OtrosWorkspace({
     setErrorMsg(null);
     try {
       const result = await reimportAdjustedXlsx(file);
+      const withImg = result.items.filter((it) => Boolean(it.imagen?.trim())).length;
       setReimportedItems({
         items: result.items,
         ignoredCount: result.ignoredCount,
         sheetName: result.sheetNameUsed,
         fileName: file.name,
+        embeddedImagesCount: result.embeddedImagesCount,
+        skuFallbackMatchedCount: result.skuFallbackMatchedCount,
+        warnings: result.warnings,
       });
       onNotify(
-        `Excel leído: ${result.items.length} línea(s) listas para enviar a Proforma.`
+        `Excel leído: ${result.items.length} línea(s), ${withImg} con imagen.`
       );
     } catch (err) {
       const msg =
         err instanceof Error ? err.message : 'No se pudo leer el archivo Excel.';
       setErrorMsg(msg);
       onNotify(msg, true);
+    }
+  };
+
+  const handleReimportRowImageChange = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    const targetId = reimportTargetItemIdRef.current;
+    reimportTargetItemIdRef.current = null;
+    if (!file || !targetId) return;
+    try {
+      const dataUrl = await readFileAsCompactDataUrl(file);
+      setReimportedItems((prev) =>
+        prev
+          ? {
+              ...prev,
+              items: prev.items.map((it) =>
+                it.id === targetId ? { ...it, imagen: dataUrl } : it
+              ),
+            }
+          : prev
+      );
+      onNotify('Imagen actualizada en la fila.');
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : 'No se pudo leer la imagen.',
+        true
+      );
+    }
+  };
+
+  const handleReimportBatchImagesMatch = async (
+    e: ChangeEvent<HTMLInputElement>
+  ) => {
+    const files = e.target.files;
+    e.target.value = '';
+    if (!files || files.length === 0 || !reimportedItems) return;
+    try {
+      const res = await matchUploadedImagesToItems(files, reimportedItems.items, {
+        overwriteExisting: true,
+      });
+      setReimportedItems((prev) =>
+        prev ? { ...prev, items: res.updatedItems } : prev
+      );
+      onNotify(
+        `Emparejado listo: ${res.matchedProductCount} imagen(es) de producto y ${res.matchedFinishCount} de acabado asignadas.`
+      );
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : 'No se pudieron emparejar las imágenes.',
+        true
+      );
     }
   };
 
@@ -534,6 +597,30 @@ export function OtrosWorkspace({
         type="file"
         accept="image/*"
         onChange={(e) => void handleRowImageFileChange(e)}
+        className="hidden"
+      />
+      <input
+        ref={reimportRowImgInputRef}
+        type="file"
+        accept="image/*"
+        onChange={(e) => void handleReimportRowImageChange(e)}
+        className="hidden"
+      />
+      <input
+        ref={reimportBatchImgInputRef}
+        type="file"
+        accept="image/*"
+        multiple
+        onChange={(e) => void handleReimportBatchImagesMatch(e)}
+        className="hidden"
+      />
+      <input
+        ref={reimportFolderImgInputRef}
+        type="file"
+        accept="image/*"
+        multiple
+        {...({ webkitdirectory: '', directory: '' } as Record<string, string>)}
+        onChange={(e) => void handleReimportBatchImagesMatch(e)}
         className="hidden"
       />
 
@@ -616,46 +703,179 @@ export function OtrosWorkspace({
         </div>
       )}
 
-      {/* Reimported Excel ready banner */}
-      {reimportedItems && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#3F4D36]/40 bg-[#F2F4EF] px-4 py-3 text-xs text-zinc-900 dark:border-[#9AB089]/50 dark:bg-[#1E241A] dark:text-zinc-100">
-          <div className="space-y-0.5">
-            <p className="font-semibold">
-              Excel reimportado: {reimportedItems.fileName} ({reimportedItems.items.length} línea(s))
-            </p>
-            <p className="text-zinc-600 dark:text-zinc-300">
-              Hoja leída: {reimportedItems.sheetName || '—'}
-              {reimportedItems.ignoredCount > 0
-                ? ` · ${reimportedItems.ignoredCount} fila(s) de control ignoradas`
-                : ''}
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setReimportedItems(null)}
-              className="rounded-md border border-zinc-300 bg-white px-3 py-1.5 font-medium text-zinc-700 hover:bg-zinc-50 cursor-pointer dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
-            >
-              Descartar
-            </button>
-            {onSendItemsToProforma && (
-              <button
-                type="button"
-                onClick={() => {
-                  onSendItemsToProforma(
-                    reimportedItems.items,
-                    `Excel ajustado (${reimportedItems.fileName})`
-                  );
-                }}
-                className="inline-flex items-center gap-1.5 rounded-md bg-[#3F4D36] px-3.5 py-1.5 font-medium text-white hover:bg-[#313c2a] cursor-pointer dark:bg-[#9AB089] dark:text-zinc-950"
-              >
-                <Send className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Enviar a Proforma</span>
-              </button>
+      {/* Reimported Excel ready banner & preview table */}
+      {reimportedItems && (() => {
+        const withImgCount = reimportedItems.items.filter((it) =>
+          Boolean(it.imagen?.trim())
+        ).length;
+        return (
+          <div className="space-y-3 rounded-lg border border-[#3F4D36]/40 bg-[#F2F4EF] px-4 py-3 text-xs text-zinc-900 dark:border-[#9AB089]/50 dark:bg-[#1E241A] dark:text-zinc-100">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="space-y-0.5">
+                <p className="font-semibold">
+                  Excel reimportado: {reimportedItems.fileName} ({reimportedItems.items.length} línea(s) · {withImgCount} con imagen)
+                </p>
+                <p className="text-zinc-600 dark:text-zinc-300">
+                  Hoja: {reimportedItems.sheetName || '—'}
+                  {reimportedItems.embeddedImagesCount > 0
+                    ? ` · ${reimportedItems.embeddedImagesCount} anclada(s)`
+                    : ''}
+                  {reimportedItems.skuFallbackMatchedCount > 0
+                    ? ` · ${reimportedItems.skuFallbackMatchedCount} por respaldo SKU`
+                    : ''}
+                  {reimportedItems.ignoredCount > 0
+                    ? ` · ${reimportedItems.ignoredCount} fila(s) omitidas`
+                    : ''}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => reimportBatchImgInputRef.current?.click()}
+                  className="inline-flex items-center gap-1 rounded-md border border-zinc-300 bg-white px-2.5 py-1.5 font-medium text-zinc-700 hover:bg-zinc-50 cursor-pointer dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
+                >
+                  <ImageIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Emparejar imágenes</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => reimportFolderImgInputRef.current?.click()}
+                  className="inline-flex items-center gap-1 rounded-md border border-zinc-300 bg-white px-2.5 py-1.5 font-medium text-zinc-700 hover:bg-zinc-50 cursor-pointer dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
+                >
+                  <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Carpeta por código</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setReimportedItems(null)}
+                  className="rounded-md border border-zinc-300 bg-white px-3 py-1.5 font-medium text-zinc-700 hover:bg-zinc-50 cursor-pointer dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
+                >
+                  Descartar
+                </button>
+                {onSendItemsToProforma && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onSendItemsToProforma(
+                        reimportedItems.items,
+                        `Excel ajustado (${reimportedItems.fileName})`
+                      );
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-md bg-[#3F4D36] px-3.5 py-1.5 font-medium text-white hover:bg-[#313c2a] cursor-pointer dark:bg-[#9AB089] dark:text-zinc-950"
+                  >
+                    <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Enviar a Proforma</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {reimportedItems.warnings.length > 0 && (
+              <p className="rounded border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+                {reimportedItems.warnings.join(' ')}
+              </p>
             )}
+
+            <div className="max-h-72 overflow-auto rounded-md border border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-900">
+              <table className="w-full text-left text-[11px] tabular-nums">
+                <thead className="sticky top-0 bg-zinc-50 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
+                  <tr>
+                    <th className="px-2 py-1.5 font-semibold">#</th>
+                    <th className="px-2 py-1.5 font-semibold">Imagen</th>
+                    <th className="px-2 py-1.5 font-semibold">Espacio</th>
+                    <th className="px-2 py-1.5 font-semibold">Código</th>
+                    <th className="px-2 py-1.5 font-semibold">Acabado</th>
+                    <th className="px-2 py-1.5 font-semibold">Descripción</th>
+                    <th className="px-2 py-1.5 text-right font-semibold">Cant.</th>
+                    <th className="px-2 py-1.5 text-right font-semibold">Valor</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
+                  {reimportedItems.items.map((it, idx) => (
+                    <tr key={it.id}>
+                      <td className="px-2 py-1.5 text-zinc-500">{idx + 1}</td>
+                      <td className="px-2 py-1.5">
+                        <div className="flex items-center gap-1.5">
+                          {it.imagen ? (
+                            <img
+                              src={it.imagen}
+                              alt={it.producto}
+                              className="h-9 w-9 rounded border border-zinc-200 bg-white object-contain dark:border-zinc-700"
+                            />
+                          ) : (
+                            <span className="inline-flex h-9 w-9 items-center justify-center rounded border border-dashed border-zinc-300 text-[9px] text-zinc-400 dark:border-zinc-700">
+                              Sin
+                            </span>
+                          )}
+                          <div className="flex flex-col gap-0.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                reimportTargetItemIdRef.current = it.id;
+                                reimportRowImgInputRef.current?.click();
+                              }}
+                              className="text-[10px] font-medium text-[#3F4D36] hover:underline cursor-pointer dark:text-[#9AB089]"
+                            >
+                              {it.imagen ? 'Cambiar' : 'Subir'}
+                            </button>
+                            {it.imagen && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setReimportedItems((prev) =>
+                                    prev
+                                      ? {
+                                          ...prev,
+                                          items: prev.items.map((r) =>
+                                            r.id === it.id
+                                              ? { ...r, imagen: undefined }
+                                              : r
+                                          ),
+                                        }
+                                      : prev
+                                  )
+                                }
+                                className="text-[10px] text-red-600 hover:underline cursor-pointer dark:text-red-400"
+                              >
+                                Quitar
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-2 py-1.5 text-zinc-600 dark:text-zinc-300">
+                        {it.espacio || '—'}
+                      </td>
+                      <td className="px-2 py-1.5 font-medium text-zinc-900 dark:text-zinc-100">
+                        {it.producto}
+                      </td>
+                      <td className="px-2 py-1.5 text-zinc-600 dark:text-zinc-300">
+                        <div className="flex items-center gap-1">
+                          {it.acabadoImagen && (
+                            <img
+                              src={it.acabadoImagen}
+                              alt={it.acabado || 'Acabado'}
+                              className="h-4 w-4 rounded-xs border border-zinc-200 object-cover"
+                            />
+                          )}
+                          <span>{it.acabado || '—'}</span>
+                        </div>
+                      </td>
+                      <td className="max-w-xs truncate px-2 py-1.5 text-zinc-600 dark:text-zinc-300">
+                        {it.descripcion || '—'}
+                      </td>
+                      <td className="px-2 py-1.5 text-right">{it.cantidad}</td>
+                      <td className="px-2 py-1.5 text-right font-medium">
+                        {formatUsd(it.valor)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Step 1: PDF upload, page range & quick thumbnail preview */}
       <section className="space-y-4 rounded-lg border border-zinc-200 bg-white p-4 sm:p-5 dark:border-zinc-800 dark:bg-zinc-900">

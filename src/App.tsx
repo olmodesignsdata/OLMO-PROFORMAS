@@ -5,6 +5,7 @@ import {
   FilePlus2,
   GripVertical,
   Loader2,
+  RefreshCw,
   Save,
   Trash2,
   Upload,
@@ -126,6 +127,7 @@ import {
 import {
   deleteClientFromGoogleSheet,
   deleteProformaFromSheet,
+  detectProformaLinesIntegrity,
   DRIVE_OPERATIONAL_PDF_FOLDER_ID,
   DRIVE_PROFORMAS_PDF_FOLDER_ID,
   DriveCatalogTipo,
@@ -140,11 +142,13 @@ import {
   mergeDriveSubtreeNode,
   mergeUniqueDrivePdfs,
   parseProformaFromJsonInput,
+  sanitizeProformaForSheetDatosJson,
   saveSpecTemplateToGoogleSheet,
   saveTerminoTemplateToGoogleSheet,
   sendClientToGoogleSheet,
   sendProformaToWebhook,
   uploadPdfToDriveViaAppsScript,
+  validateProformaLinesJson,
 } from './utils/cloudSync';
 import {
   generateProformaPDF,
@@ -175,6 +179,7 @@ import {
 import {
   clearAuthSession,
   clearDraftProforma,
+  clearRemoteHistoryCache,
   computeNextConsecutivoFromRecords,
   deleteProformaFromHistory,
   loadActiveProformaConfirmed,
@@ -828,6 +833,10 @@ export default function App() {
     ok: boolean;
     message: string;
   } | null>(null);
+  const [activeLinesWarning, setActiveLinesWarning] = useState<{
+    proformaId: string;
+    message: string;
+  } | null>(null);
   const [aranTemplates, setAranTemplates] = useState<AranSpecTemplate[]>(() =>
     loadAranTemplatesCache()
   );
@@ -1207,6 +1216,7 @@ export default function App() {
     data: ProformaData;
     sourceLabel: string;
     markEditedOnConfirm?: boolean;
+    linesWarning?: string;
   } | null>(null);
   const [toast, setToast] = useState<{ text: string; isError?: boolean } | null>(
     null
@@ -1251,7 +1261,7 @@ export default function App() {
     loadLastSheetBaseline()
   );
   const syncHistoryFromSheetRef = useRef<
-    ((silent?: boolean, options?: { background?: boolean }) => Promise<void>) | null
+    ((silent?: boolean, options?: { background?: boolean; bypassCache?: boolean }) => Promise<void>) | null
   >(null);
   const recentFollowUpWritesRef = useRef<
     Record<
@@ -2507,6 +2517,7 @@ export default function App() {
       hasEditedSinceLoadRef.current = false;
       setSessionAutoOverwrite(null);
       setSyncedBaselineForProforma(null);
+      setActiveLinesWarning(null);
       setIsProformaConfirmed(false);
       latestIsProformaConfirmedRef.current = false;
       saveActiveProformaConfirmed(false);
@@ -2571,6 +2582,21 @@ export default function App() {
     }
     const activeTotals = computeProformaTotals(activeData);
     const currentLabel = formatProformaNumberLabel(activeData);
+
+    // Validar integridad del JSON de líneas antes de sobrescribir una proforma existente
+    const sanitizedForValidation = sanitizeProformaForSheetDatosJson(activeData);
+    const validation = validateProformaLinesJson(sanitizedForValidation, {
+      requireNonEmptyForOverwrite: Boolean(remoteMatch || overwrite),
+    });
+    if (!validation.ok) {
+      showToast(
+        validation.error ||
+          'El JSON de líneas no es válido o está truncado. No se sobrescribió la proforma en Google Sheets.',
+        true
+      );
+      return;
+    }
+
     if (autosaveTimerRef.current !== null) {
       window.clearTimeout(autosaveTimerRef.current);
       autosaveTimerRef.current = null;
@@ -4373,6 +4399,7 @@ export default function App() {
       previousConsecutivo: undefined,
     };
 
+    const integrity = detectProformaLinesIntegrity(record);
     if (!isProformaConfirmed) {
       const loaded = normalizeProformaClientContact(
         JSON.parse(JSON.stringify(candidateData)) as ProformaData
@@ -4385,12 +4412,26 @@ export default function App() {
           findExistingSheetProforma(loaded)
       );
       setSyncedBaselineForProforma(isSyncedSource ? loaded : null);
+      setActiveLinesWarning(
+        integrity.linesMissing
+          ? {
+              proformaId: loaded.id,
+              message:
+                integrity.warning ||
+                'Faltan líneas de producto en el registro descargado de Google Sheets. Pulsa "Reintentar sincronización desde Sheet" antes de sobrescribir.',
+            }
+          : null
+      );
       confirmActiveProforma();
       hasEditedSinceLoadRef.current = false;
       resetProforma(loaded);
       setActiveSection('editor');
       showToast(
-        `Proforma ${formatProformaNumberLabel(loaded)} cargada en el editor para continuar editando.`
+        integrity.linesMissing
+          ? integrity.warning ||
+            `Atención: Proforma ${formatProformaNumberLabel(loaded)} llegó desde Sheet sin líneas completas.`
+          : `Proforma ${formatProformaNumberLabel(loaded)} cargada en el editor para continuar editando.`,
+        integrity.linesMissing
       );
       return;
     }
@@ -4411,6 +4452,13 @@ export default function App() {
         record.syncedToSheet ||
         findExistingSheetProforma(candidateData)
       ),
+      ...(integrity.linesMissing
+        ? {
+            linesWarning:
+              integrity.warning ||
+              'Faltan líneas de producto en el registro descargado de Google Sheets. Pulsa "Reintentar sincronización desde Sheet" antes de sobrescribir.',
+          }
+        : {}),
     });
   };
 
@@ -4473,8 +4521,14 @@ export default function App() {
       JSON.parse(JSON.stringify(pendingLoadDraft.data)) as ProformaData
     );
     const markEdited = Boolean(pendingLoadDraft.markEditedOnConfirm);
+    const pendingWarning = pendingLoadDraft.linesWarning;
     setSessionAutoOverwrite(null);
     setSyncedBaselineForProforma(markEdited ? null : loaded);
+    setActiveLinesWarning(
+      pendingWarning
+        ? { proformaId: loaded.id, message: pendingWarning }
+        : null
+    );
     confirmActiveProforma();
     hasEditedSinceLoadRef.current = markEdited;
     resetProforma(loaded);
@@ -4485,7 +4539,10 @@ export default function App() {
     setPendingLoadDraft(null);
     setActiveSection('editor');
     showToast(
-      `Proforma ${formatProformaNumberLabel(loaded)} cargada en el editor para continuar editando.`
+      pendingWarning
+        ? pendingWarning
+        : `Proforma ${formatProformaNumberLabel(loaded)} cargada en el editor para continuar editando.`,
+      Boolean(pendingWarning)
     );
   };
 
@@ -5120,7 +5177,10 @@ export default function App() {
   }, [authState.isAuthenticated, cloudConfig.aranScriptUrl, handleSyncAranTemplates]);
 
   const handleSyncHistoryFromSheet = useCallback(
-    async (silent = false, options?: { background?: boolean }) => {
+    async (
+      silent = false,
+      options?: { background?: boolean; bypassCache?: boolean }
+    ) => {
       const currentCloudConfig = latestCloudConfigRef.current;
       if (!currentCloudConfig.webhookUrl.trim()) {
         const msg =
@@ -5136,9 +5196,14 @@ export default function App() {
       if (!silent) {
         setRemoteHistoryFeedback(null);
       }
+      if (options?.bypassCache) {
+        clearRemoteHistoryCache();
+      }
       try {
-        const fetched =
-          await fetchRemoteProformasFromAppsScript(currentCloudConfig);
+        const fetched = await fetchRemoteProformasFromAppsScript(
+          currentCloudConfig,
+          { forceRefresh: Boolean(options?.bypassCache) }
+        );
         const nowMs = Date.now();
         const normalized = fetched.map((rec) => {
           const normalizedData = normalizeProformaClientContact(rec.data);
@@ -5241,13 +5306,44 @@ export default function App() {
         );
         setNextConsecutivoState(suggestedNext);
 
+        const missingCount = normalized.filter(
+          (r) => r.linesMissing || r.rawJsonTruncated
+        ).length;
+
+        const currentActive = latestProformaRef.current;
+        if (latestIsProformaConfirmedRef.current && currentActive?.id) {
+          const freshMatch = normalized.find(
+            (r) =>
+              r.id === currentActive.id ||
+              r.data?.id === currentActive.id ||
+              (currentActive.consecutivo > 0 &&
+                !isProformaDraft(r) &&
+                Number(r.consecutivo) === Number(currentActive.consecutivo))
+          );
+          if (freshMatch) {
+            const freshIntegrity = detectProformaLinesIntegrity(freshMatch);
+            setActiveLinesWarning(
+              freshIntegrity.linesMissing
+                ? {
+                    proformaId: currentActive.id,
+                    message:
+                      freshIntegrity.warning ||
+                      'Faltan líneas de producto en el registro descargado de Google Sheets.',
+                  }
+                : null
+            );
+          }
+        }
+
         const msg =
           normalized.length > 0
-            ? `Se sincronizaron ${normalized.length} proforma(s) desde la pestaña PROFORMAS.`
+            ? missingCount > 0
+              ? `Se sincronizaron ${normalized.length} proforma(s) desde PROFORMAS (${missingCount} con líneas faltantes o JSON truncado).`
+              : `Se sincronizaron ${normalized.length} proforma(s) desde la pestaña PROFORMAS.`
             : 'Conexión correcta con PROFORMAS, pero la hoja aún no contiene filas registradas.';
         if (!silent) {
           setRemoteHistoryFeedback({ ok: true, message: msg });
-          showToast(msg);
+          showToast(msg, missingCount > 0);
         } else {
           setRemoteHistoryFeedback(null);
         }
@@ -6914,6 +7010,51 @@ export default function App() {
           isProformaConfirmed &&
           activeSection === 'editor' && (
           <div className="w-full">
+            {activeLinesWarning &&
+              activeLinesWarning.proformaId === proforma.id && (
+                <div
+                  role="alert"
+                  className="no-print mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950 dark:border-amber-700/80 dark:bg-amber-950/70 dark:text-amber-100"
+                >
+                  <div className="flex items-start gap-2">
+                    <AlertTriangle
+                      className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300"
+                      aria-hidden="true"
+                    />
+                    <span>{activeLinesWarning.message}</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {cloudConfig.webhookUrl.trim() && (
+                      <button
+                        type="button"
+                        disabled={isSyncingRemoteHistory}
+                        onClick={() =>
+                          void handleSyncHistoryFromSheet(false, {
+                            bypassCache: true,
+                          })
+                        }
+                        className="inline-flex items-center gap-1.5 rounded-md border border-amber-400 bg-white px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-50 cursor-pointer dark:border-amber-600 dark:bg-amber-900/50 dark:text-amber-100"
+                      >
+                        <RefreshCw
+                          className={`h-3.5 w-3.5 ${
+                            isSyncingRemoteHistory ? 'animate-spin' : ''
+                          }`}
+                          aria-hidden="true"
+                        />
+                        <span>Reintentar sincronización desde Sheet</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setActiveLinesWarning(null)}
+                      aria-label="Cerrar aviso"
+                      className="rounded p-1 text-amber-800 hover:bg-amber-200/60 cursor-pointer dark:text-amber-200"
+                    >
+                      <X className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+              )}
             <div
               ref={splitContainerRef}
               className={
@@ -7209,6 +7350,9 @@ export default function App() {
               lastSheetSyncAt={lastRemoteHistorySyncAt}
               sheetSyncFeedback={remoteHistoryFeedback}
               onSyncFromSheet={() => void handleSyncHistoryFromSheet(false)}
+              onRetrySyncBypassCache={() =>
+                void handleSyncHistoryFromSheet(false, { bypassCache: true })
+              }
               onGoToIntegration={() => {
                 setReturnOriginState(captureCurrentReturnOrigin());
                 setShowIntegrationTab(true);
@@ -7241,6 +7385,9 @@ export default function App() {
                 onDuplicateRecord={handleDuplicateRecord}
                 onDeleteRecord={handleRequestDeleteRecord}
                 onRefreshList={() => void handleSyncHistoryFromSheet(false)}
+                onRetrySyncBypassCache={() =>
+                  void handleSyncHistoryFromSheet(false, { bypassCache: true })
+                }
               />
             )}
           </>

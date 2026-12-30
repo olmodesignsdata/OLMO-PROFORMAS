@@ -836,6 +836,14 @@ export function loadRemoteHistoryCache(): RemoteHistoryCache {
   }
 }
 
+export function clearRemoteHistoryCache(): void {
+  try {
+    localStorage.removeItem(KEYS.REMOTE_HISTORY_CACHE);
+  } catch {
+    // ignore
+  }
+}
+
 export function saveRemoteHistoryCache(cache: RemoteHistoryCache): void {
   const dedupedRecords: SavedProformaRecord[] = cache.records.map((rec) => {
     if (

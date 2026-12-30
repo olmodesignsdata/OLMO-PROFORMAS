@@ -21,21 +21,26 @@ import {
 import {
   buildPdfFileName,
   computeProductCellMergeMap,
+  computeSpaceSubtotals,
   formatCurrencyInlineLabel,
   formatMoney,
   formatProformaNumberLabel,
   getCompanyHeaderLines,
+  getConsecutiveSpaceRuns,
   getFooterLogoDimensionsMm,
   getProductItemImageLayout,
   getProductItemImages,
   getVisualReferenceBoxHeightPx,
   getVisualReferenceWidthPct,
+  hasAnyItemSpace,
   isProformaDraft,
   isVisualReferenceActive,
   normalizeSpreadsheetParagraphs,
   normalizeVisualReferenceFitMode,
   packVisualReferenceRows,
   resolveFooterLogosForData,
+  resolveShowAcabadoColumn,
+  resolveShowSpaceSubtotals,
   resolveTableColumnWidths,
 } from './formatters';
 import {
@@ -97,6 +102,10 @@ export function exportProformaToCSV(data: ProformaData, totals: ComputedTotals):
   const proformaType = data.proformaType ?? 'mobiliario';
   const typeMeta = getProformaTypeMeta(proformaType);
   const showImageColumn = resolveShowProductImageColumn(data);
+  const showAcabadoColumn = resolveShowAcabadoColumn(data);
+  const hasSpaces = hasAnyItemSpace(data.items);
+  const showSpaceSubtotals = resolveShowSpaceSubtotals(data);
+  const spaceRuns = hasSpaces ? getConsecutiveSpaceRuns(data.items) : [];
 
   const firstHeader =
     proformaType === 'griferia'
@@ -107,9 +116,10 @@ export function exportProformaToCSV(data: ProformaData, totals: ComputedTotals):
   const descHeader =
     proformaType === 'cielos_pisos' ? 'ACABADO' : 'DESCRIPCIÓN';
 
-  const itemHeaders = showImageColumn
-    ? ['ÍTEM', firstHeader, 'IMAGEN', descHeader, 'CANTIDAD', 'UNIDAD', 'VALOR']
-    : ['ÍTEM', firstHeader, descHeader, 'CANTIDAD', 'UNIDAD', 'VALOR'];
+  const itemHeaders: string[] = ['ÍTEM', firstHeader];
+  if (showImageColumn) itemHeaders.push('IMAGEN');
+  if (showAcabadoColumn) itemHeaders.push('ACABADO');
+  itemHeaders.push(descHeader, 'CANTIDAD', 'UNIDAD', 'VALOR');
 
   const rows: Array<Array<string | number>> = [
     ['PROFORMA Nº', formatProformaNumberLabel(data, '')],
@@ -130,6 +140,10 @@ export function exportProformaToCSV(data: ProformaData, totals: ComputedTotals):
 
   const csvMergeMap = computeProductCellMergeMap(data.items);
   data.items.forEach((item, idx) => {
+    const startRun = spaceRuns.find((r) => r.startIndex === idx);
+    if (startRun) {
+      rows.push([`ESPACIO: ${startRun.label}`]);
+    }
     const rowM = csvMergeMap[idx];
     const unitLabel =
       item.unidad?.trim() ||
@@ -144,24 +158,22 @@ export function exportProformaToCSV(data: ProformaData, totals: ComputedTotals):
       : getProductItemImages(item)
           .map((src) => (src.startsWith('data:') ? 'Imagen cargada' : src))
           .join(' | ');
-    if (showImageColumn) {
+    const acabadoText = rowM?.acabado.isMergedChild
+      ? ''
+      : (item.acabado?.trim() || (item.acabadoImagen ? 'Muestra cargada' : ''));
+    const csvRow: Array<string | number> = [idx + 1, prodText];
+    if (showImageColumn) csvRow.push(imgText);
+    if (showAcabadoColumn) csvRow.push(acabadoText);
+    csvRow.push(descText, qtyCell, unitCell, valCell);
+    rows.push(csvRow);
+
+    const endRun = spaceRuns.find((r) => r.endIndex === idx);
+    if (endRun && showSpaceSubtotals) {
+      const padCount = Math.max(0, itemHeaders.length - 2);
       rows.push([
-        idx + 1,
-        prodText,
-        imgText,
-        descText,
-        qtyCell,
-        unitCell,
-        valCell,
-      ]);
-    } else {
-      rows.push([
-        idx + 1,
-        prodText,
-        descText,
-        qtyCell,
-        unitCell,
-        valCell,
+        `Subtotal ${endRun.label}`,
+        ...Array<string>(padCount).fill(''),
+        endRun.subtotal.toFixed(2),
       ]);
     }
   });
@@ -296,10 +308,16 @@ export async function generateProformaPDF(
   );
   const proformaType = data.proformaType ?? 'mobiliario';
   const showImageColumn = resolveShowProductImageColumn(data);
+  const showAcabadoColumn = resolveShowAcabadoColumn(data);
+  const hasSpaces = hasAnyItemSpace(data.items);
+  const showSpaceSubtotals = resolveShowSpaceSubtotals(data);
+  const spaceRuns = hasSpaces ? getConsecutiveSpaceRuns(data.items) : [];
+  const spaceSubtotals = hasSpaces ? computeSpaceSubtotals(data.items) : [];
   const docLabels = getPreviewDocLabels(
     proformaType,
     translationOptions,
-    showImageColumn
+    showImageColumn,
+    showAcabadoColumn
   );
 
   const doc = new jsPDF({
@@ -367,6 +385,17 @@ export async function generateProformaPDF(
             })
           );
           return loaded.filter((r): r is RasterizedPdfLogo => r !== null);
+        })
+      )
+    : [];
+
+  const rasterFinishImagesList: Array<RasterizedPdfLogo | null> = showAcabadoColumn
+    ? await Promise.all(
+        data.items.map(async (item, idx) => {
+          if (itemMergeMap[idx]?.acabado.isMergedChild) return null;
+          const finishSrc = item.acabadoImagen?.trim() ?? '';
+          if (!finishSrc) return null;
+          return rasterizeImageSrcForPdf(finishSrc);
         })
       )
     : [];
@@ -724,11 +753,51 @@ export async function generateProformaPDF(
   const colWidths = resolveTableColumnWidths(
     proformaType,
     data.tableColumnWidthsByType,
-    showImageColumn
+    showImageColumn,
+    showAcabadoColumn
   );
   const colW = (pct: number) => Math.max(6, (contentWidth * pct) / 100);
-  const [colFirstHeader, colMaybeImgOrDesc, colThird, colFourth, colFifth] =
-    docLabels.columnHeaders;
+
+  const headRow: string[] = ['#', ...docLabels.columnHeaders];
+  const totalCols = headRow.length;
+  const imgColIndex = showImageColumn ? 2 : -1;
+  const acabadoColIndex = showAcabadoColumn ? (showImageColumn ? 3 : 2) : -1;
+
+  const columnStyles: Record<number, Record<string, unknown>> = {};
+  let cIdx = 0;
+  columnStyles[cIdx++] = {
+    cellWidth: colW(colWidths.indexPct),
+    halign: 'center',
+    textColor: mutedText,
+  };
+  columnStyles[cIdx++] = {
+    cellWidth: colW(colWidths.productoPct),
+    fontStyle: 'bold',
+  };
+  if (showImageColumn) {
+    columnStyles[cIdx++] = {
+      cellWidth: colW(colWidths.imagenPct),
+      halign: 'center',
+      valign: 'middle',
+    };
+  }
+  if (showAcabadoColumn) {
+    columnStyles[cIdx++] = {
+      cellWidth: colW(colWidths.acabadoPct),
+      halign: 'center',
+      valign: 'middle',
+    };
+  }
+  columnStyles[cIdx++] = { cellWidth: colW(colWidths.descripcionPct) };
+  columnStyles[cIdx++] = {
+    cellWidth: colW(colWidths.cantidadPct),
+    halign: 'right',
+  };
+  columnStyles[cIdx++] = {
+    cellWidth: colW(colWidths.valorPct),
+    halign: 'right',
+    fontStyle: 'bold',
+  };
 
   const makeSpanCell = (
     content: string,
@@ -748,116 +817,217 @@ export async function generateProformaPDF(
     return content;
   };
 
-  if (showImageColumn) {
-    const bodyRowsWithImages: CellInput[][] = data.items.map((item, idx) => {
-      const rowM = itemMergeMap[idx];
-      const rowCells: CellInput[] = [String(idx + 1).padStart(2, '0')];
-      if (!rowM?.producto.isMergedChild) {
-        rowCells.push(
-          makeSpanCell(item.producto || '—', rowM?.producto.rowSpan ?? 1, {
-            fontStyle: 'bold',
-          })
-        );
-      }
-      if (!rowM?.imagen.isMergedChild) {
-        rowCells.push(
-          makeSpanCell('', rowM?.imagen.rowSpan ?? 1, { halign: 'center' })
-        );
-      }
-      if (!rowM?.descripcion.isMergedChild) {
-        rowCells.push(
-          makeSpanCell(item.descripcion || '—', rowM?.descripcion.rowSpan ?? 1)
-        );
-      }
-      if (!rowM?.cantidad.isMergedChild) {
-        rowCells.push(
-          makeSpanCell(
-            `${item.cantidad} ${
-              item.unidad?.trim()
-                ? item.unidad.trim()
-                : proformaType === 'cielos_pisos'
-                  ? 'm²'
-                  : isEnglish
-                    ? 'unit(s)'
-                    : 'und(s)'
-            }`,
-            rowM?.cantidad.rowSpan ?? 1,
-            { halign: 'right' }
-          )
-        );
-      }
-      if (!rowM?.valor.isMergedChild) {
-        rowCells.push(
-          makeSpanCell(
-            formatMoney(item.valor, data.clientProject.moneda),
-            rowM?.valor.rowSpan ?? 1,
-            { halign: 'right', fontStyle: 'bold' }
-          )
-        );
-      }
-      return rowCells;
-    });
+  const pdfBodyRows: CellInput[][] = [];
+  const pdfRowMeta: Array<{ kind: 'header' | 'item' | 'subtotal'; itemIndex?: number }> = [];
 
-    autoTable(doc, {
-      startY: y,
-      margin: { left: margin, right: margin, bottom: bottomReservedMm },
-      showHead: 'everyPage',
-      rowPageBreak: 'avoid',
-      theme: 'grid',
-      headStyles: {
-        fillColor: headerSlate,
-        textColor: [255, 255, 255],
-        fontStyle: 'bold',
-        fontSize: 7.8,
-        cellPadding: 2.5,
-      },
-      styles: {
-        font: 'helvetica',
-        fontSize: 8,
-        cellPadding: 2.5,
-        lineColor: lightBorder,
-        lineWidth: 0.25,
-        textColor: charcoal,
-        valign: 'top',
-        overflow: 'linebreak',
-      },
-      columnStyles: {
-        0: { cellWidth: colW(colWidths.indexPct), halign: 'center', textColor: mutedText },
-        1: { cellWidth: colW(colWidths.productoPct), fontStyle: 'bold' },
-        2: { cellWidth: colW(colWidths.imagenPct), halign: 'center', valign: 'middle' },
-        3: { cellWidth: colW(colWidths.descripcionPct) },
-        4: { cellWidth: colW(colWidths.cantidadPct), halign: 'right' },
-        5: { cellWidth: colW(colWidths.valorPct), halign: 'right', fontStyle: 'bold' },
-      },
-      head: [
-        [
-          '#',
-          colFirstHeader,
-          colMaybeImgOrDesc,
-          colThird,
-          colFourth,
-          colFifth,
-        ],
-      ],
-      body: bodyRowsWithImages,
-      didParseCell: (hookData) => {
-        if (hookData.section === 'body' && hookData.column.index === 2) {
-          const imgs = rasterItemImagesList[hookData.row.index] ?? [];
-          if (imgs.length > 0) {
-            const layout = getProductItemImageLayout(data.items[hookData.row.index]);
-            const span = Math.max(1, itemMergeMap[hookData.row.index]?.imagen.rowSpan ?? 1);
-            const neededH =
-              layout === 'vertical' && imgs.length > 1
-                ? Math.max(16, imgs.length * 13 + 3)
-                : 16;
-            hookData.cell.styles.minCellHeight = Math.max(10, neededH / span);
+  data.items.forEach((item, idx) => {
+    const startRun = spaceRuns.find((r) => r.startIndex === idx);
+    if (startRun) {
+      pdfBodyRows.push([
+        {
+          content: startRun.label.toUpperCase(),
+          colSpan: totalCols,
+          styles: {
+            fillColor: [242, 244, 240],
+            textColor: [63, 77, 54],
+            fontStyle: 'bold',
+            fontSize: 7.4,
+            cellPadding: { top: 1.8, bottom: 1.8, left: 2.5, right: 2.5 },
+          },
+        },
+      ]);
+      pdfRowMeta.push({ kind: 'header' });
+    }
+
+    const rowM = itemMergeMap[idx];
+    const rowCells: CellInput[] = [String(idx + 1).padStart(2, '0')];
+    if (!rowM?.producto.isMergedChild) {
+      rowCells.push(
+        makeSpanCell(item.producto || '—', rowM?.producto.rowSpan ?? 1, {
+          fontStyle: 'bold',
+        })
+      );
+    }
+    if (showImageColumn && !rowM?.imagen.isMergedChild) {
+      rowCells.push(
+        makeSpanCell('', rowM?.imagen.rowSpan ?? 1, { halign: 'center' })
+      );
+    }
+    if (showAcabadoColumn && !rowM?.acabado.isMergedChild) {
+      rowCells.push(
+        makeSpanCell(item.acabado?.trim() || '', rowM?.acabado.rowSpan ?? 1, {
+          halign: 'center',
+        })
+      );
+    }
+    if (!rowM?.descripcion.isMergedChild) {
+      rowCells.push(
+        makeSpanCell(item.descripcion || '—', rowM?.descripcion.rowSpan ?? 1)
+      );
+    }
+    if (!rowM?.cantidad.isMergedChild) {
+      rowCells.push(
+        makeSpanCell(
+          `${item.cantidad} ${
+            item.unidad?.trim()
+              ? item.unidad.trim()
+              : proformaType === 'cielos_pisos'
+                ? 'm²'
+                : isEnglish
+                  ? 'unit(s)'
+                  : 'und(s)'
+          }`,
+          rowM?.cantidad.rowSpan ?? 1,
+          { halign: 'right' }
+        )
+      );
+    }
+    if (!rowM?.valor.isMergedChild) {
+      rowCells.push(
+        makeSpanCell(
+          formatMoney(item.valor, data.clientProject.moneda),
+          rowM?.valor.rowSpan ?? 1,
+          { halign: 'right', fontStyle: 'bold' }
+        )
+      );
+    }
+    pdfBodyRows.push(rowCells);
+    pdfRowMeta.push({ kind: 'item', itemIndex: idx });
+
+    const endRun = spaceRuns.find((r) => r.endIndex === idx);
+    if (endRun && showSpaceSubtotals) {
+      pdfBodyRows.push([
+        {
+          content: `Subtotal ${endRun.label}`,
+          colSpan: totalCols - 1,
+          styles: {
+            fillColor: [250, 250, 249],
+            textColor: mutedText,
+            halign: 'right',
+            fontStyle: 'bold',
+            fontSize: 7.6,
+            cellPadding: { top: 1.6, bottom: 1.6, left: 2.5, right: 2.5 },
+          },
+        },
+        {
+          content: formatMoney(endRun.subtotal, data.clientProject.moneda),
+          styles: {
+            fillColor: [250, 250, 249],
+            textColor: charcoal,
+            halign: 'right',
+            fontStyle: 'bold',
+            fontSize: 7.6,
+            cellPadding: { top: 1.6, bottom: 1.6, left: 2.5, right: 2.5 },
+          },
+        },
+      ]);
+      pdfRowMeta.push({ kind: 'subtotal' });
+    }
+  });
+
+  if (
+    showSpaceSubtotals &&
+    spaceSubtotals.length > 1 &&
+    spaceSubtotals.some((s) => spaceRuns.filter((r) => r.key === s.key).length > 1)
+  ) {
+    spaceSubtotals.forEach((sp) => {
+      pdfBodyRows.push([
+        {
+          content: `${isEnglish ? 'Space total' : 'Total espacio'} ${sp.label}`,
+          colSpan: totalCols - 1,
+          styles: {
+            fillColor: [244, 244, 245],
+            textColor: charcoal,
+            halign: 'right',
+            fontStyle: 'bold',
+            fontSize: 7.5,
+            cellPadding: { top: 1.4, bottom: 1.4, left: 2.5, right: 2.5 },
+          },
+        },
+        {
+          content: formatMoney(sp.subtotal, data.clientProject.moneda),
+          styles: {
+            fillColor: [244, 244, 245],
+            textColor: charcoal,
+            halign: 'right',
+            fontStyle: 'bold',
+            fontSize: 7.5,
+            cellPadding: { top: 1.4, bottom: 1.4, left: 2.5, right: 2.5 },
+          },
+        },
+      ]);
+      pdfRowMeta.push({ kind: 'subtotal' });
+    });
+  }
+
+  autoTable(doc, {
+    startY: y,
+    margin: { left: margin, right: margin, bottom: bottomReservedMm },
+    showHead: 'everyPage',
+    rowPageBreak: 'avoid',
+    theme: 'grid',
+    headStyles: {
+      fillColor: headerSlate,
+      textColor: [255, 255, 255],
+      fontStyle: 'bold',
+      fontSize: showImageColumn || showAcabadoColumn ? 7.6 : 8,
+      cellPadding: showImageColumn || showAcabadoColumn ? 2.4 : 2.8,
+    },
+    styles: {
+      font: 'helvetica',
+      fontSize: showImageColumn || showAcabadoColumn ? 7.8 : 8.2,
+      cellPadding: showImageColumn || showAcabadoColumn ? 2.3 : 2.8,
+      lineColor: lightBorder,
+      lineWidth: 0.25,
+      textColor: charcoal,
+      valign: 'top',
+      overflow: 'linebreak',
+    },
+    columnStyles: columnStyles as Record<number, object>,
+    head: [headRow],
+    body: pdfBodyRows,
+    didParseCell: (hookData) => {
+      if (hookData.section !== 'body') return;
+      const meta = pdfRowMeta[hookData.row.index];
+      if (!meta || meta.kind !== 'item' || meta.itemIndex === undefined) return;
+      const itemIdx = meta.itemIndex;
+
+      if (showImageColumn && hookData.column.index === imgColIndex) {
+        const imgs = rasterItemImagesList[itemIdx] ?? [];
+        if (imgs.length > 0) {
+          const layout = getProductItemImageLayout(data.items[itemIdx]);
+          const span = Math.max(1, itemMergeMap[itemIdx]?.imagen.rowSpan ?? 1);
+          const neededH =
+            layout === 'vertical' && imgs.length > 1
+              ? Math.max(16, imgs.length * 13 + 3)
+              : 16;
+          hookData.cell.styles.minCellHeight = Math.max(10, neededH / span);
+        }
+      }
+
+      if (showAcabadoColumn && hookData.column.index === acabadoColIndex) {
+        const finishImg = rasterFinishImagesList[itemIdx];
+        if (finishImg) {
+          const hasText = Boolean(data.items[itemIdx]?.acabado?.trim());
+          hookData.cell.styles.minCellHeight = Math.max(
+            hookData.cell.styles.minCellHeight ?? 0,
+            hasText ? 14 : 10
+          );
+          if (hasText) {
+            hookData.cell.styles.valign = 'bottom';
           }
         }
-      },
-      didDrawCell: (hookData) => {
-        if (hookData.section === 'body' && hookData.column.index === 2) {
-          const imgs = rasterItemImagesList[hookData.row.index] ?? [];
-          if (imgs.length === 0) return;
+      }
+    },
+    didDrawCell: (hookData) => {
+      if (hookData.section !== 'body') return;
+      const meta = pdfRowMeta[hookData.row.index];
+      if (!meta || meta.kind !== 'item' || meta.itemIndex === undefined) return;
+      const itemIdx = meta.itemIndex;
+
+      if (showImageColumn && hookData.column.index === imgColIndex) {
+        const imgs = rasterItemImagesList[itemIdx] ?? [];
+        if (imgs.length > 0) {
           const pad = 1.5;
           const innerW = Math.max(4, hookData.cell.width - pad * 2);
           const innerH = Math.max(4, hookData.cell.height - pad * 2);
@@ -879,130 +1049,73 @@ export async function generateProformaPDF(
               undefined,
               'FAST'
             );
-            return;
-          }
-
-          const layout = getProductItemImageLayout(data.items[hookData.row.index]);
-          const gap = 1.2;
-          if (layout === 'vertical') {
-            const slotH = Math.max(3, (innerH - gap * (imgs.length - 1)) / imgs.length);
-            imgs.forEach((img, imgIdx) => {
-              const slotY = hookData.cell.y + pad + imgIdx * (slotH + gap);
-              const fitted = fitLogoInBox(img.width, img.height, innerW, slotH);
-              const drawX = hookData.cell.x + pad + (innerW - fitted.w) / 2;
-              const drawY = slotY + (slotH - fitted.h) / 2;
-              doc.addImage(
-                img.dataUrl,
-                'PNG',
-                drawX,
-                drawY,
-                fitted.w,
-                fitted.h,
-                undefined,
-                'FAST'
-              );
-            });
           } else {
-            const slotW = Math.max(3, (innerW - gap * (imgs.length - 1)) / imgs.length);
-            imgs.forEach((img, imgIdx) => {
-              const slotX = hookData.cell.x + pad + imgIdx * (slotW + gap);
-              const fitted = fitLogoInBox(img.width, img.height, slotW, innerH);
-              const drawX = slotX + (slotW - fitted.w) / 2;
-              const drawY = hookData.cell.y + pad + (innerH - fitted.h) / 2;
-              doc.addImage(
-                img.dataUrl,
-                'PNG',
-                drawX,
-                drawY,
-                fitted.w,
-                fitted.h,
-                undefined,
-                'FAST'
-              );
-            });
+            const layout = getProductItemImageLayout(data.items[itemIdx]);
+            const gap = 1.2;
+            if (layout === 'vertical') {
+              const slotH = Math.max(3, (innerH - gap * (imgs.length - 1)) / imgs.length);
+              imgs.forEach((img, imgIdx) => {
+                const slotY = hookData.cell.y + pad + imgIdx * (slotH + gap);
+                const fitted = fitLogoInBox(img.width, img.height, innerW, slotH);
+                const drawX = hookData.cell.x + pad + (innerW - fitted.w) / 2;
+                const drawY = slotY + (slotH - fitted.h) / 2;
+                doc.addImage(
+                  img.dataUrl,
+                  'PNG',
+                  drawX,
+                  drawY,
+                  fitted.w,
+                  fitted.h,
+                  undefined,
+                  'FAST'
+                );
+              });
+            } else {
+              const slotW = Math.max(3, (innerW - gap * (imgs.length - 1)) / imgs.length);
+              imgs.forEach((img, imgIdx) => {
+                const slotX = hookData.cell.x + pad + imgIdx * (slotW + gap);
+                const fitted = fitLogoInBox(img.width, img.height, slotW, innerH);
+                const drawX = slotX + (slotW - fitted.w) / 2;
+                const drawY = hookData.cell.y + pad + (innerH - fitted.h) / 2;
+                doc.addImage(
+                  img.dataUrl,
+                  'PNG',
+                  drawX,
+                  drawY,
+                  fitted.w,
+                  fitted.h,
+                  undefined,
+                  'FAST'
+                );
+              });
+            }
           }
         }
-      },
-    });
-  } else {
-    const bodyRowsNoImages: CellInput[][] = data.items.map((item, idx) => {
-      const rowM = itemMergeMap[idx];
-      const rowCells: CellInput[] = [String(idx + 1).padStart(2, '0')];
-      if (!rowM?.producto.isMergedChild) {
-        rowCells.push(
-          makeSpanCell(item.producto || '—', rowM?.producto.rowSpan ?? 1, {
-            fontStyle: 'bold',
-          })
-        );
       }
-      if (!rowM?.descripcion.isMergedChild) {
-        rowCells.push(
-          makeSpanCell(item.descripcion || '—', rowM?.descripcion.rowSpan ?? 1)
-        );
-      }
-      if (!rowM?.cantidad.isMergedChild) {
-        rowCells.push(
-          makeSpanCell(
-            `${item.cantidad} ${
-              item.unidad?.trim()
-                ? item.unidad.trim()
-                : proformaType === 'cielos_pisos'
-                  ? 'm²'
-                  : isEnglish
-                    ? 'unit(s)'
-                    : 'und(s)'
-            }`,
-            rowM?.cantidad.rowSpan ?? 1,
-            { halign: 'right' }
-          )
-        );
-      }
-      if (!rowM?.valor.isMergedChild) {
-        rowCells.push(
-          makeSpanCell(
-            formatMoney(item.valor, data.clientProject.moneda),
-            rowM?.valor.rowSpan ?? 1,
-            { halign: 'right', fontStyle: 'bold' }
-          )
-        );
-      }
-      return rowCells;
-    });
 
-    autoTable(doc, {
-      startY: y,
-      margin: { left: margin, right: margin, bottom: bottomReservedMm },
-      showHead: 'everyPage',
-      rowPageBreak: 'avoid',
-      theme: 'grid',
-      headStyles: {
-        fillColor: headerSlate,
-        textColor: [255, 255, 255],
-        fontStyle: 'bold',
-        fontSize: 8,
-        cellPadding: 2.8,
-      },
-      styles: {
-        font: 'helvetica',
-        fontSize: 8.2,
-        cellPadding: 2.8,
-        lineColor: lightBorder,
-        lineWidth: 0.25,
-        textColor: charcoal,
-        valign: 'top',
-        overflow: 'linebreak',
-      },
-      columnStyles: {
-        0: { cellWidth: colW(colWidths.indexPct), halign: 'center', textColor: mutedText },
-        1: { cellWidth: colW(colWidths.productoPct), fontStyle: 'bold' },
-        2: { cellWidth: colW(colWidths.descripcionPct) },
-        3: { cellWidth: colW(colWidths.cantidadPct), halign: 'right' },
-        4: { cellWidth: colW(colWidths.valorPct), halign: 'right', fontStyle: 'bold' },
-      },
-      head: [['#', colFirstHeader, colMaybeImgOrDesc, colThird, colFourth]],
-      body: bodyRowsNoImages,
-    });
-  }
+      if (showAcabadoColumn && hookData.column.index === acabadoColIndex) {
+        const finishImg = rasterFinishImagesList[itemIdx];
+        if (finishImg) {
+          const hasText = Boolean(data.items[itemIdx]?.acabado?.trim());
+          const boxSize = Math.min(7, hookData.cell.width - 3);
+          const drawX = hookData.cell.x + (hookData.cell.width - boxSize) / 2;
+          const drawY = hasText
+            ? hookData.cell.y + 1.4
+            : hookData.cell.y + (hookData.cell.height - boxSize) / 2;
+          doc.addImage(
+            finishImg.dataUrl,
+            'PNG',
+            drawX,
+            drawY,
+            boxSize,
+            boxSize,
+            undefined,
+            'FAST'
+          );
+        }
+      }
+    },
+  });
 
   y = (doc.lastAutoTable?.finalY ?? y + 40) + 6;
 

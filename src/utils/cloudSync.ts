@@ -646,6 +646,18 @@ export function sanitizeProformaForSheetDatosJson(
           : [];
         const cleanMerge =
           idx === 0 ? undefined : normalizeMergedWithPrev(item.mergedWithPrev);
+        const cleanEspacio =
+          typeof item.espacio === 'string' && item.espacio.trim()
+            ? item.espacio.trim()
+            : undefined;
+        const cleanAcabado =
+          typeof item.acabado === 'string' && item.acabado.trim()
+            ? item.acabado.trim()
+            : undefined;
+        const cleanAcabadoImagen =
+          keepShortRemoteImageRefs && isLightweightImageRef(item.acabadoImagen)
+            ? item.acabadoImagen.trim()
+            : undefined;
         return {
           id: item.id,
           producto: item.producto,
@@ -658,10 +670,13 @@ export function sanitizeProformaForSheetDatosJson(
             ? { valorUnitario: item.valorUnitario }
             : {}),
           ...(item.cantidadUnlocked === true ? { cantidadUnlocked: true } : {}),
+          ...(cleanEspacio ? { espacio: cleanEspacio } : {}),
+          ...(cleanAcabado ? { acabado: cleanAcabado } : {}),
+          ...(cleanAcabadoImagen ? { acabadoImagen: cleanAcabadoImagen } : {}),
           ...(remoteImgs[0] ? { imagen: remoteImgs[0] } : {}),
           ...(remoteImgs.length > 1 ? { imagenes: remoteImgs } : {}),
           ...(item.imagenLayout === 'vertical'
-            ? { imagenLayout: 'vertical' }
+            ? { imagenLayout: 'vertical' as const }
             : {}),
           ...(cleanMerge ? { mergedWithPrev: cleanMerge } : {}),
         };
@@ -831,6 +846,144 @@ export function sanitizeProformaForSheetDatosJson(
   return candidate;
 }
 
+export interface ProformaLinesValidationResult {
+  ok: boolean;
+  error?: string;
+  itemCount: number;
+  datosJsonLength: number;
+  containsBase64Image: boolean;
+}
+
+const SHEET_CELL_HARD_LIMIT = 49_500;
+
+/**
+ * Valida que el JSON serializado de líneas para Google Sheets sea íntegro,
+ * no esté vacío/truncado y no incluya imágenes base64 pesadas (`data:image/...`).
+ */
+export function validateProformaLinesJson(
+  datosJsonOrData: string | ProformaData,
+  options?: { allowEmpty?: boolean; requireNonEmptyForOverwrite?: boolean }
+): ProformaLinesValidationResult {
+  let serialized: string;
+  if (typeof datosJsonOrData === 'string') {
+    serialized = datosJsonOrData;
+  } else {
+    try {
+      serialized = JSON.stringify(datosJsonOrData);
+    } catch {
+      return {
+        ok: false,
+        error: 'No se pudo serializar la proforma antes de enviarla a Google Sheets.',
+        itemCount: 0,
+        datosJsonLength: 0,
+        containsBase64Image: false,
+      };
+    }
+  }
+
+  const containsBase64Image =
+    serialized.toLowerCase().includes('data:image/') ||
+    serialized.toLowerCase().includes(';base64,');
+  if (containsBase64Image) {
+    return {
+      ok: false,
+      error:
+        'Se detectaron imágenes base64 pesadas dentro del JSON de la proforma. Envío bloqueado para evitar que Google Sheets trunque las líneas.',
+      itemCount: 0,
+      datosJsonLength: serialized.length,
+      containsBase64Image: true,
+    };
+  }
+
+  if (!serialized.trim()) {
+    return {
+      ok: false,
+      error: 'El JSON de líneas está vacío. No se puede sobrescribir la proforma en Google Sheets.',
+      itemCount: 0,
+      datosJsonLength: 0,
+      containsBase64Image: false,
+    };
+  }
+
+  if (serialized.length > SHEET_CELL_HARD_LIMIT) {
+    return {
+      ok: false,
+      error: `El JSON de la proforma pesa ${serialized.length.toLocaleString('es-CR')} caracteres y supera el límite seguro de celda en Google Sheets (${SHEET_CELL_HARD_LIMIT.toLocaleString('es-CR')}). Reduce texto o imágenes incrustadas antes de guardar.`,
+      itemCount: 0,
+      datosJsonLength: serialized.length,
+      containsBase64Image: false,
+    };
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(serialized);
+  } catch {
+    return {
+      ok: false,
+      error:
+        'El JSON de líneas está truncado o malformado. Operación cancelada para proteger la proforma existente en Google Sheets.',
+      itemCount: 0,
+      datosJsonLength: serialized.length,
+      containsBase64Image: false,
+    };
+  }
+
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return {
+      ok: false,
+      error: 'La estructura de Datos_JSON no es un objeto válido.',
+      itemCount: 0,
+      datosJsonLength: serialized.length,
+      containsBase64Image: false,
+    };
+  }
+
+  const obj = parsed as Record<string, unknown>;
+  const root =
+    obj.proforma && typeof obj.proforma === 'object' && !Array.isArray(obj.proforma)
+      ? (obj.proforma as Record<string, unknown>)
+      : obj;
+
+  if (!Array.isArray(root.items)) {
+    return {
+      ok: false,
+      error:
+        'Falta la lista de líneas ("items") en el JSON de la proforma. No se sobrescribió el registro en Google Sheets.',
+      itemCount: 0,
+      datosJsonLength: serialized.length,
+      containsBase64Image: false,
+    };
+  }
+
+  const validItems = root.items.filter(
+    (it): it is Record<string, unknown> =>
+      Boolean(it && typeof it === 'object' && !Array.isArray(it))
+  );
+
+  if (
+    validItems.length === 0 &&
+    !options?.allowEmpty &&
+    options?.requireNonEmptyForOverwrite
+  ) {
+    return {
+      ok: false,
+      error:
+        'La proforma no contiene líneas válidas para sobrescribir. Se bloqueó el guardado para no borrar el registro existente en Google Sheets.',
+      itemCount: 0,
+      datosJsonLength: serialized.length,
+      containsBase64Image: false,
+    };
+  }
+
+  return {
+    ok: true,
+    itemCount: validItems.length,
+    datosJsonLength: serialized.length,
+    containsBase64Image: false,
+  };
+}
+
 export function buildCloudPayload(
   proforma: ProformaData,
   totales: ComputedTotals,
@@ -848,6 +1001,9 @@ export function buildCloudPayload(
     previousConsecutivo: undefined,
   });
 
+  // Garantía estricta: ningún base64 pesado viaja en el payload principal hacia Sheets
+  const safeDatosJson = JSON.stringify(cleanProforma);
+
   return {
     entity: 'proforma',
     event: 'proforma_saved',
@@ -863,7 +1019,7 @@ export function buildCloudPayload(
     mode: 'overwrite',
     cliente: (proforma.clientProject.cliente ?? '').trim(),
     proyecto: (proforma.clientProject.proyecto ?? '').trim(),
-    Datos_JSON: JSON.stringify(cleanProforma),
+    Datos_JSON: safeDatosJson,
     proforma: cleanProforma,
     totales,
   };
@@ -1727,6 +1883,19 @@ export async function sendProformaToWebhook(
       config.secretToken.trim(),
       { overwrite: isOverwrite }
     );
+
+    const validation = validateProformaLinesJson(payload.Datos_JSON, {
+      requireNonEmptyForOverwrite: isOverwrite,
+    });
+    if (!validation.ok) {
+      return {
+        ok: false,
+        message:
+          validation.error ||
+          'El JSON de líneas no es válido. No se envió la proforma al Sheet.',
+      };
+    }
+
     const serializedPayload = JSON.stringify(payload);
 
     // Si la cola ya reemplazó Base64 por URLs cacheadas de Drive, propagarlas como serverProforma
@@ -2941,6 +3110,15 @@ function hydrateProformaFromPartial(
               ...(it.imagenLayout === 'vertical'
                 ? { imagenLayout: 'vertical' as const }
                 : {}),
+              ...(typeof it.espacio === 'string' && it.espacio.trim()
+                ? { espacio: it.espacio.trim() }
+                : {}),
+              ...(typeof it.acabado === 'string' && it.acabado.trim()
+                ? { acabado: it.acabado.trim() }
+                : {}),
+              ...(typeof it.acabadoImagen === 'string' && it.acabadoImagen.trim()
+                ? { acabadoImagen: it.acabadoImagen.trim() }
+                : {}),
               ...(it.cantidadUnlocked === true
                 ? { cantidadUnlocked: true }
                 : {}),
@@ -3331,6 +3509,16 @@ function rowToSavedProformaRecord(
 
   let parsedJsonObj: Partial<ProformaData> | null = null;
   let normalizedRawDatosJson: string | undefined;
+  let rawJsonTruncated = false;
+
+  const hasNonEmptyRawCompletos =
+    typeof rawDatosCompletosJson === 'string'
+      ? rawDatosCompletosJson.trim().length > 0
+      : Boolean(rawDatosCompletosJson && typeof rawDatosCompletosJson === 'object');
+  const hasNonEmptyRawDatos =
+    typeof rawDatosJson === 'string'
+      ? rawDatosJson.trim().length > 0
+      : Boolean(rawDatosJson && typeof rawDatosJson === 'object');
 
   // a) Si el registro incluye Datos_Completos_JSON, usarlo directamente
   if (rawDatosCompletosJson) {
@@ -3361,6 +3549,8 @@ function rowToSavedProformaRecord(
         typeof rawDatosCompletosJson === 'string'
           ? rawDatosCompletosJson
           : JSON.stringify(recombinedComplete);
+    } else if (hasNonEmptyRawCompletos) {
+      rawJsonTruncated = true;
     }
   }
 
@@ -3383,9 +3573,14 @@ function rowToSavedProformaRecord(
           parsedJsonObj = recombinedCandidate as Partial<ProformaData>;
         }
         normalizedRawDatosJson = JSON.stringify(recombinedCandidate);
+      } else if (hasNonEmptyRawDatos) {
+        rawJsonTruncated = true;
       }
     } catch {
       parsedJsonObj = null;
+      if (hasNonEmptyRawDatos) {
+        rawJsonTruncated = true;
+      }
     }
   }
 
@@ -3499,6 +3694,19 @@ function rowToSavedProformaRecord(
           ? JSON.stringify(rawDatosCompletosJson)
           : undefined;
 
+    const rawItemsInJson = Array.isArray(parsedJsonObj.items)
+      ? parsedJsonObj.items.filter((it) => Boolean(it && typeof it === 'object'))
+      : [];
+    const expectedTotal = Math.max(totals.total, colTotal);
+    const missingLinesInJson =
+      rawItemsInJson.length === 0 &&
+      (rawJsonTruncated || expectedTotal > 0 || !Array.isArray(parsedJsonObj.items));
+    const linesWarning = rawJsonTruncated
+      ? 'El JSON completo de esta proforma llegó truncado o dañado desde Google Sheets. Faltan líneas de producto: pulsa "Reintentar sincronización desde Sheet" o revisa la fila en el Sheet antes de sobrescribir.'
+      : missingLinesInJson
+        ? 'Esta proforma llegó desde Google Sheets sin sus líneas de producto. Evita sobrescribirla hasta confirmar la sincronización.'
+        : undefined;
+
     return {
       id: hydrated.id,
       consecutivo: hydrated.consecutivo,
@@ -3515,6 +3723,9 @@ function rowToSavedProformaRecord(
         ? { ultimoEditorCorreo: hydrated.ultimoEditorCorreo }
         : {}),
       ...(hydrated.ultimaEdicion ? { ultimaEdicion: hydrated.ultimaEdicion } : {}),
+      ...(missingLinesInJson ? { linesMissing: true } : {}),
+      ...(rawJsonTruncated ? { rawJsonTruncated: true } : {}),
+      ...(linesWarning ? { linesWarning } : {}),
     };
   }
 
@@ -3657,6 +3868,16 @@ function rowToSavedProformaRecord(
       ? new Date(String(fechaReg)).toISOString()
       : reconstructed.updatedAt;
 
+  const linesMissingFromFallback =
+    rawJsonTruncated ||
+    !hasNonEmptyRawItemsArray(items, subtotal, totalCol);
+
+  const linesWarningFromFallback = rawJsonTruncated
+    ? 'El JSON guardado en Google Sheets llegó truncado o corrupto. No se pudieron recuperar las líneas originales; no sobrescribas esta proforma hasta revisar el Sheet.'
+    : linesMissingFromFallback
+      ? 'Esta fila de Google Sheets no contiene el detalle completo de líneas (solo columnas de resumen). Se muestra un aviso en lugar de reemplazar con una línea en blanco.'
+      : undefined;
+
   return {
     id: reconstructed.id,
     consecutivo: reconstructed.consecutivo,
@@ -3666,11 +3887,91 @@ function rowToSavedProformaRecord(
     data: reconstructed,
     total: computedTotals.total > 0 ? computedTotals.total : totalCol,
     source: 'sheet',
+    ...(linesMissingFromFallback ? { linesMissing: true } : {}),
+    ...(rawJsonTruncated ? { rawJsonTruncated: true } : {}),
+    ...(linesWarningFromFallback ? { linesWarning: linesWarningFromFallback } : {}),
   };
 }
 
+function hasNonEmptyRawItemsArray(
+  items: ProductLineItem[],
+  subtotal: number,
+  totalCol: number
+): boolean {
+  if (!Array.isArray(items) || items.length === 0) return false;
+  // Detecta el caso donde solo se generó una fila sintética de resumen o en blanco
+  if (
+    items.length === 1 &&
+    (String(items[0].id ?? '').startsWith('item-sheet-summary-') ||
+      (!String(items[0].producto ?? '').trim() &&
+        !String(items[0].descripcion ?? '').trim() &&
+        Number(items[0].valor ?? 0) === 0 &&
+        (subtotal > 0 || totalCol > 0)))
+  ) {
+    return false;
+  }
+  return true;
+}
+
+export function detectProformaLinesIntegrity(record: SavedProformaRecord): {
+  linesMissing: boolean;
+  rawJsonTruncated: boolean;
+  warning?: string;
+} {
+  if (record.linesMissing || record.rawJsonTruncated) {
+    return {
+      linesMissing: Boolean(record.linesMissing || record.rawJsonTruncated),
+      rawJsonTruncated: Boolean(record.rawJsonTruncated),
+      warning:
+        record.linesWarning ||
+        'Faltan líneas de producto en el registro descargado de Google Sheets. Pulsa "Reintentar sincronización desde Sheet" antes de editar o sobrescribir.',
+    };
+  }
+  const hasRaw =
+    typeof record.rawDatosJson === 'string' && record.rawDatosJson.trim().length > 0;
+  if (hasRaw) {
+    try {
+      const parsed = JSON.parse(record.rawDatosJson as string) as Record<string, unknown>;
+      const root =
+        parsed.proforma && typeof parsed.proforma === 'object'
+          ? (parsed.proforma as Record<string, unknown>)
+          : parsed;
+      const items = Array.isArray(root.items) ? root.items : [];
+      if (items.length === 0 && Number(record.total ?? 0) > 0) {
+        return {
+          linesMissing: true,
+          rawJsonTruncated: false,
+          warning:
+            'El registro de Google Sheets tiene un total mayor a 0 pero no trae líneas de producto. Reintenta la sincronización desde Sheet.',
+        };
+      }
+    } catch {
+      return {
+        linesMissing: true,
+        rawJsonTruncated: true,
+        warning:
+          'El JSON de líneas de esta proforma está truncado o corrupto. Reintenta la sincronización desde Sheet antes de sobrescribir.',
+      };
+    }
+  }
+  if (
+    record.source === 'sheet' &&
+    (!Array.isArray(record.data?.items) || record.data.items.length === 0) &&
+    Number(record.total ?? 0) > 0
+  ) {
+    return {
+      linesMissing: true,
+      rawJsonTruncated: false,
+      warning:
+        'Esta proforma de Google Sheets no contiene líneas de producto. Reintenta la sincronización desde Sheet.',
+    };
+  }
+  return { linesMissing: false, rawJsonTruncated: false };
+}
+
 export async function fetchRemoteProformasFromAppsScript(
-  config: CloudSyncConfig
+  config: CloudSyncConfig,
+  options?: { forceRefresh?: boolean }
 ): Promise<SavedProformaRecord[]> {
   const validated = validateHttpUrl(config.webhookUrl);
   if (typeof validated === 'string') {
@@ -3693,6 +3994,9 @@ export async function fetchRemoteProformasFromAppsScript(
     getUrl.searchParams.set('token', config.secretToken.trim());
   }
   getUrl.searchParams.set('_ts', String(Date.now()));
+  if (options?.forceRefresh) {
+    getUrl.searchParams.set('_nc', String(Math.floor(Math.random() * 1e9)));
+  }
 
   let response: Response;
   try {
@@ -3702,6 +4006,7 @@ export async function fetchRemoteProformasFromAppsScript(
         method: 'GET',
         mode: 'cors',
         redirect: 'follow',
+        cache: 'no-store',
       },
       20000,
       'Tiempo de espera agotado (20s) al leer la pestaña PROFORMAS en Google Sheets.'

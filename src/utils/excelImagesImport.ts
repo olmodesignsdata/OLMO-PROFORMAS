@@ -11,7 +11,7 @@ export interface ExcelImagesExtractionResult {
   warning?: string;
 }
 
-function normalizeSheetTitle(raw: string): string {
+export function normalizeSheetTitle(raw: string): string {
   return String(raw ?? '')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
@@ -130,7 +130,7 @@ function parseRelsXml(xmlText: string, partPath: string): ParsedRelsMap {
   return { byId, all };
 }
 
-interface RawAnchorImage {
+export interface RawAnchorImage {
   mediaPath: string;
   fromRow: number;
   fromCol: number;
@@ -516,7 +516,7 @@ function blobToDataUrl(blob: Blob): Promise<string> {
   });
 }
 
-async function processExtractedExcelImageBytes(
+export async function processExtractedExcelImageBytes(
   bytes: Uint8Array,
   mediaPath: string
 ): Promise<{ dataUrl: string; width: number; height: number } | null> {
@@ -638,6 +638,99 @@ async function extractCellImagesForSheet(
     }
   }
   return anchors;
+}
+
+/**
+ * Resuelve `workbook.xml -> workbook.xml.rels -> sheetN.xml -> sheetN.xml.rels
+ * -> drawingN.xml -> drawingN.xml.rels -> media/image*` y aplica respaldo de
+ * `cellimages.xml` (DISPIMG) para devolver las anclas de imagen de una hoja.
+ */
+export async function extractSheetRowAnchors(
+  zip: JSZip,
+  workbook: XLSX.WorkBook,
+  sheetName: string
+): Promise<RawAnchorImage[]> {
+  const workbookXmlFile = zip.file('xl/workbook.xml');
+  const workbookRelsFile = zip.file('xl/_rels/workbook.xml.rels');
+  if (!workbookXmlFile || !workbookRelsFile) {
+    return [];
+  }
+
+  const workbookXml = await workbookXmlFile.async('text');
+  const workbookRelsXml = await workbookRelsFile.async('text');
+  const wbRels = parseRelsXml(workbookRelsXml, 'xl/workbook.xml');
+  const wbDoc = new DOMParser().parseFromString(workbookXml, 'application/xml');
+
+  const targetNorm = normalizeSheetTitle(sheetName);
+  let sheetXmlPath: string | null = null;
+  const sheetElements = getElementsByLocalName(wbDoc, 'sheet');
+  for (const sheetEl of sheetElements) {
+    const rawName = getAttrAnyNs(sheetEl, ['name']);
+    if (normalizeSheetTitle(rawName) === targetNorm) {
+      const rId = getAttrAnyNs(sheetEl, ['r:id', 'id']);
+      const rel = rId ? wbRels.byId.get(rId) : undefined;
+      if (rel) sheetXmlPath = rel.target;
+      break;
+    }
+  }
+
+  if (!sheetXmlPath) {
+    const idx = workbook.SheetNames.indexOf(sheetName);
+    if (idx >= 0) {
+      const fallbackPath = `xl/worksheets/sheet${idx + 1}.xml`;
+      if (zip.file(fallbackPath)) sheetXmlPath = fallbackPath;
+    }
+  }
+  if (!sheetXmlPath) return [];
+
+  const drawingPaths = new Set<string>();
+  const sheetFile = zip.file(sheetXmlPath);
+  const sheetRelsFile = zip.file(getRelsPathForPart(sheetXmlPath));
+  const sheetRels = sheetRelsFile
+    ? parseRelsXml(await sheetRelsFile.async('text'), sheetXmlPath)
+    : { byId: new Map(), all: [] };
+
+  if (sheetFile) {
+    const sheetXml = await sheetFile.async('text');
+    const sheetDoc = new DOMParser().parseFromString(sheetXml, 'application/xml');
+    const drawingEls = getElementsByLocalName(sheetDoc, 'drawing');
+    for (const dEl of drawingEls) {
+      const rId = getAttrAnyNs(dEl, ['r:id', 'id']);
+      const rel = rId ? sheetRels.byId.get(rId) : undefined;
+      if (rel) drawingPaths.add(rel.target);
+    }
+  }
+
+  for (const rel of sheetRels.all) {
+    if (
+      rel.type.toLowerCase().includes('/drawing') ||
+      rel.target.toLowerCase().includes('/drawings/')
+    ) {
+      drawingPaths.add(rel.target);
+    }
+  }
+
+  const rawAnchors: RawAnchorImage[] = [];
+  for (const drawingPath of drawingPaths) {
+    const drawingFile = zip.file(drawingPath);
+    const drawingRelsFile = zip.file(getRelsPathForPart(drawingPath));
+    if (!drawingFile || !drawingRelsFile) continue;
+    const drawingXmlText = await drawingFile.async('text');
+    const drawingRels = parseRelsXml(
+      await drawingRelsFile.async('text'),
+      drawingPath
+    );
+    rawAnchors.push(
+      ...parseDrawingAnchors(drawingXmlText, drawingRels, rawAnchors.length)
+    );
+  }
+
+  const worksheetObj = workbook.Sheets[sheetName];
+  if (rawAnchors.length === 0) {
+    rawAnchors.push(...(await extractCellImagesForSheet(zip, worksheetObj)));
+  }
+
+  return rawAnchors;
 }
 
 export interface LoadedVisualExcelWorkbook {

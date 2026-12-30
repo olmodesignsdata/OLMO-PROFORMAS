@@ -19,6 +19,7 @@ import { extractGoogleDriveFileId } from './logoUtils';
 export const PRODUCT_MERGEABLE_COLUMNS: readonly ProductMergeableColumn[] = [
   'producto',
   'imagen',
+  'acabado',
   'descripcion',
   'cantidad',
   'valor',
@@ -73,6 +74,7 @@ export function computeProductCellMergeMap(
     safeItems.map(() => ({
       producto: { isMergedChild: false, anchorIndex: 0, rowSpan: 1 },
       imagen: { isMergedChild: false, anchorIndex: 0, rowSpan: 1 },
+      acabado: { isMergedChild: false, anchorIndex: 0, rowSpan: 1 },
       descripcion: { isMergedChild: false, anchorIndex: 0, rowSpan: 1 },
       cantidad: { isMergedChild: false, anchorIndex: 0, rowSpan: 1 },
       valor: { isMergedChild: false, anchorIndex: 0, rowSpan: 1 },
@@ -257,6 +259,132 @@ export function computeProformaTotals(data: ProformaData): ComputedTotals {
     paymentRows,
     totalPorcentajePagos,
   };
+}
+
+export interface SpaceSubtotalRow {
+  key: string;
+  label: string;
+  subtotal: number;
+  lineCount: number;
+}
+
+export function normalizeSpaceLabel(raw?: string | null): string {
+  return String(raw ?? '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function normalizeSpaceKey(raw?: string | null): string {
+  return normalizeSpaceLabel(raw)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+}
+
+export function hasAnyItemSpace(
+  items: ProductLineItem[] | undefined | null
+): boolean {
+  if (!Array.isArray(items)) return false;
+  return items.some((item) => normalizeSpaceLabel(item?.espacio).length > 0);
+}
+
+export function resolveShowAcabadoColumn(
+  data: Partial<Pick<ProformaData, 'showAcabadoColumn' | 'items'>> | null | undefined
+): boolean {
+  if (typeof data?.showAcabadoColumn === 'boolean') {
+    return data.showAcabadoColumn;
+  }
+  const items = Array.isArray(data?.items) ? data.items : [];
+  return items.some(
+    (item) =>
+      String(item?.acabado ?? '').trim().length > 0 ||
+      String(item?.acabadoImagen ?? '').trim().length > 0
+  );
+}
+
+export function resolveShowSpaceSubtotals(
+  data: Partial<Pick<ProformaData, 'showSpaceSubtotals' | 'items'>> | null | undefined
+): boolean {
+  if (!hasAnyItemSpace(data?.items)) return false;
+  if (typeof data?.showSpaceSubtotals === 'boolean') {
+    return data.showSpaceSubtotals;
+  }
+  return true;
+}
+
+export function computeSpaceSubtotals(
+  items: ProductLineItem[] | undefined | null
+): SpaceSubtotalRow[] {
+  const safeItems = Array.isArray(items) ? items : [];
+  if (!hasAnyItemSpace(safeItems)) return [];
+
+  const mergeMap = computeProductCellMergeMap(safeItems);
+  const buckets = new Map<string, SpaceSubtotalRow>();
+
+  safeItems.forEach((item, idx) => {
+    const rawLabel = normalizeSpaceLabel(item?.espacio);
+    const label = rawLabel || 'SIN ESPACIO';
+    const key = normalizeSpaceKey(label) || '__sin_espacio__';
+    const existing = buckets.get(key);
+    const isMergedValorChild = mergeMap[idx]?.valor.isMergedChild === true;
+    const val = isMergedValorChild
+      ? 0
+      : Number.isFinite(Number(item?.valor))
+        ? Number(item.valor)
+        : 0;
+
+    if (existing) {
+      existing.subtotal += val;
+      existing.lineCount += 1;
+    } else {
+      buckets.set(key, {
+        key,
+        label,
+        subtotal: val,
+        lineCount: 1,
+      });
+    }
+  });
+
+  return Array.from(buckets.values());
+}
+
+export function getConsecutiveSpaceRuns(
+  items: ProductLineItem[] | undefined | null
+): Array<{ key: string; label: string; startIndex: number; endIndex: number; subtotal: number }> {
+  const safeItems = Array.isArray(items) ? items : [];
+  if (!hasAnyItemSpace(safeItems)) return [];
+
+  const mergeMap = computeProductCellMergeMap(safeItems);
+  const runs: Array<{
+    key: string;
+    label: string;
+    startIndex: number;
+    endIndex: number;
+    subtotal: number;
+  }> = [];
+
+  safeItems.forEach((item, idx) => {
+    const rawLabel = normalizeSpaceLabel(item?.espacio);
+    const label = rawLabel || 'SIN ESPACIO';
+    const key = normalizeSpaceKey(label) || '__sin_espacio__';
+    const isMergedValorChild = mergeMap[idx]?.valor.isMergedChild === true;
+    const val = isMergedValorChild
+      ? 0
+      : Number.isFinite(Number(item?.valor))
+        ? Number(item.valor)
+        : 0;
+
+    const last = runs[runs.length - 1];
+    if (last && last.key === key) {
+      last.endIndex = idx;
+      last.subtotal += val;
+    } else {
+      runs.push({ key, label, startIndex: idx, endIndex: idx, subtotal: val });
+    }
+  });
+
+  return runs;
 }
 
 export interface ProformaDraftSubject {
@@ -603,6 +731,7 @@ export interface ResolvedTableColumnWidths {
   indexPct: number;
   productoPct: number;
   imagenPct: number;
+  acabadoPct: number;
   descripcionPct: number;
   cantidadPct: number;
   valorUnitarioPct: number;
@@ -612,6 +741,7 @@ export interface ResolvedTableColumnWidths {
 export type EditableTableColumnKey =
   | 'productoPct'
   | 'imagenPct'
+  | 'acabadoPct'
   | 'descripcionPct'
   | 'cantidadPct'
   | 'valorUnitarioPct'
@@ -622,6 +752,7 @@ const DEFAULT_WIDTHS_BY_TYPE: Record<ProformaType, ResolvedTableColumnWidths> = 
     indexPct: TABLE_INDEX_COL_PCT,
     productoPct: 14,
     imagenPct: 11,
+    acabadoPct: 12,
     descripcionPct: 56,
     cantidadPct: 11,
     valorUnitarioPct: 0,
@@ -631,6 +762,7 @@ const DEFAULT_WIDTHS_BY_TYPE: Record<ProformaType, ResolvedTableColumnWidths> = 
     indexPct: TABLE_INDEX_COL_PCT,
     productoPct: 16,
     imagenPct: 11,
+    acabadoPct: 12,
     descripcionPct: 54,
     cantidadPct: 11,
     valorUnitarioPct: 0,
@@ -640,6 +772,7 @@ const DEFAULT_WIDTHS_BY_TYPE: Record<ProformaType, ResolvedTableColumnWidths> = 
     indexPct: TABLE_INDEX_COL_PCT,
     productoPct: 15,
     imagenPct: 11,
+    acabadoPct: 12,
     descripcionPct: 44,
     cantidadPct: 11,
     valorUnitarioPct: 0,
@@ -649,6 +782,7 @@ const DEFAULT_WIDTHS_BY_TYPE: Record<ProformaType, ResolvedTableColumnWidths> = 
     indexPct: TABLE_INDEX_COL_PCT,
     productoPct: 15,
     imagenPct: 11,
+    acabadoPct: 12,
     descripcionPct: 44,
     cantidadPct: 11,
     valorUnitarioPct: 0,
@@ -658,6 +792,7 @@ const DEFAULT_WIDTHS_BY_TYPE: Record<ProformaType, ResolvedTableColumnWidths> = 
     indexPct: TABLE_INDEX_COL_PCT,
     productoPct: 15,
     imagenPct: 11,
+    acabadoPct: 12,
     descripcionPct: 55,
     cantidadPct: 11,
     valorUnitarioPct: 0,
@@ -667,22 +802,19 @@ const DEFAULT_WIDTHS_BY_TYPE: Record<ProformaType, ResolvedTableColumnWidths> = 
 
 export function getEditableTableColumnKeys(
   proformaType: ProformaType,
-  showImageColumn?: boolean
+  showImageColumn?: boolean,
+  showAcabadoColumn?: boolean
 ): EditableTableColumnKey[] {
   const includeImage =
     typeof showImageColumn === 'boolean'
       ? showImageColumn
       : getDefaultShowImageColumn(proformaType);
-  if (includeImage) {
-    return [
-      'productoPct',
-      'imagenPct',
-      'descripcionPct',
-      'cantidadPct',
-      'valorPct',
-    ];
-  }
-  return ['productoPct', 'descripcionPct', 'cantidadPct', 'valorPct'];
+  const includeAcabado = showAcabadoColumn === true;
+  const keys: EditableTableColumnKey[] = ['productoPct'];
+  if (includeImage) keys.push('imagenPct');
+  if (includeAcabado) keys.push('acabadoPct');
+  keys.push('descripcionPct', 'cantidadPct', 'valorPct');
+  return keys;
 }
 
 export function getColumnMinWidthPct(key: EditableTableColumnKey): number {
@@ -692,7 +824,8 @@ export function getColumnMinWidthPct(key: EditableTableColumnKey): number {
 export function resolveTableColumnWidths(
   proformaType: ProformaType,
   storedByType?: Partial<Record<ProformaType, TableColumnWidths>>,
-  showImageColumn?: boolean
+  showImageColumn?: boolean,
+  showAcabadoColumn?: boolean
 ): ResolvedTableColumnWidths {
   const defaults = DEFAULT_WIDTHS_BY_TYPE[proformaType] ?? DEFAULT_WIDTHS_BY_TYPE.mobiliario;
   const override = storedByType?.[proformaType];
@@ -700,11 +833,13 @@ export function resolveTableColumnWidths(
     typeof showImageColumn === 'boolean'
       ? showImageColumn
       : getDefaultShowImageColumn(proformaType);
-  const keys = getEditableTableColumnKeys(proformaType, includeImage);
+  const includeAcabado = showAcabadoColumn === true;
+  const keys = getEditableTableColumnKeys(proformaType, includeImage, includeAcabado);
 
   const rawValues: Record<EditableTableColumnKey, number> = {
     productoPct: defaults.productoPct,
     imagenPct: includeImage ? (defaults.imagenPct > 0 ? defaults.imagenPct : 11) : 0,
+    acabadoPct: includeAcabado ? (defaults.acabadoPct > 0 ? defaults.acabadoPct : 12) : 0,
     descripcionPct: defaults.descripcionPct,
     cantidadPct: defaults.cantidadPct,
     valorUnitarioPct: 0,
@@ -729,6 +864,7 @@ export function resolveTableColumnWidths(
     indexPct: TABLE_INDEX_COL_PCT,
     productoPct: 0,
     imagenPct: 0,
+    acabadoPct: 0,
     descripcionPct: 0,
     cantidadPct: 0,
     valorUnitarioPct: 0,
@@ -758,14 +894,20 @@ export function adjustTableColumnWidth(
   storedByType: Partial<Record<ProformaType, TableColumnWidths>> | undefined,
   targetKey: EditableTableColumnKey,
   requestedValue: number,
-  showImageColumn?: boolean
+  showImageColumn?: boolean,
+  showAcabadoColumn?: boolean
 ): TableColumnWidths {
   const current = resolveTableColumnWidths(
     proformaType,
     storedByType,
-    showImageColumn
+    showImageColumn,
+    showAcabadoColumn
   );
-  const keys = getEditableTableColumnKeys(proformaType, showImageColumn);
+  const keys = getEditableTableColumnKeys(
+    proformaType,
+    showImageColumn,
+    showAcabadoColumn
+  );
   const otherKeys = keys.filter((k) => k !== targetKey);
   const minOthersSum = otherKeys.reduce(
     (acc, k) => acc + getColumnMinWidthPct(k),
@@ -782,6 +924,7 @@ export function adjustTableColumnWidth(
   const nextVals: Record<EditableTableColumnKey, number> = {
     productoPct: current.productoPct,
     imagenPct: current.imagenPct,
+    acabadoPct: current.acabadoPct,
     descripcionPct: current.descripcionPct,
     cantidadPct: current.cantidadPct,
     valorUnitarioPct: current.valorUnitarioPct,

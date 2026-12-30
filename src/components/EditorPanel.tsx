@@ -86,17 +86,24 @@ import { getConnectionButtonClasses } from '../utils/connectionStyles';
 import {
   buildItemImagesPatch,
   computeProductCellMergeMap,
+  computeSpaceSubtotals,
   formatMoney,
+  getConsecutiveSpaceRuns,
   getCurrencyCode,
   getFooterLogoDimensionsPx,
   getProductItemImageLayout,
   getProductItemImages,
   getVisualReferenceWidthPct,
+  hasAnyItemSpace,
   isVisualReferenceActive,
   normalizeFooterLogoSizePreset,
+  normalizeSpaceKey,
+  normalizeSpaceLabel,
   normalizeSpreadsheetParagraphs,
   normalizeVisualReferenceSize,
   PRODUCT_MERGEABLE_COLUMNS,
+  resolveShowAcabadoColumn,
+  resolveShowSpaceSubtotals,
   sanitizeMergedItemsOrder,
 } from '../utils/formatters';
 import {
@@ -115,6 +122,8 @@ import {
   readExcelWorkbookFile,
   SpreadsheetSheetNotFoundError,
 } from '../utils/googleSheets';
+import { matchUploadedImagesToItems } from '../utils/imageCodeMatcher';
+import { parseXlsxWithImages } from '../utils/parseXlsxWithImages';
 import {
   ACCEPTED_LOGO_INPUT,
   processProductImageFile,
@@ -497,6 +506,18 @@ export function EditorPanel({
 
   const mainLogoInputRef = useRef<HTMLInputElement | null>(null);
   const spreadsheetFileInputRef = useRef<HTMLInputElement | null>(null);
+  const loadedExcelBufferRef = useRef<ArrayBuffer | null>(null);
+  const batchMatchImagesInputRef = useRef<HTMLInputElement | null>(null);
+  const batchMatchFolderInputRef = useRef<HTMLInputElement | null>(null);
+  const finishImageInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
+  const [driveImagesFolderUrl, setDriveImagesFolderUrl] = useState<string>(() => {
+    try {
+      return window.localStorage.getItem('olmo_drive_images_folder_url_v1') || '';
+    } catch {
+      return '';
+    }
+  });
+  const [batchMatchLoading, setBatchMatchLoading] = useState(false);
   const visualRefsExcelInputRef = useRef<HTMLInputElement | null>(null);
   const customFooterLogoInputRef = useRef<HTMLInputElement | null>(null);
   const visualRefFileInputRefs = useRef<
@@ -793,6 +814,29 @@ export function EditorPanel({
 
   const proformaType: ProformaType = data.proformaType ?? 'mobiliario';
   const showProductImageColumn = resolveShowProductImageColumn(data);
+  const showAcabadoColumn = resolveShowAcabadoColumn(data);
+  const anySpaceDefined = hasAnyItemSpace(data.items);
+  const showSpaceSubtotals = resolveShowSpaceSubtotals(data);
+  const spaceSubtotals = useMemo(
+    () => computeSpaceSubtotals(data.items),
+    [data.items]
+  );
+  const spaceRuns = useMemo(
+    () => getConsecutiveSpaceRuns(data.items),
+    [data.items]
+  );
+  const spaceSuggestions = useMemo(() => {
+    const base = ['KITCHEN', 'POWDER', 'BATHROOM 1', 'MASTER 1', 'LAUNDRY'];
+    const map = new Map<string, string>();
+    [...base, ...data.items.map((it) => normalizeSpaceLabel(it.espacio))].forEach(
+      (s) => {
+        if (!s) return;
+        const k = normalizeSpaceKey(s);
+        if (!map.has(k)) map.set(k, s);
+      }
+    );
+    return Array.from(map.values());
+  }, [data.items]);
   const effectiveMainLogo = mainLogo?.dataUrl ? mainLogo : DEFAULT_OLMO_MAIN_LOGO;
 
   const projectRecordByKey = useMemo(() => {
@@ -888,7 +932,7 @@ export function EditorPanel({
       .filter(({ item }) => {
         if (!q) return true;
         const haystack = normalizeProductSearchText(
-          `${item.producto} ${item.descripcion}`
+          `${item.producto} ${item.descripcion} ${item.espacio ?? ''} ${item.acabado ?? ''}`
         );
         return haystack.includes(q);
       });
@@ -954,8 +998,17 @@ export function EditorPanel({
   const applyImportedResult = (
     result: GoogleSheetsImportResult,
     action: 'import' | 'update',
-    sourceLabel: string
+    sourceLabel: string,
+    extraNote?: string
   ) => {
+    const incomingHasImages = result.items.some((it) => Boolean(it.imagen?.trim()));
+    const incomingHasAcabado = result.items.some(
+      (it) => Boolean(it.acabado?.trim()) || Boolean(it.acabadoImagen?.trim())
+    );
+    const incomingHasSpaces = result.items.some((it) =>
+      Boolean(it.espacio?.trim())
+    );
+
     onChange((prev) => {
       const currentItems = prev.items;
       const isOnlyEmptyRow =
@@ -963,6 +1016,14 @@ export function EditorPanel({
         !currentItems[0].producto.trim() &&
         !currentItems[0].descripcion.trim() &&
         currentItems[0].valor === 0;
+
+      const extraFlags: Partial<ProformaData> = {
+        ...(incomingHasImages ? { showProductImageColumn: true } : {}),
+        ...(incomingHasAcabado ? { showAcabadoColumn: true } : {}),
+        ...(incomingHasSpaces && prev.showSpaceSubtotals === undefined
+          ? { showSpaceSubtotals: true }
+          : {}),
+      };
 
       if (action === 'update' && sheetsConfig.strategy === 'append') {
         const byName = new Map(
@@ -982,6 +1043,14 @@ export function EditorPanel({
                 cantidad: incoming.cantidad,
                 unidad: incoming.unidad,
                 valor: incoming.valor,
+                ...(incoming.espacio ? { espacio: incoming.espacio } : {}),
+                ...(incoming.acabado ? { acabado: incoming.acabado } : {}),
+                ...(incoming.acabadoImagen
+                  ? { acabadoImagen: incoming.acabadoImagen }
+                  : {}),
+                ...(incoming.imagen && !existing.imagen
+                  ? { imagen: incoming.imagen }
+                  : {}),
               };
             }
             return existing;
@@ -994,6 +1063,7 @@ export function EditorPanel({
 
         return {
           ...prev,
+          ...extraFlags,
           items: [...updatedExisting, ...newlyAdded],
         };
       }
@@ -1001,12 +1071,14 @@ export function EditorPanel({
       if (sheetsConfig.strategy === 'append' && !isOnlyEmptyRow) {
         return {
           ...prev,
+          ...extraFlags,
           items: [...currentItems, ...result.items],
         };
       }
 
       return {
         ...prev,
+        ...extraFlags,
         items: result.items,
       };
     });
@@ -1019,7 +1091,7 @@ export function EditorPanel({
         ? ` (${result.ignoredCount} fila${result.ignoredCount === 1 ? '' : 's'} ignorada${result.ignoredCount === 1 ? '' : 's'} por estar vacía, tener Valor 0/no numérico o fila de totales)`
         : '';
     setSheetsStatus({
-      text: `${sourceLabel}${sheetInfo}: ${result.items.length} línea${result.items.length === 1 ? '' : 's'} ${action === 'update' ? 'actualizada' : 'importada'}${result.items.length === 1 ? '' : 's'}${ignoredNote}.`,
+      text: `${sourceLabel}${sheetInfo}: ${result.items.length} línea${result.items.length === 1 ? '' : 's'} ${action === 'update' ? 'actualizada' : 'importada'}${result.items.length === 1 ? '' : 's'}${extraNote ? ` · ${extraNote}` : ''}${ignoredNote}.`,
     });
   };
 
@@ -1180,15 +1252,18 @@ export function EditorPanel({
     setPendingSheetChoice(null);
     try {
       if (isSpreadsheetExcelFile(file)) {
+        const rawBuf = await file.arrayBuffer();
+        loadedExcelBufferRef.current = rawBuf;
         const loaded = await readExcelWorkbookFile(file, targetSheetName);
         setLoadedExcel(loaded);
         setSelectedExcelSheet(loaded.defaultSheet);
         setSheetsStatus({
           text: `Archivo "${loaded.fileName}" cargado (${loaded.sheetNames.length} ${
             loaded.sheetNames.length === 1 ? 'hoja' : 'hojas'
-          }). Hoja preseleccionada: "${loaded.defaultSheet}". Puedes cambiar la hoja en el desplegable y hacer clic en "Importar hoja".`,
+          }). Hoja preseleccionada: "${loaded.defaultSheet}". Al hacer clic en "Importar hoja" se extraerán códigos, espacios, acabados, fórmulas y fotos incrustadas automáticamente.`,
         });
       } else {
+        loadedExcelBufferRef.current = null;
         setLoadedExcel(null);
         setSelectedExcelSheet('');
         const result = await parseUploadedSpreadsheetFile(file, targetSheetName);
@@ -1214,12 +1289,66 @@ export function EditorPanel({
     }
   };
 
-  const handleImportSelectedExcelSheet = () => {
+  const handleImportSelectedExcelSheet = async () => {
     if (!loadedExcel) return;
     const sheetToRead = selectedExcelSheet || loadedExcel.defaultSheet;
+    setSheetsLoading(true);
     setSheetsStatus(null);
 
     try {
+      if (
+        loadedExcelBufferRef.current &&
+        loadedExcel.fileName.toLowerCase().endsWith('.xlsx')
+      ) {
+        const parsed = await parseXlsxWithImages(loadedExcelBufferRef.current, {
+          sheetName: sheetToRead,
+          fileName: loadedExcel.fileName,
+          includeSkuFallback: true,
+        });
+        if (parsed.items.length > 0) {
+          const defaultUnit = proformaType === 'cielos_pisos' ? 'm²' : 'und(s)';
+          const mappedItems: ProductLineItem[] = parsed.items.map((row, idx) => ({
+            id: `xlsx-imp-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 5)}`,
+            producto: row.codigo || `ITEM-${idx + 1}`,
+            descripcion: row.descripcion,
+            cantidad: row.cantidad > 0 ? row.cantidad : 1,
+            unidad: row.unidad || defaultUnit,
+            valor: Math.round(row.valor * 100) / 100,
+            valorUnitario:
+              row.valorUnitario > 0
+                ? Math.round(row.valorUnitario * 100) / 100
+                : row.cantidad > 0
+                  ? Math.round((row.valor / row.cantidad) * 100) / 100
+                  : Math.round(row.valor * 100) / 100,
+            cantidadUnlocked: true,
+            ...(row.espacio ? { espacio: row.espacio } : {}),
+            ...(row.acabado ? { acabado: row.acabado } : {}),
+            ...(row.acabadoImagen ? { acabadoImagen: row.acabadoImagen } : {}),
+            ...(row.imagenUrl ? { imagen: row.imagenUrl } : {}),
+          }));
+          const imgParts: string[] = [];
+          const withImg = mappedItems.filter((it) => Boolean(it.imagen)).length;
+          if (withImg > 0) imgParts.push(`${withImg} con imagen`);
+          if (parsed.skuFallbackMatchedCount > 0) {
+            imgParts.push(`${parsed.skuFallbackMatchedCount} por respaldo SKU`);
+          }
+          if (parsed.headerRowIndex > 0) {
+            imgParts.push(`encabezado fila ${parsed.headerRowIndex + 1}`);
+          }
+          applyImportedResult(
+            {
+              items: mappedItems,
+              ignoredCount: parsed.ignoredCount,
+              sheetNameUsed: parsed.sheetNameUsed,
+            },
+            'import',
+            `Archivo "${loadedExcel.fileName}"`,
+            imgParts.join(', ')
+          );
+          return;
+        }
+      }
+
       const result = parseWorkbookSheetByName(
         loadedExcel.workbook,
         sheetToRead,
@@ -1238,7 +1367,67 @@ export function EditorPanel({
             : `No se pudo leer la hoja "${sheetToRead}".`,
         isError: true,
       });
+    } finally {
+      setSheetsLoading(false);
     }
+  };
+
+  const handleBatchMatchImagesByCode = async (
+    e: ChangeEvent<HTMLInputElement>
+  ) => {
+    const files = e.target.files;
+    e.target.value = '';
+    if (!files || files.length === 0) return;
+    setBatchMatchLoading(true);
+    try {
+      const res = await matchUploadedImagesToItems(files, data.items, {
+        overwriteExisting: true,
+      });
+      onChange((prev) => ({
+        ...prev,
+        items: res.updatedItems,
+        ...(res.matchedProductCount > 0 ? { showProductImageColumn: true } : {}),
+        ...(res.matchedFinishCount > 0 ? { showAcabadoColumn: true } : {}),
+      }));
+      setSheetsStatus({
+        text: `Emparejado completado (${res.totalFilesScanned} archivo(s)): ${res.matchedProductCount} imagen(es) de producto y ${res.matchedFinishCount} de acabado asignadas.${
+          res.unmatchedFileNames.length > 0
+            ? ` Sin coincidencia: ${res.unmatchedFileNames.slice(0, 6).join(', ')}${res.unmatchedFileNames.length > 6 ? '...' : ''}.`
+            : ''
+        }`,
+      });
+      flashBanner(
+        `${res.matchedProductCount + res.matchedFinishCount} imagen(es) emparejadas`
+      );
+    } catch (err) {
+      setSheetsStatus({
+        text:
+          err instanceof Error
+            ? err.message
+            : 'No se pudieron emparejar las imágenes.',
+        isError: true,
+      });
+    } finally {
+      setBatchMatchLoading(false);
+    }
+  };
+
+  const handleFinishImageUpload = (itemId: string, file: File) => {
+    processProductImageFile(file)
+      .then((res) => {
+        onChange((prev) => ({
+          ...prev,
+          showAcabadoColumn: true,
+          items: prev.items.map((it) =>
+            it.id === itemId ? { ...it, acabadoImagen: res.dataUrl } : it
+          ),
+        }));
+      })
+      .catch((err) => {
+        flashBanner(
+          err instanceof Error ? err.message : 'No se pudo cargar la muestra.'
+        );
+      });
   };
 
   const handlePickAvailableSheet = (chosenSheet: string) => {
@@ -3862,6 +4051,42 @@ export function EditorPanel({
                   />
                   <span>Columna Imagen</span>
                 </label>
+                <label
+                  title="Mostrar u ocultar la columna de Acabado (texto y/o miniatura) entre Imagen y Descripción"
+                  className="inline-flex items-center gap-1.5 rounded-md border border-[#DCDAD3] bg-white px-2.5 py-2 text-xs font-medium text-zinc-800 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer select-none whitespace-nowrap shrink-0"
+                >
+                  <input
+                    type="checkbox"
+                    checked={showAcabadoColumn}
+                    onChange={(e) =>
+                      onChange((prev) => ({
+                        ...prev,
+                        showAcabadoColumn: e.target.checked,
+                      }))
+                    }
+                    className="h-3.5 w-3.5 rounded border-zinc-300 accent-[#3F4D36] cursor-pointer dark:border-zinc-600"
+                  />
+                  <span>Columna Acabado</span>
+                </label>
+                {anySpaceDefined && (
+                  <label
+                    title="Mostrar u ocultar el desglose de subtotales por Espacio / Ambiente"
+                    className="inline-flex items-center gap-1.5 rounded-md border border-[#DCDAD3] bg-white px-2.5 py-2 text-xs font-medium text-zinc-800 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 cursor-pointer select-none whitespace-nowrap shrink-0"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={showSpaceSubtotals}
+                      onChange={(e) =>
+                        onChange((prev) => ({
+                          ...prev,
+                          showSpaceSubtotals: e.target.checked,
+                        }))
+                      }
+                      className="h-3.5 w-3.5 rounded border-zinc-300 accent-[#3F4D36] cursor-pointer dark:border-zinc-600"
+                    />
+                    <span>Subtotales espacio</span>
+                  </label>
+                )}
                 <button
                   type="button"
                   onClick={() => addItem()}
@@ -4155,6 +4380,77 @@ export function EditorPanel({
                     )}
                   </div>
 
+                  {/* Opción C: Emparejamiento masivo de imágenes por código / acabado */}
+                  <div className="space-y-2.5 border-t border-[#E5E4DF] pt-3 dark:border-zinc-800">
+                    <input
+                      ref={batchMatchImagesInputRef}
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      onChange={(e) => void handleBatchMatchImagesByCode(e)}
+                      className="hidden"
+                    />
+                    <input
+                      ref={batchMatchFolderInputRef}
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      {...({ webkitdirectory: '', directory: '' } as Record<string, string>)}
+                      onChange={(e) => void handleBatchMatchImagesByCode(e)}
+                      className="hidden"
+                    />
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <div className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">
+                          Emparejar imágenes por Código o Acabado
+                        </div>
+                        <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                          Nombra cada archivo como el código (<span className="font-medium">1BGNLSNSN.png</span>) o acabado (<span className="font-medium">Satin Nickel.png</span>) para asignarlo automáticamente a cada fila.
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={batchMatchLoading}
+                          onClick={() => batchMatchImagesInputRef.current?.click()}
+                          className="inline-flex items-center gap-1.5 rounded-md border border-zinc-300 bg-white px-3 py-1.5 text-xs font-medium text-zinc-800 hover:bg-zinc-50 disabled:opacity-50 cursor-pointer dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
+                        >
+                          <ImagePlus className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>{batchMatchLoading ? 'Emparejando...' : 'Subir imágenes'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={batchMatchLoading}
+                          onClick={() => batchMatchFolderInputRef.current?.click()}
+                          className="inline-flex items-center gap-1.5 rounded-md border border-zinc-300 bg-white px-3 py-1.5 text-xs font-medium text-zinc-800 hover:bg-zinc-50 disabled:opacity-50 cursor-pointer dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
+                        >
+                          <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Subir carpeta</span>
+                        </button>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        type="url"
+                        value={driveImagesFolderUrl}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setDriveImagesFolderUrl(val);
+                          try {
+                            window.localStorage.setItem(
+                              'olmo_drive_images_folder_url_v1',
+                              val
+                            );
+                          } catch {
+                            // ignore
+                          }
+                        }}
+                        placeholder="Enlace opcional a carpeta de Google Drive (referencia para el equipo)"
+                        className={`${inputClass} flex-1 text-xs`}
+                      />
+                    </div>
+                  </div>
+
                   {sheetsStatus && (
                     <div
                       className={`rounded-md border px-3 py-2 text-xs ${
@@ -4412,6 +4708,28 @@ export function EditorPanel({
                   Arrastra las tarjetas desde el ícono lateral para reordenar productos. Para unir o separar celdas verticalmente entre filas, pasa el cursor sobre las celdas en la <strong className="font-semibold text-zinc-700 dark:text-zinc-200">Vista Previa</strong>.
                 </p>
 
+                <datalist id="olmo-space-suggestions">
+                  {spaceSuggestions.map((sp) => (
+                    <option key={sp} value={sp} />
+                  ))}
+                </datalist>
+
+                {anySpaceDefined && showSpaceSubtotals && spaceSubtotals.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 border-y border-zinc-200 py-2 text-xs text-zinc-700 tabular-nums dark:border-zinc-800 dark:text-zinc-300">
+                    {spaceSubtotals.map((sp) => (
+                      <div key={sp.key} className="inline-flex items-center gap-1.5">
+                        <span className="font-semibold text-zinc-900 dark:text-zinc-100">
+                          {sp.label}:
+                        </span>
+                        <span>{formatMoney(sp.subtotal, data.clientProject.moneda)}</span>
+                        <span className="text-[11px] text-zinc-400">
+                          ({sp.lineCount})
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
                 <div className="space-y-4">
                   {filteredProductEntries.map(({ item, idx }) => {
                     const isCollapsed = Boolean(collapsedProductIds[item.id]);
@@ -4421,9 +4739,11 @@ export function EditorPanel({
                       item.unidad.trim() || (isCielos ? 'm²' : 'und(s)');
                     const isUnitUnlocked = Boolean(unlockedUnitIds[item.id]);
                     const rowMerge = productMergeMap[idx];
+                    const startingRun = spaceRuns.find((r) => r.startIndex === idx);
                     const mergeColShortNames: Record<ProductMergeableColumn, string> = {
                       producto: isCielos ? 'Espacio' : 'Producto',
                       imagen: 'Imagen',
+                      acabado: 'Acabado',
                       descripcion: isCielos ? 'Acabado' : 'Desc.',
                       cantidad: 'Cant.',
                       valor: 'Valor',
@@ -4452,8 +4772,23 @@ export function EditorPanel({
                       dragOverItemId === item.id && draggedItemId !== item.id;
 
                     return (
+                      <div key={item.id} className="space-y-2">
+                        {startingRun && (
+                          <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-[#3F4D36] px-1 pt-2 pb-1 text-xs dark:border-[#9AB089]">
+                            <span className="font-semibold tracking-wide text-[#3F4D36] dark:text-[#9AB089]">
+                              {startingRun.label}
+                            </span>
+                            {showSpaceSubtotals && (
+                              <span className="font-medium text-zinc-600 tabular-nums dark:text-zinc-300">
+                                Subtotal {startingRun.label}:{' '}
+                                <strong className="text-zinc-900 dark:text-zinc-100">
+                                  {formatMoney(startingRun.subtotal, data.clientProject.moneda)}
+                                </strong>
+                              </span>
+                            )}
+                          </div>
+                        )}
                       <div
-                        key={item.id}
                         data-undo-target={`item.${item.id}`}
                         ref={(el) => {
                           productCardRefs.current[item.id] = el;
@@ -4630,6 +4965,99 @@ export function EditorPanel({
                         {/* Cuerpo de la tarjeta */}
                         {!isCollapsed && (
                           <div className="space-y-4 p-4">
+                            {/* Espacio / Ambiente y Acabado */}
+                            <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
+                              <div className={showAcabadoColumn ? 'md:col-span-5' : 'md:col-span-6'}>
+                                <label className={labelClass}>
+                                  Espacio / Ambiente
+                                </label>
+                                <input
+                                  type="text"
+                                  list="olmo-space-suggestions"
+                                  aria-label={`Espacio fila ${idx + 1}`}
+                                  placeholder="Ej. KITCHEN, POWDER, BATHROOM 1, MASTER 1"
+                                  value={item.espacio ?? ''}
+                                  onChange={(e) =>
+                                    updateItem(item.id, 'espacio', e.target.value)
+                                  }
+                                  className={inputClass}
+                                />
+                              </div>
+
+                              {(showAcabadoColumn || item.acabado || item.acabadoImagen) && (
+                                <div className="md:col-span-7">
+                                  <label className={labelClass}>
+                                    Acabado (texto y/o muestra)
+                                  </label>
+                                  <div className="flex items-center gap-2">
+                                    <input
+                                      type="text"
+                                      aria-label={`Acabado fila ${idx + 1}`}
+                                      placeholder="Ej. Satin Nickel, Matte Black, Brushed Gold"
+                                      value={item.acabado ?? ''}
+                                      onChange={(e) =>
+                                        updateItem(item.id, 'acabado', e.target.value)
+                                      }
+                                      className={`${inputClass} flex-1`}
+                                    />
+                                    <input
+                                      ref={(el) => {
+                                        finishImageInputRefs.current[item.id] = el;
+                                      }}
+                                      type="file"
+                                      accept={ACCEPTED_LOGO_INPUT}
+                                      className="hidden"
+                                      onChange={(e) => {
+                                        const f = e.target.files?.[0];
+                                        e.target.value = '';
+                                        if (f) handleFinishImageUpload(item.id, f);
+                                      }}
+                                    />
+                                    {item.acabadoImagen ? (
+                                      <div className="flex items-center gap-1 shrink-0">
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            finishImageInputRefs.current[item.id]?.click()
+                                          }
+                                          title="Cambiar imagen de acabado"
+                                          className="h-9 w-9 overflow-hidden rounded border border-zinc-300 bg-white cursor-pointer"
+                                        >
+                                          <img
+                                            src={item.acabadoImagen}
+                                            alt={item.acabado || 'Acabado'}
+                                            className="h-full w-full object-cover"
+                                          />
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            updateItem(item.id, 'acabadoImagen', undefined)
+                                          }
+                                          title="Quitar imagen de acabado"
+                                          className="rounded border border-zinc-200 p-1.5 text-zinc-500 hover:bg-red-50 hover:text-red-700 cursor-pointer"
+                                        >
+                                          <X className="h-3.5 w-3.5" />
+                                        </button>
+                                      </div>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          finishImageInputRefs.current[item.id]?.click()
+                                        }
+                                        title="Subir miniatura de acabado"
+                                        className="inline-flex shrink-0 items-center gap-1 rounded-md border border-zinc-300 bg-white px-2.5 py-2 text-[11px] font-medium text-zinc-700 hover:bg-zinc-50 cursor-pointer dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
+                                      >
+                                        <ImagePlus className="h-3.5 w-3.5" aria-hidden="true" />
+                                        <span>Muestra</span>
+                                      </button>
+                                    )}
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+
                             <div className="grid grid-cols-1 gap-4 md:grid-cols-12">
                               {/* Producto / Espacio / Código */}
                               <div
@@ -5115,6 +5543,7 @@ export function EditorPanel({
                             )}
                           </div>
                         )}
+                      </div>
                       </div>
                     );
                   })}

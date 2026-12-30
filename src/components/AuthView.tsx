@@ -174,13 +174,14 @@ export const AuthView: React.FC<AuthViewProps> = ({
     setErrorMsg(null);
     setSuccessMsg(null);
     setIsSubmitting(true);
+    const normalizedEmail = email.trim().toLowerCase();
     try {
-      const res = await loginWithSecurityApi(email, password);
+      const res = await loginWithSecurityApi(normalizedEmail, password);
       if (!res.ok || !res.data) {
         setErrorMsg(res.message);
         return;
       }
-      saveRememberedEmail(res.data.email, rememberEmail);
+      saveRememberedEmail(res.data.email.trim().toLowerCase(), rememberEmail);
       setPassword('');
       onLoginSuccess(res.data);
     } finally {
@@ -201,17 +202,18 @@ export const AuthView: React.FC<AuthViewProps> = ({
       return;
     }
     setIsSubmitting(true);
+    const normalizedEmail = email.trim().toLowerCase();
     try {
       const res = await registerWithSecurityApi({
-        email,
+        email: normalizedEmail,
         password,
-        nombre,
+        nombre: nombre.trim(),
       });
       if (!res.ok) {
         setErrorMsg(res.message);
         return;
       }
-      saveRememberedEmail(email, true);
+      saveRememberedEmail(normalizedEmail, true);
       setPassword('');
       setConfirmPassword('');
       setSuccessMsg(
@@ -229,13 +231,14 @@ export const AuthView: React.FC<AuthViewProps> = ({
     setSuccessMsg(null);
     setIssuedRecovery(null);
     setIsSubmitting(true);
+    const normalizedEmail = email.trim().toLowerCase();
     try {
-      const res = await createRecoveryTokenApi({ email });
+      const res = await createRecoveryTokenApi({ email: normalizedEmail });
       if (!res.ok) {
         setErrorMsg(res.message);
         return;
       }
-      setIssuedRecovery(res.data ?? { email });
+      setIssuedRecovery(res.data ?? { email: normalizedEmail });
       if (res.data?.token) {
         setRecoveryTokenInput(res.data.token);
       }
@@ -254,10 +257,11 @@ export const AuthView: React.FC<AuthViewProps> = ({
       return;
     }
     setIsSubmitting(true);
+    const normalizedEmail = email.trim().toLowerCase();
     try {
       const res = await confirmPasswordResetApi({
-        email,
-        token: recoveryTokenInput,
+        email: normalizedEmail,
+        token: recoveryTokenInput.trim(),
         newPassword: newResetPassword,
       });
       if (!res.ok) {
@@ -279,8 +283,8 @@ export const AuthView: React.FC<AuthViewProps> = ({
 
   return (
     <div className="min-h-screen w-full grid grid-cols-1 lg:grid-cols-2 bg-white text-zinc-900">
-      {/* Mitad izquierda: textura de papel blanco o fotografía de cocina OLMO */}
-      <div className="olmo-paper-texture relative hidden lg:flex min-h-screen overflow-hidden items-end justify-start border-r border-zinc-200/80">
+      {/* Mitad izquierda: textura gris clara mate por defecto o fotografía de cocina OLMO */}
+      <div className="olmo-login-gray-texture relative hidden lg:flex min-h-screen overflow-hidden items-end justify-start border-r border-zinc-200/80">
         {heroImage && (
           <img
             src={heroImage}

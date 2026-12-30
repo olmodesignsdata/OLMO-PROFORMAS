@@ -21,6 +21,7 @@ export type ProformaType =
 export type ProductMergeableColumn =
   | 'producto'
   | 'imagen'
+  | 'acabado'
   | 'descripcion'
   | 'cantidad'
   | 'valor';
@@ -40,6 +41,9 @@ export interface ProductLineItem {
   imagen?: string;
   imagenes?: string[];
   imagenLayout?: ProductImageLayout;
+  espacio?: string;
+  acabado?: string;
+  acabadoImagen?: string;
   cantidadUnlocked?: boolean;
   mergedWithPrev?: ProductCellMergedMap;
 }
@@ -71,6 +75,7 @@ export interface VisualReferenceItem {
 export interface TableColumnWidths {
   productoPct?: number;
   imagenPct?: number;
+  acabadoPct?: number;
   descripcionPct?: number;
   cantidadPct?: number;
   valorUnitarioPct?: number;
@@ -290,6 +295,8 @@ export interface ProformaData {
   previousConsecutivo?: string;
   proformaType?: ProformaType;
   showProductImageColumn?: boolean;
+  showAcabadoColumn?: boolean;
+  showSpaceSubtotals?: boolean;
   tableColumnWidthsByType?: Partial<Record<ProformaType, TableColumnWidths>>;
   company: CompanyInfo;
   additionalLogos?: LogoAsset[];
@@ -342,6 +349,9 @@ export interface SavedProformaRecord {
   ultimaEdicion?: string;
   syncedToSheet?: boolean;
   unsyncedLocal?: boolean;
+  linesMissing?: boolean;
+  linesWarning?: string;
+  rawJsonTruncated?: boolean;
 }
 
 export interface AranSpecTemplate {

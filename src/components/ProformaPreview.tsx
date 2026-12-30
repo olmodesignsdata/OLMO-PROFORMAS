@@ -35,24 +35,29 @@ import {
   clampVisualReferenceHeightPx,
   clampVisualReferenceWidthPct,
   computeProductCellMergeMap,
+  computeSpaceSubtotals,
   EditableTableColumnKey,
   formatCurrencyInlineLabel,
   formatMoney,
   formatProformaNumberLabel,
   getColumnMinWidthPct,
   getCompanyHeaderLines,
+  getConsecutiveSpaceRuns,
   getEditableTableColumnKeys,
   getFooterLogoDimensionsPx,
   getProductItemImageLayout,
   getProductItemImages,
   getVisualReferenceBoxHeightPx,
   getVisualReferenceWidthPct,
+  hasAnyItemSpace,
   isProformaDraft,
   isVisualReferenceActive,
   normalizeSpreadsheetParagraphs,
   normalizeVisualReferenceSize,
   packVisualReferenceRows,
   resolveFooterLogosForData,
+  resolveShowAcabadoColumn,
+  resolveShowSpaceSubtotals,
   resolveTableColumnWidths,
 } from '../utils/formatters';
 import {
@@ -168,6 +173,7 @@ export function ProformaPreview({
     rightKey: EditableTableColumnKey;
     proformaType: ProformaType;
     showImageColumn: boolean;
+    showAcabadoColumn: boolean;
     startX: number;
     tableWidthPx: number;
     zoomFactor: number;
@@ -194,7 +200,8 @@ export function ProformaPreview({
         const nextWidths: TableColumnWidths = {};
         for (const k of getEditableTableColumnKeys(
           colSession.proformaType,
-          colSession.showImageColumn
+          colSession.showImageColumn,
+          colSession.showAcabadoColumn
         )) {
           if (k === colSession.leftKey) nextWidths[k] = nextL;
           else if (k === colSession.rightKey) nextWidths[k] = nextR;
@@ -354,15 +361,22 @@ export function ProformaPreview({
   const { data: viewData, totals: viewTotals, isEnglish } =
     getTranslatedProformaForDocument(data, totals, translationOptions);
   const showImageColumn = resolveShowProductImageColumn(viewData);
+  const showAcabadoColumn = resolveShowAcabadoColumn(viewData);
+  const hasSpaces = hasAnyItemSpace(viewData.items);
+  const showSpaceSubtotals = resolveShowSpaceSubtotals(viewData);
+  const spaceSubtotals = hasSpaces ? computeSpaceSubtotals(viewData.items) : [];
+  const spaceRuns = hasSpaces ? getConsecutiveSpaceRuns(viewData.items) : [];
   const docLabels = getPreviewDocLabels(
     proformaType,
     translationOptions,
-    showImageColumn
+    showImageColumn,
+    showAcabadoColumn
   );
   const colWidths = resolveTableColumnWidths(
     proformaType,
     viewData.tableColumnWidthsByType,
-    showImageColumn
+    showImageColumn,
+    showAcabadoColumn
   );
   const hasCustomColWidths = Boolean(
     viewData.tableColumnWidthsByType?.[proformaType] &&
@@ -386,12 +400,14 @@ export function ProformaPreview({
       rightKey,
       proformaType,
       showImageColumn,
+      showAcabadoColumn,
       startX: e.clientX,
       tableWidthPx: rawTableW / Math.max(0.25, zoomFactor),
       zoomFactor,
       startWidths: {
         productoPct: colWidths.productoPct,
         imagenPct: colWidths.imagenPct,
+        acabadoPct: colWidths.acabadoPct,
         descripcionPct: colWidths.descripcionPct,
         cantidadPct: colWidths.cantidadPct,
         valorUnitarioPct: colWidths.valorUnitarioPct,
@@ -1040,8 +1056,27 @@ export function ProformaPreview({
             </div>
             <div className="overflow-hidden border border-[#E5E4DF]">
               {(() => {
-                const [firstColHeader, secondOrImgHeader, thirdColHeader, fourthColHeader, fifthColHeader] =
-                  docLabels.columnHeaders;
+                let hIdx = 0;
+                const prodHeader = docLabels.columnHeaders[hIdx++] ?? (isEnglish ? 'PRODUCT' : 'PRODUCTO');
+                const imgHeader = showImageColumn
+                  ? (docLabels.columnHeaders[hIdx++] ?? (isEnglish ? 'IMAGE' : 'IMAGEN'))
+                  : '';
+                const acabadoHeader = showAcabadoColumn
+                  ? (docLabels.columnHeaders[hIdx++] ?? (isEnglish ? 'FINISH' : 'ACABADO'))
+                  : '';
+                const descHeader = docLabels.columnHeaders[hIdx++] ?? (isEnglish ? 'DESCRIPTION' : 'DESCRIPCIÓN');
+                const qtyHeader = docLabels.columnHeaders[hIdx++] ?? (isEnglish ? 'QTY' : 'CANTIDAD');
+                const valHeader = docLabels.columnHeaders[hIdx++] ?? (isEnglish ? 'VALUE' : 'VALOR');
+                const totalCols = 4 + (showImageColumn ? 1 : 0) + (showAcabadoColumn ? 1 : 0);
+                const afterProductoKey: EditableTableColumnKey = showImageColumn
+                  ? 'imagenPct'
+                  : showAcabadoColumn
+                    ? 'acabadoPct'
+                    : 'descripcionPct';
+                const afterImagenKey: EditableTableColumnKey = showAcabadoColumn
+                  ? 'acabadoPct'
+                  : 'descripcionPct';
+
                 return (
                   <table className="w-full table-fixed border-collapse text-left text-[12px]">
                     <colgroup>
@@ -1049,6 +1084,9 @@ export function ProformaPreview({
                       <col style={{ width: `${colWidths.productoPct}%` }} />
                       {showImageColumn && (
                         <col style={{ width: `${colWidths.imagenPct}%` }} />
+                      )}
+                      {showAcabadoColumn && (
+                        <col style={{ width: `${colWidths.acabadoPct}%` }} />
                       )}
                       <col style={{ width: `${colWidths.descripcionPct}%` }} />
                       <col style={{ width: `${colWidths.cantidadPct}%` }} />
@@ -1058,25 +1096,35 @@ export function ProformaPreview({
                       <tr className="bg-[#27272a] text-[10.5px] font-semibold tracking-wide text-white">
                         <th className="px-2 py-2.5 text-center">#</th>
                         <th className="relative px-2.5 py-2.5">
-                          {firstColHeader}
+                          {prodHeader}
                           {renderColumnResizeHandle(
                             'productoPct',
-                            showImageColumn ? 'imagenPct' : 'descripcionPct',
+                            afterProductoKey,
                             isThumbnail
                           )}
                         </th>
                         {showImageColumn && (
                           <th className="relative px-2 py-2.5 text-center">
-                            {secondOrImgHeader}
+                            {imgHeader}
                             {renderColumnResizeHandle(
                               'imagenPct',
+                              afterImagenKey,
+                              isThumbnail
+                            )}
+                          </th>
+                        )}
+                        {showAcabadoColumn && (
+                          <th className="relative px-2 py-2.5 text-center">
+                            {acabadoHeader}
+                            {renderColumnResizeHandle(
+                              'acabadoPct',
                               'descripcionPct',
                               isThumbnail
                             )}
                           </th>
                         )}
                         <th className="relative px-2.5 py-2.5">
-                          {showImageColumn ? thirdColHeader : secondOrImgHeader}
+                          {descHeader}
                           {renderColumnResizeHandle(
                             'descripcionPct',
                             'cantidadPct',
@@ -1084,7 +1132,7 @@ export function ProformaPreview({
                           )}
                         </th>
                         <th className="relative px-2.5 py-2.5 text-right">
-                          {showImageColumn ? fourthColHeader : thirdColHeader}
+                          {qtyHeader}
                           {renderColumnResizeHandle(
                             'cantidadPct',
                             'valorPct',
@@ -1092,7 +1140,7 @@ export function ProformaPreview({
                           )}
                         </th>
                         <th className="px-2.5 py-2.5 text-right">
-                          {showImageColumn ? fifthColHeader : fourthColHeader}
+                          {valHeader}
                         </th>
                       </tr>
                     </thead>
@@ -1104,7 +1152,7 @@ export function ProformaPreview({
                           className={prodNav.className ?? ''}
                         >
                           <td
-                            colSpan={showImageColumn ? 6 : 5}
+                            colSpan={totalCols}
                             className="px-4 py-8 text-center text-xs text-zinc-500"
                           >
                             {docLabels.emptyItemsNotice}
@@ -1116,6 +1164,7 @@ export function ProformaPreview({
                           (rowM) =>
                             rowM.producto.rowSpan > 1 ||
                             rowM.imagen.rowSpan > 1 ||
+                            rowM.acabado.rowSpan > 1 ||
                             rowM.descripcion.rowSpan > 1 ||
                             rowM.cantidad.rowSpan > 1 ||
                             rowM.valor.rowSpan > 1
@@ -1165,232 +1214,328 @@ export function ProformaPreview({
                           return null;
                         };
 
-                        return viewData.items.map((item, idx) => {
-                          const rowMerge = mergeMap[idx];
-                          const itemImages = getProductItemImages(item);
-                          const imgLayout = getProductItemImageLayout(item);
-                          const rowNumLabel = `#${String(idx + 1).padStart(2, '0')}`;
-                          const itemIdxNav = getClickableSectionProps(
-                            'productos',
-                            `item.${item.id}`,
-                            `Producto ${rowNumLabel}`,
-                            isThumbnail
-                          );
-                          const itemProdNav = getClickableSectionProps(
-                            'productos',
-                            `item.${item.id}.producto`,
-                            `${rowNumLabel} · ${item.producto || 'Nombre de producto'}`,
-                            isThumbnail
-                          );
-                          const itemImgNav = getClickableSectionProps(
-                            'productos',
-                            `item.${item.id}.imagen`,
-                            `${rowNumLabel} · Imagen`,
-                            isThumbnail
-                          );
-                          const itemDescNav = getClickableSectionProps(
-                            'productos',
-                            `item.${item.id}.descripcion`,
-                            `${rowNumLabel} · Descripción`,
-                            isThumbnail
-                          );
-                          const itemCantNav = getClickableSectionProps(
-                            'productos',
-                            `item.${item.id}.cantidad`,
-                            `${rowNumLabel} · Cantidad`,
-                            isThumbnail
-                          );
-                          const itemValorNav = getClickableSectionProps(
-                            'productos',
-                            `item.${item.id}.valor`,
-                            `${rowNumLabel} · Valor`,
-                            isThumbnail
-                          );
-                          return (
-                          <tr
-                            key={item.id}
-                            className="proforma-row align-top bg-white"
-                          >
-                            <td
-                              onClick={itemIdxNav.onClick}
-                              title={itemIdxNav.title}
-                              className={`px-2 py-3 text-center font-mono text-[11px] text-zinc-500 tabular-nums ${cellDividerClass} ${itemIdxNav.className ?? ''}`}
-                            >
-                              {String(idx + 1).padStart(2, '0')}
-                            </td>
-                            {!rowMerge?.producto.isMergedChild && (
-                              <td
-                                rowSpan={
-                                  rowMerge && rowMerge.producto.rowSpan > 1
-                                    ? rowMerge.producto.rowSpan
-                                    : undefined
-                                }
-                                onClick={itemProdNav.onClick}
-                                title={itemProdNav.title}
-                                className={`group/mergecell relative px-2.5 py-3 font-semibold text-zinc-900 break-words ${cellDividerClass} ${
-                                  rowMerge && rowMerge.producto.rowSpan > 1
-                                    ? 'align-middle'
-                                    : ''
-                                } ${itemProdNav.className ?? ''}`}
-                              >
-                                {renderCellMergeOverlay(
-                                  item.id,
-                                  idx,
-                                  'producto',
-                                  rowMerge?.producto
-                                )}
-                                {item.producto || '—'}
-                              </td>
-                            )}
-                            {showImageColumn && !rowMerge?.imagen.isMergedChild && (
-                              <td
-                                rowSpan={
-                                  rowMerge && rowMerge.imagen.rowSpan > 1
-                                    ? rowMerge.imagen.rowSpan
-                                    : undefined
-                                }
-                                onClick={itemImgNav.onClick}
-                                title={itemImgNav.title}
-                                className={`group/mergecell relative bg-white px-2 py-2 text-center align-middle ${cellDividerClass} ${itemImgNav.className ?? ''}`}
-                              >
-                                {renderCellMergeOverlay(
-                                  item.id,
-                                  idx,
-                                  'imagen',
-                                  rowMerge?.imagen
-                                )}
-                                {itemImages.length === 1 ? (
-                                  <ResilientImage
-                                    src={itemImages[0]}
-                                    alt={item.producto || (isEnglish ? 'Product' : 'Producto')}
-                                    className="mx-auto max-h-14 max-w-full w-auto h-auto bg-white object-contain"
-                                    fallback={
-                                      <div className="mx-auto flex h-12 w-12 items-center justify-center rounded border border-zinc-300 bg-[#e5e7eb] px-1 text-[9px] font-medium text-zinc-600">
-                                        {isEnglish ? 'No image' : 'Sin imagen'}
-                                      </div>
-                                    }
-                                  />
-                                ) : itemImages.length > 1 ? (
-                                  <div
-                                    className={
-                                      imgLayout === 'vertical'
-                                        ? 'flex w-full flex-col items-center justify-center gap-1.5 bg-white'
-                                        : itemImages.length <= 3
-                                          ? 'flex w-full items-center justify-center gap-1 bg-white'
-                                          : 'grid w-full grid-cols-2 items-center justify-items-center gap-1 bg-white'
-                                    }
+                        return (
+                          <>
+                            {viewData.items.flatMap((item, idx) => {
+                              const rowMerge = mergeMap[idx];
+                              const itemImages = getProductItemImages(item);
+                              const imgLayout = getProductItemImageLayout(item);
+                              const rowNumLabel = `#${String(idx + 1).padStart(2, '0')}`;
+                              const startingRun = spaceRuns.find((r) => r.startIndex === idx);
+                              const endingRun = spaceRuns.find((r) => r.endIndex === idx);
+                              const itemIdxNav = getClickableSectionProps(
+                                'productos',
+                                `item.${item.id}`,
+                                `Producto ${rowNumLabel}`,
+                                isThumbnail
+                              );
+                              const itemProdNav = getClickableSectionProps(
+                                'productos',
+                                `item.${item.id}.producto`,
+                                `${rowNumLabel} · ${item.producto || 'Nombre de producto'}`,
+                                isThumbnail
+                              );
+                              const itemImgNav = getClickableSectionProps(
+                                'productos',
+                                `item.${item.id}.imagen`,
+                                `${rowNumLabel} · Imagen`,
+                                isThumbnail
+                              );
+                              const itemDescNav = getClickableSectionProps(
+                                'productos',
+                                `item.${item.id}.descripcion`,
+                                `${rowNumLabel} · Descripción`,
+                                isThumbnail
+                              );
+                              const itemCantNav = getClickableSectionProps(
+                                'productos',
+                                `item.${item.id}.cantidad`,
+                                `${rowNumLabel} · Cantidad`,
+                                isThumbnail
+                              );
+                              const itemValorNav = getClickableSectionProps(
+                                'productos',
+                                `item.${item.id}.valor`,
+                                `${rowNumLabel} · Valor`,
+                                isThumbnail
+                              );
+                              const elements: React.ReactNode[] = [];
+                              if (startingRun) {
+                                elements.push(
+                                  <tr
+                                    key={`sp-head-${startingRun.key}-${idx}`}
+                                    className="proforma-row bg-[#f2f4f0]"
                                   >
-                                    {itemImages.map((imgSrc, imgIdx) => (
-                                      <div
-                                        key={`${item.id}-prev-img-${imgIdx}`}
-                                        className={
-                                          imgLayout === 'vertical'
-                                            ? 'flex w-full items-center justify-center'
-                                            : 'min-w-0 flex-1 flex items-center justify-center'
-                                        }
-                                      >
+                                    <td
+                                      colSpan={totalCols}
+                                      className="border-t border-[#d8ddd3] px-2.5 py-1.5 text-[10.5px] font-bold tracking-wider text-[#3F4D36] uppercase"
+                                    >
+                                      {startingRun.label}
+                                    </td>
+                                  </tr>
+                                );
+                              }
+                              elements.push(
+                                <tr
+                                  key={item.id}
+                                  className="proforma-row align-top bg-white"
+                                >
+                                  <td
+                                    onClick={itemIdxNav.onClick}
+                                    title={itemIdxNav.title}
+                                    className={`px-2 py-3 text-center font-mono text-[11px] text-zinc-500 tabular-nums ${cellDividerClass} ${itemIdxNav.className ?? ''}`}
+                                  >
+                                    {String(idx + 1).padStart(2, '0')}
+                                  </td>
+                                  {!rowMerge?.producto.isMergedChild && (
+                                    <td
+                                      rowSpan={
+                                        rowMerge && rowMerge.producto.rowSpan > 1
+                                          ? rowMerge.producto.rowSpan
+                                          : undefined
+                                      }
+                                      onClick={itemProdNav.onClick}
+                                      title={itemProdNav.title}
+                                      className={`group/mergecell relative px-2.5 py-3 font-semibold text-zinc-900 break-words ${cellDividerClass} ${
+                                        rowMerge && rowMerge.producto.rowSpan > 1
+                                          ? 'align-middle'
+                                          : ''
+                                      } ${itemProdNav.className ?? ''}`}
+                                    >
+                                      {renderCellMergeOverlay(
+                                        item.id,
+                                        idx,
+                                        'producto',
+                                        rowMerge?.producto
+                                      )}
+                                      {item.producto || '—'}
+                                    </td>
+                                  )}
+                                  {showImageColumn && !rowMerge?.imagen.isMergedChild && (
+                                    <td
+                                      rowSpan={
+                                        rowMerge && rowMerge.imagen.rowSpan > 1
+                                          ? rowMerge.imagen.rowSpan
+                                          : undefined
+                                      }
+                                      onClick={itemImgNav.onClick}
+                                      title={itemImgNav.title}
+                                      className={`group/mergecell relative bg-white px-2 py-2 text-center align-middle ${cellDividerClass} ${itemImgNav.className ?? ''}`}
+                                    >
+                                      {renderCellMergeOverlay(
+                                        item.id,
+                                        idx,
+                                        'imagen',
+                                        rowMerge?.imagen
+                                      )}
+                                      {itemImages.length === 1 ? (
                                         <ResilientImage
-                                          src={imgSrc}
-                                          alt={`${item.producto || (isEnglish ? 'Product' : 'Producto')} (${imgIdx + 1})`}
-                                          className={
-                                            imgLayout === 'vertical'
-                                              ? 'mx-auto max-h-12 max-w-full w-auto h-auto bg-white object-contain'
-                                              : 'max-h-14 max-w-full w-auto h-auto bg-white object-contain'
-                                          }
+                                          src={itemImages[0]}
+                                          alt={item.producto || (isEnglish ? 'Product' : 'Producto')}
+                                          className="mx-auto max-h-14 max-w-full w-auto h-auto bg-white object-contain"
                                           fallback={
-                                            <div className="mx-auto flex h-10 w-10 items-center justify-center rounded border border-zinc-300 bg-[#e5e7eb] px-1 text-[8px] font-medium text-zinc-600">
-                                              {isEnglish ? 'No img' : 'Sin img'}
+                                            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded border border-zinc-300 bg-[#e5e7eb] px-1 text-[9px] font-medium text-zinc-600">
+                                              {isEnglish ? 'No image' : 'Sin imagen'}
                                             </div>
                                           }
                                         />
-                                      </div>
-                                    ))}
-                                  </div>
-                                ) : null}
-                              </td>
+                                      ) : itemImages.length > 1 ? (
+                                        <div
+                                          className={
+                                            imgLayout === 'vertical'
+                                              ? 'flex w-full flex-col items-center justify-center gap-1.5 bg-white'
+                                              : itemImages.length <= 3
+                                                ? 'flex w-full items-center justify-center gap-1 bg-white'
+                                                : 'grid w-full grid-cols-2 items-center justify-items-center gap-1 bg-white'
+                                          }
+                                        >
+                                          {itemImages.map((imgSrc, imgIdx) => (
+                                            <div
+                                              key={`${item.id}-prev-img-${imgIdx}`}
+                                              className={
+                                                imgLayout === 'vertical'
+                                                  ? 'flex w-full items-center justify-center'
+                                                  : 'min-w-0 flex-1 flex items-center justify-center'
+                                              }
+                                            >
+                                              <ResilientImage
+                                                src={imgSrc}
+                                                alt={`${item.producto || (isEnglish ? 'Product' : 'Producto')} (${imgIdx + 1})`}
+                                                className={
+                                                  imgLayout === 'vertical'
+                                                    ? 'mx-auto max-h-12 max-w-full w-auto h-auto bg-white object-contain'
+                                                    : 'max-h-14 max-w-full w-auto h-auto bg-white object-contain'
+                                                }
+                                                fallback={
+                                                  <div className="mx-auto flex h-10 w-10 items-center justify-center rounded border border-zinc-300 bg-[#e5e7eb] px-1 text-[8px] font-medium text-zinc-600">
+                                                    {isEnglish ? 'No img' : 'Sin img'}
+                                                  </div>
+                                                }
+                                              />
+                                            </div>
+                                          ))}
+                                        </div>
+                                      ) : null}
+                                    </td>
+                                  )}
+                                  {showAcabadoColumn && !rowMerge?.acabado.isMergedChild && (
+                                    <td
+                                      rowSpan={
+                                        rowMerge && rowMerge.acabado.rowSpan > 1
+                                          ? rowMerge.acabado.rowSpan
+                                          : undefined
+                                      }
+                                      onClick={itemIdxNav.onClick}
+                                      title={itemIdxNav.title}
+                                      className={`group/mergecell relative px-2 py-2.5 text-center align-middle text-[10.5px] text-zinc-700 break-words ${cellDividerClass} ${itemIdxNav.className ?? ''}`}
+                                    >
+                                      {renderCellMergeOverlay(
+                                        item.id,
+                                        idx,
+                                        'acabado',
+                                        rowMerge?.acabado
+                                      )}
+                                      {(item.acabadoImagen || item.acabado?.trim()) ? (
+                                        <div className="flex flex-col items-center justify-center gap-1">
+                                          {item.acabadoImagen && (
+                                            <ResilientImage
+                                              src={item.acabadoImagen}
+                                              alt={item.acabado || 'Acabado'}
+                                              className="h-7 w-7 rounded-xs border border-zinc-200 bg-white object-cover"
+                                            />
+                                          )}
+                                          {item.acabado?.trim() && (
+                                            <span className="leading-tight">
+                                              {item.acabado.trim()}
+                                            </span>
+                                          )}
+                                        </div>
+                                      ) : null}
+                                    </td>
+                                  )}
+                                  {!rowMerge?.descripcion.isMergedChild && (
+                                    <td
+                                      rowSpan={
+                                        rowMerge && rowMerge.descripcion.rowSpan > 1
+                                          ? rowMerge.descripcion.rowSpan
+                                          : undefined
+                                      }
+                                      onClick={itemDescNav.onClick}
+                                      title={itemDescNav.title}
+                                      className={`group/mergecell relative px-2.5 py-3 text-[11.5px] leading-relaxed text-zinc-700 whitespace-pre-line break-words ${cellDividerClass} ${
+                                        rowMerge && rowMerge.descripcion.rowSpan > 1
+                                          ? 'align-middle'
+                                          : ''
+                                      } ${itemDescNav.className ?? ''}`}
+                                    >
+                                      {renderCellMergeOverlay(
+                                        item.id,
+                                        idx,
+                                        'descripcion',
+                                        rowMerge?.descripcion
+                                      )}
+                                      {item.descripcion || '—'}
+                                    </td>
+                                  )}
+                                  {!rowMerge?.cantidad.isMergedChild && (
+                                    <td
+                                      rowSpan={
+                                        rowMerge && rowMerge.cantidad.rowSpan > 1
+                                          ? rowMerge.cantidad.rowSpan
+                                          : undefined
+                                      }
+                                      onClick={itemCantNav.onClick}
+                                      title={itemCantNav.title}
+                                      className={`group/mergecell relative px-2 py-3 text-right font-mono text-[11.5px] text-zinc-800 tabular-nums break-words ${cellDividerClass} ${
+                                        rowMerge && rowMerge.cantidad.rowSpan > 1
+                                          ? 'align-middle'
+                                          : ''
+                                      } ${itemCantNav.className ?? ''}`}
+                                    >
+                                      {renderCellMergeOverlay(
+                                        item.id,
+                                        idx,
+                                        'cantidad',
+                                        rowMerge?.cantidad
+                                      )}
+                                      {item.cantidad}{' '}
+                                      {item.unidad?.trim()
+                                        ? item.unidad.trim()
+                                        : proformaType === 'cielos_pisos'
+                                          ? 'm²'
+                                          : isEnglish
+                                            ? 'unit(s)'
+                                            : 'und(s)'}
+                                    </td>
+                                  )}
+                                  {!rowMerge?.valor.isMergedChild && (
+                                    <td
+                                      rowSpan={
+                                        rowMerge && rowMerge.valor.rowSpan > 1
+                                          ? rowMerge.valor.rowSpan
+                                          : undefined
+                                      }
+                                      onClick={itemValorNav.onClick}
+                                      title={itemValorNav.title}
+                                      className={`group/mergecell relative px-2.5 py-3 text-right font-mono text-[12px] font-semibold text-zinc-900 tabular-nums break-words ${cellDividerClass} ${
+                                        rowMerge && rowMerge.valor.rowSpan > 1
+                                          ? 'align-middle'
+                                          : ''
+                                      } ${itemValorNav.className ?? ''}`}
+                                    >
+                                      {renderCellMergeOverlay(
+                                        item.id,
+                                        idx,
+                                        'valor',
+                                        rowMerge?.valor
+                                      )}
+                                      {formatMoney(item.valor, viewData.clientProject.moneda)}
+                                    </td>
+                                  )}
+                                </tr>
+                              );
+                              if (endingRun && showSpaceSubtotals) {
+                                elements.push(
+                                  <tr
+                                    key={`sp-sub-${endingRun.key}-${idx}`}
+                                    className="proforma-row bg-[#fafaf9]"
+                                  >
+                                    <td
+                                      colSpan={totalCols - 1}
+                                      className="border-t border-[#e5e4df] px-2.5 py-1.5 text-right text-[10.5px] font-semibold text-zinc-600"
+                                    >
+                                      Subtotal {endingRun.label}
+                                    </td>
+                                    <td className="border-t border-[#e5e4df] px-2.5 py-1.5 text-right font-mono text-[11px] font-bold text-zinc-900 tabular-nums">
+                                      {formatMoney(endingRun.subtotal, viewData.clientProject.moneda)}
+                                    </td>
+                                  </tr>
+                                );
+                              }
+                              return elements;
+                            })}
+                            {showSpaceSubtotals && spaceSubtotals.length > 1 && (
+                              spaceSubtotals.some(
+                                (s) => spaceRuns.filter((r) => r.key === s.key).length > 1
+                              ) && spaceSubtotals.map((sp) => (
+                                <tr
+                                  key={`sp-total-${sp.key}`}
+                                  className="proforma-row bg-[#f4f4f5]"
+                                >
+                                  <td
+                                    colSpan={totalCols - 1}
+                                    className="px-2.5 py-1 text-right text-[10.5px] font-semibold text-zinc-700"
+                                  >
+                                    {isEnglish ? 'Space total' : 'Total espacio'} {sp.label}
+                                  </td>
+                                  <td className="px-2.5 py-1 text-right font-mono text-[11px] font-bold text-zinc-900 tabular-nums">
+                                    {formatMoney(sp.subtotal, viewData.clientProject.moneda)}
+                                  </td>
+                                </tr>
+                              ))
                             )}
-                            {!rowMerge?.descripcion.isMergedChild && (
-                              <td
-                                rowSpan={
-                                  rowMerge && rowMerge.descripcion.rowSpan > 1
-                                    ? rowMerge.descripcion.rowSpan
-                                    : undefined
-                                }
-                                onClick={itemDescNav.onClick}
-                                title={itemDescNav.title}
-                                className={`group/mergecell relative px-2.5 py-3 text-[11.5px] leading-relaxed text-zinc-700 whitespace-pre-line break-words ${cellDividerClass} ${
-                                  rowMerge && rowMerge.descripcion.rowSpan > 1
-                                    ? 'align-middle'
-                                    : ''
-                                } ${itemDescNav.className ?? ''}`}
-                              >
-                                {renderCellMergeOverlay(
-                                  item.id,
-                                  idx,
-                                  'descripcion',
-                                  rowMerge?.descripcion
-                                )}
-                                {item.descripcion || '—'}
-                              </td>
-                            )}
-                            {!rowMerge?.cantidad.isMergedChild && (
-                              <td
-                                rowSpan={
-                                  rowMerge && rowMerge.cantidad.rowSpan > 1
-                                    ? rowMerge.cantidad.rowSpan
-                                    : undefined
-                                }
-                                onClick={itemCantNav.onClick}
-                                title={itemCantNav.title}
-                                className={`group/mergecell relative px-2 py-3 text-right font-mono text-[11.5px] text-zinc-800 tabular-nums break-words ${cellDividerClass} ${
-                                  rowMerge && rowMerge.cantidad.rowSpan > 1
-                                    ? 'align-middle'
-                                    : ''
-                                } ${itemCantNav.className ?? ''}`}
-                              >
-                                {renderCellMergeOverlay(
-                                  item.id,
-                                  idx,
-                                  'cantidad',
-                                  rowMerge?.cantidad
-                                )}
-                                {item.cantidad}{' '}
-                                {item.unidad?.trim()
-                                  ? item.unidad.trim()
-                                  : proformaType === 'cielos_pisos'
-                                    ? 'm²'
-                                    : isEnglish
-                                      ? 'unit(s)'
-                                      : 'und(s)'}
-                              </td>
-                            )}
-                            {!rowMerge?.valor.isMergedChild && (
-                              <td
-                                rowSpan={
-                                  rowMerge && rowMerge.valor.rowSpan > 1
-                                    ? rowMerge.valor.rowSpan
-                                    : undefined
-                                }
-                                onClick={itemValorNav.onClick}
-                                title={itemValorNav.title}
-                                className={`group/mergecell relative px-2.5 py-3 text-right font-mono text-[12px] font-semibold text-zinc-900 tabular-nums break-words ${cellDividerClass} ${
-                                  rowMerge && rowMerge.valor.rowSpan > 1
-                                    ? 'align-middle'
-                                    : ''
-                                } ${itemValorNav.className ?? ''}`}
-                              >
-                                {renderCellMergeOverlay(
-                                  item.id,
-                                  idx,
-                                  'valor',
-                                  rowMerge?.valor
-                                )}
-                                {formatMoney(item.valor, viewData.clientProject.moneda)}
-                              </td>
-                            )}
-                          </tr>
-                          );
-                        });
+                          </>
+                        );
                       })()}
                     </tbody>
                   </table>
